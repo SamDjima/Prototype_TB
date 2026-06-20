@@ -1,0 +1,291 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import {
+  suiviApi,
+  type SuiviRapport,
+  type ProjetSuivable,
+  type ActionSuivi,
+  type NouveauSuivi,
+} from '../api/suivi';
+import { useAuth } from '../auth/AuthContext';
+import { WorkflowSteps, StatutBadge, ETAPES_SUIVI } from '../components/WorkflowSteps';
+
+const TRIMESTRES = ['T1', 'T2', 'T3', 'T4'] as const;
+const fmt = (v: string | number | null) => (v == null ? '—' : Number(v).toLocaleString('fr-FR'));
+
+interface ActionDispo {
+  action: ActionSuivi;
+  label: string;
+  couleur: string;
+}
+
+function actionsDisponibles(
+  statut: string,
+  can: (p: 'suivi:validate:tech' | 'suivi:validate:dso') => boolean,
+): ActionDispo[] {
+  const a: ActionDispo[] = [];
+  if (statut === 'Saisie' && can('suivi:validate:tech')) {
+    a.push({ action: 'valider-tech', label: 'Valider tech.', couleur: '#1A5276' });
+  }
+  if (statut === 'Validé tech.' && can('suivi:validate:dso')) {
+    a.push({ action: 'valider-dso', label: 'Valider DSO', couleur: '#6C3483' });
+  }
+  if (statut === 'Validé DSO' && can('suivi:validate:dso')) {
+    a.push({ action: 'archiver', label: 'Archiver', couleur: '#1E8449' });
+  }
+  if ((statut === 'Validé tech.' || statut === 'Validé DSO') &&
+      (can('suivi:validate:tech') || can('suivi:validate:dso'))) {
+    a.push({ action: 'rejeter', label: 'Rejeter', couleur: '#922B21' });
+  }
+  return a;
+}
+
+export function SuiviPage() {
+  const { can } = useAuth();
+  const [suivis, setSuivis] = useState<SuiviRapport[]>([]);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [enCours, setEnCours] = useState<string | null>(null);
+
+  const charger = useCallback(() => {
+    suiviApi
+      .liste()
+      .then((d) => setSuivis(d.suivis))
+      .catch(() => setErreur('Impossible de charger les rapports de suivi.'));
+  }, []);
+  useEffect(() => charger(), [charger]);
+
+  async function agir(s: SuiviRapport, action: ActionSuivi) {
+    setErreur(null);
+    setEnCours(s.id + action);
+    try {
+      await suiviApi.transition(s.id, action);
+      charger();
+    } catch (e) {
+      const err = e as { response?: { data?: { error?: string } } };
+      setErreur(err.response?.data?.error ?? 'Action refusée.');
+    } finally {
+      setEnCours(null);
+    }
+  }
+
+  const canV = (p: 'suivi:validate:tech' | 'suivi:validate:dso') => can(p);
+  const colonneActions = suivis.some((s) => actionsDisponibles(s.statut, canV).length);
+
+  return (
+    <>
+      <div style={S.notice}>
+        <strong>Workflow 2 — Suivi trimestriel</strong> · Saisie → Validé tech. → Validé DSO → Archivé (immuable).
+        Notifications automatiques J-30 / J-25 / J-15 (chantier à venir).
+      </div>
+
+      {can('suivi:create') && <FormulaireSaisie onCree={charger} />}
+
+      <div style={S.card}>
+        <div style={S.cardTitle}>Rapports de suivi · {suivis.length}</div>
+        {erreur && <div style={S.error}>{erreur}</div>}
+        <table style={S.table}>
+          <thead>
+            <tr>
+              {['Projet', 'Période', 'Décaissé (période)', 'Cumulé', 'Avanc.', 'MRV CO₂', 'Progression', 'Statut'].map(
+                (h) => <th key={h} style={S.th}>{h}</th>,
+              )}
+              {colonneActions && <th style={S.th}>Actions</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {suivis.map((s) => {
+              const actions = actionsDisponibles(s.statut, canV);
+              return (
+                <tr key={s.id}>
+                  <td style={S.td}>
+                    <div>{s.projet_nom}</div>
+                    <div style={{ fontSize: 10, color: '#888' }}>{s.id_national ?? '—'}</div>
+                  </td>
+                  <td style={S.td}>{s.trimestre} {s.annee}</td>
+                  <td style={S.td}>${fmt(s.decaissement_periode)}</td>
+                  <td style={S.td}>${fmt(s.decaissement_cumule)}</td>
+                  <td style={S.td}>{Number(s.avancement_pct)}%</td>
+                  <td style={S.td}>{fmt(s.co2_evite_tco2)} t</td>
+                  <td style={S.td}><WorkflowSteps statut={s.statut} etapes={ETAPES_SUIVI} /></td>
+                  <td style={S.td}><StatutBadge statut={s.statut} /></td>
+                  {colonneActions && (
+                    <td style={S.td}>
+                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                        {actions.map((act) => (
+                          <button
+                            key={act.action}
+                            disabled={enCours === s.id + act.action}
+                            onClick={() => agir(s, act.action)}
+                            style={{ ...S.actionBtn, background: act.couleur }}
+                          >
+                            {enCours === s.id + act.action ? '…' : act.label}
+                          </button>
+                        ))}
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+            {suivis.length === 0 && (
+              <tr>
+                <td style={S.td} colSpan={9}>Aucun rapport de suivi visible.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function FormulaireSaisie({ onCree }: { onCree: () => void }) {
+  const [projets, setProjets] = useState<ProjetSuivable[]>([]);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [succes, setSucces] = useState<string | null>(null);
+  const [envoi, setEnvoi] = useState(false);
+  const annee = new Date().getFullYear();
+
+  const [form, setForm] = useState<NouveauSuivi>({
+    projet_id: '',
+    annee,
+    trimestre: 'T1',
+    decaissement_periode: 0,
+    avancement_pct: 0,
+    difficultes: '',
+    co2_evite_tco2: 0,
+    superficie_ha: 0,
+    beneficiaires_directs: 0,
+  });
+
+  useEffect(() => {
+    suiviApi
+      .suivables()
+      .then((p) => {
+        setProjets(p);
+        if (p[0]) setForm((f) => ({ ...f, projet_id: p[0].id }));
+      })
+      .catch(() => setErreur('Impossible de charger les projets suivables.'));
+  }, []);
+
+  function set<K extends keyof NouveauSuivi>(k: K, v: NouveauSuivi[K]) {
+    setForm((f) => ({ ...f, [k]: v }));
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setErreur(null);
+    setSucces(null);
+    setEnvoi(true);
+    try {
+      await suiviApi.creer(form);
+      setSucces('Rapport enregistré au statut Saisie.');
+      onCree();
+    } catch (e2) {
+      const err = e2 as { response?: { data?: { error?: string } } };
+      setErreur(err.response?.data?.error ?? 'Échec de la saisie.');
+    } finally {
+      setEnvoi(false);
+    }
+  }
+
+  if (!projets.length) {
+    return (
+      <div style={S.card}>
+        <div style={{ fontSize: 12, color: '#888' }}>
+          {erreur ?? 'Aucun projet dans votre périmètre de suivi.'}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={S.card}>
+      <div style={S.cardTitle}>Saisir un rapport trimestriel</div>
+      <form onSubmit={submit}>
+        <div style={S.grid}>
+          <Field label="Projet" req full>
+            <select style={S.input} value={form.projet_id} onChange={(e) => set('projet_id', e.target.value)}>
+              {projets.map((p) => <option key={p.id} value={p.id}>{p.nom}</option>)}
+            </select>
+          </Field>
+          <Field label="Année" req>
+            <input type="number" style={S.input} value={form.annee} onChange={(e) => set('annee', Number(e.target.value))} />
+          </Field>
+          <Field label="Trimestre" req>
+            <select style={S.input} value={form.trimestre} onChange={(e) => set('trimestre', e.target.value as NouveauSuivi['trimestre'])}>
+              {TRIMESTRES.map((t) => <option key={t}>{t}</option>)}
+            </select>
+          </Field>
+          <Field label="Décaissement période (USD)" req>
+            <input type="number" min={0} style={S.input} value={form.decaissement_periode} onChange={(e) => set('decaissement_periode', Number(e.target.value))} />
+          </Field>
+          <Field label="Avancement global (%)" req>
+            <input type="number" min={0} max={100} style={S.input} value={form.avancement_pct} onChange={(e) => set('avancement_pct', Number(e.target.value))} />
+          </Field>
+        </div>
+
+        <div style={S.secTitle}>Indicateurs MRV</div>
+        <div style={S.grid3}>
+          <Field label="CO₂ évité (tCO₂)">
+            <input type="number" min={0} style={S.input} value={form.co2_evite_tco2} onChange={(e) => set('co2_evite_tco2', Number(e.target.value))} />
+          </Field>
+          <Field label="Superficie (ha)">
+            <input type="number" min={0} style={S.input} value={form.superficie_ha} onChange={(e) => set('superficie_ha', Number(e.target.value))} />
+          </Field>
+          <Field label="Bénéficiaires directs">
+            <input type="number" min={0} style={S.input} value={form.beneficiaires_directs} onChange={(e) => set('beneficiaires_directs', Number(e.target.value))} />
+          </Field>
+        </div>
+
+        <Field label="Difficultés rencontrées" full>
+          <textarea style={{ ...S.input, height: 56, resize: 'vertical' }} value={form.difficultes} onChange={(e) => set('difficultes', e.target.value)} placeholder="Blocages, retards…" />
+        </Field>
+
+        {erreur && <div style={S.error}>{erreur}</div>}
+        {succes && <div style={S.success}>{succes}</div>}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
+          <button type="submit" style={S.submit} disabled={envoi}>
+            {envoi ? 'Envoi…' : 'Soumettre — statut Saisie'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function Field({ label, req, full, children }: { label: string; req?: boolean; full?: boolean; children: React.ReactNode }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: full ? '1 / -1' : undefined, marginBottom: 10 }}>
+      <label style={{ fontSize: 11, color: '#666', fontWeight: 600 }}>
+        {label} {req && <span style={{ color: '#922B21' }}>*</span>}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+const S: Record<string, React.CSSProperties> = {
+  notice: {
+    background: '#FEF9E7',
+    border: '1px solid #F9E79F',
+    color: '#7D6608',
+    borderRadius: 10,
+    padding: '10px 14px',
+    fontSize: 12,
+    marginBottom: '.75rem',
+    lineHeight: 1.5,
+  },
+  card: { background: '#fff', border: '1px solid #e0e0e0', borderRadius: 12, padding: '1.125rem', marginBottom: '.75rem', overflowX: 'auto' },
+  cardTitle: { fontSize: 13, fontWeight: 600, color: '#555', marginBottom: 12 },
+  secTitle: { fontSize: 12, fontWeight: 600, color: '#1A5276', margin: '6px 0 10px', paddingBottom: 5, borderBottom: '2px solid #AED6F1' },
+  grid: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 10 },
+  grid3: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 },
+  input: { padding: '7px 10px', borderRadius: 8, border: '1px solid #ddd', fontSize: 12, fontFamily: 'inherit', width: '100%' },
+  table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
+  th: { padding: '8px 9px', textAlign: 'left', fontWeight: 600, color: '#666', borderBottom: '1px solid #e0e0e0', background: '#f9f9f9', fontSize: 11, whiteSpace: 'nowrap' },
+  td: { padding: '8px 9px', borderBottom: '1px solid #f0f0f0', verticalAlign: 'middle' },
+  actionBtn: { fontSize: 10, padding: '4px 8px', borderRadius: 6, border: 'none', color: '#fff', cursor: 'pointer', fontWeight: 600 },
+  error: { padding: '8px 12px', background: '#FDEDEC', border: '1px solid #F1948A', color: '#922B21', borderRadius: 8, fontSize: 12, marginTop: 10 },
+  success: { padding: '8px 12px', background: '#EAFAF1', border: '1px solid #A9DFBF', color: '#1E8449', borderRadius: 8, fontSize: 12, marginTop: 10 },
+  submit: { padding: '9px 20px', borderRadius: 8, border: 'none', background: '#1A5276', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' },
+};

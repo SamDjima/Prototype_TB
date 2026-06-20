@@ -1,0 +1,55 @@
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider } from './auth/AuthContext';
+import { ProtectedRoute } from './components/ProtectedRoute';
+import { Layout } from './components/Layout';
+import { LoginPage } from './pages/LoginPage';
+import { DashboardPage } from './pages/DashboardPage';
+import { RegistrePage } from './pages/RegistrePage';
+import { DeclarerProjetPage } from './pages/DeclarerProjetPage';
+import { SuiviPage } from './pages/SuiviPage';
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route
+            element={
+              <ProtectedRoute permission="dashboard:read">
+                <Layout />
+              </ProtectedRoute>
+            }
+          >
+            <Route path="/" element={<DashboardPage />} />
+            <Route
+              path="/registre"
+              element={
+                <ProtectedRoute permission="registre:read">
+                  <RegistrePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/declarer"
+              element={
+                <ProtectedRoute permission="projet:create">
+                  <DeclarerProjetPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/suivi"
+              element={
+                <ProtectedRoute permission="registre:read">
+                  <SuiviPage />
+                </ProtectedRoute>
+              }
+            />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}
