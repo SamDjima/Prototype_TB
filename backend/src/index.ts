@@ -8,6 +8,9 @@ import { referenceRouter } from './routes/reference.js';
 import { suiviRouter } from './routes/suivi.js';
 import { notificationsRouter } from './routes/notifications.js';
 import { entitesRouter } from './routes/entites.js';
+import { adminRouter } from './routes/admin.js';
+import { usersRouter } from './routes/users.js';
+import { referentielsRouter } from './routes/referentiels.js';
 import { executerMoteurNotifications } from './notifications.js';
 import { DOSSIER_LOGOS } from './upload.js';
 
@@ -35,6 +38,9 @@ app.use('/api/projets', projetsRouter);
 app.use('/api/suivi', suiviRouter);
 app.use('/api/notifications', notificationsRouter);
 app.use('/api/entites', entitesRouter);
+app.use('/api/admin', adminRouter);
+app.use('/api/users', usersRouter);
+app.use('/api/referentiels', referentielsRouter);
 
 // Gestion d'erreurs centralisée
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

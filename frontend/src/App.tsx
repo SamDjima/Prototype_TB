@@ -8,6 +8,7 @@ import { RegistrePage } from './pages/RegistrePage';
 import { DeclarerProjetPage } from './pages/DeclarerProjetPage';
 import { SuiviPage } from './pages/SuiviPage';
 import { EntitesPage } from './pages/EntitesPage';
+import { AdminPage } from './pages/AdminPage';
 
 export default function App() {
   return (
@@ -52,6 +53,14 @@ export default function App() {
               element={
                 <ProtectedRoute permission="registre:read">
                   <EntitesPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute permission="admin:dashboard">
+                  <AdminPage />
                 </ProtectedRoute>
               }
             />

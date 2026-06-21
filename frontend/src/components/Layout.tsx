@@ -24,6 +24,11 @@ const NAV: NavItem[] = [
     label: 'Entités',
     anyOf: ['institution:create', 'entite:manage', 'entite:validate'],
   },
+  {
+    to: '/admin',
+    label: 'Administration',
+    anyOf: ['admin:dashboard', 'admin:users', 'referentiel:manage'],
+  },
 ];
 
 export function Layout() {

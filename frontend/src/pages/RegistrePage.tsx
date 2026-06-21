@@ -5,6 +5,7 @@ import {
   type ActionWorkflow,
   type DonneesReference,
 } from '../api/projets';
+import { adminApi } from '../api/admin';
 import { useAuth } from '../auth/AuthContext';
 import { WorkflowSteps, StatutBadge } from '../components/WorkflowSteps';
 
@@ -85,8 +86,42 @@ export function RegistrePage() {
     }
   }
 
+  async function uploadNno(p: ProjetListe, file?: File | null) {
+    if (!file) return;
+    setErreur(null);
+    try {
+      await adminApi.uploadNno(p.id, file);
+      charger();
+    } catch (e) {
+      setErreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Échec de l’upload NNO.');
+    }
+  }
+  async function validerNno(p: ProjetListe, valide: boolean) {
+    setErreur(null);
+    try {
+      await adminApi.validerNno(p.id, valide);
+      charger();
+    } catch {
+      setErreur('Échec de la validation NNO.');
+    }
+  }
+  async function supprimer(p: ProjetListe) {
+    const motif = window.prompt('Motif de suppression (traçabilité — obligatoire) :');
+    if (!motif) return;
+    setErreur(null);
+    try {
+      await adminApi.supprimerProjet(p.id, motif);
+      charger();
+    } catch (e) {
+      setErreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Suppression impossible.');
+    }
+  }
+
   const canValider = (p: 'projet:validate:tech' | 'projet:validate:nat') => can(p);
-  const colonneActions = projets.some((p) => actionsDisponibles(p.statut_registre, canValider).length);
+  const colonneActions =
+    can('nno:manage') ||
+    can('projet:delete') ||
+    projets.some((p) => actionsDisponibles(p.statut_registre, canValider).length);
 
   const membres = entites.filter((e) => e.statut_membre_agadev);
   const accreditees = entites.filter((e) => e.statut_accreditee);
@@ -159,6 +194,30 @@ export function RegistrePage() {
                             {enCours === p.id + act.action ? '…' : act.label}
                           </button>
                         ))}
+                        {can('nno:manage') && p.nno_requise && (
+                          <>
+                            <label style={{ ...S.actionBtn, background: '#5D6D7E', display: 'inline-block' }}>
+                              NNO PDF
+                              <input
+                                type="file"
+                                accept="application/pdf"
+                                style={{ display: 'none' }}
+                                onChange={(e) => uploadNno(p, e.target.files?.[0])}
+                              />
+                            </label>
+                            <button
+                              style={{ ...S.actionBtn, background: p.nno_validee ? '#922B21' : '#1E8449' }}
+                              onClick={() => validerNno(p, !p.nno_validee)}
+                            >
+                              {p.nno_validee ? 'Rejeter NNO' : 'Valider NNO'}
+                            </button>
+                          </>
+                        )}
+                        {can('projet:delete') && (
+                          <button style={{ ...S.actionBtn, background: '#922B21' }} onClick={() => supprimer(p)}>
+                            Supprimer
+                          </button>
+                        )}
                       </div>
                     </td>
                   )}

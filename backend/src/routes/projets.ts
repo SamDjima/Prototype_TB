@@ -1,9 +1,11 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
+import path from 'node:path';
 import { z } from 'zod';
 import { pool, query } from '../db.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
 import { hasPermission } from '../rbac.js';
 import { journaliser } from '../audit.js';
+import { uploadNno, DOSSIER_NNO } from '../upload.js';
 import {
   verifierTransition,
   formaterIdNational,
@@ -13,6 +15,18 @@ import {
 } from '../workflow.js';
 
 export const projetsRouter = Router();
+
+// Exécute un middleware multer en renvoyant 400 (au lieu de 500) sur erreur de filtre/taille.
+const gererUpload =
+  (mw: RequestHandler): RequestHandler =>
+  (req, res, next) =>
+    mw(req, res, (err: unknown) => {
+      if (err) {
+        res.status(400).json({ error: (err as Error).message });
+        return;
+      }
+      next();
+    });
 
 interface ProjetRow {
   id: string;
@@ -317,4 +331,222 @@ projetsRouter.post('/:id/transition', authenticate, async (req, res) => {
   } finally {
     client.release();
   }
+});
+
+// =============================================================================
+// Administration du registre (Phase 4)
+// =============================================================================
+
+// PUT /api/projets/:id — modifier tout projet (Super Admin).
+const EDITABLES = [
+  'nom', 'description', 'statut_projet', 'type_action', 'secteur_id', 'bailleur_id',
+  'localisation_id', 'montant_engage', 'montant_approuve', 'montant_decaisse',
+  'date_debut', 'date_fin_prevue', 'programme', 'code_partenaire', 'partenaire_execution', 'bailleur_principal',
+];
+const editSchema = z.object({
+  nom: z.string().min(3).max(200).optional(),
+  description: z.string().max(4000).nullable().optional(),
+  statut_projet: z.enum(['Idée', 'Concept note', 'En recherche', 'Approuvé', 'En cours', 'Clôturé']).optional(),
+  type_action: z.enum(['Adaptation', 'Mitigation', 'Mixte']).nullable().optional(),
+  secteur_id: z.number().int().positive().optional(),
+  bailleur_id: z.number().int().positive().nullable().optional(),
+  localisation_id: z.number().int().positive().optional(),
+  montant_engage: z.number().nonnegative().optional(),
+  montant_approuve: z.number().nonnegative().optional(),
+  montant_decaisse: z.number().nonnegative().optional(),
+  date_debut: z.string().nullable().optional(),
+  date_fin_prevue: z.string().nullable().optional(),
+  programme: z.string().max(160).nullable().optional(),
+  code_partenaire: z.string().max(60).nullable().optional(),
+  partenaire_execution: z.string().max(160).nullable().optional(),
+  bailleur_principal: z.string().max(160).nullable().optional(),
+});
+projetsRouter.put('/:id', authenticate, requirePermission('projet:edit:all'), async (req, res) => {
+  const parsed = editSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Données invalides.', details: parsed.error.flatten() });
+    return;
+  }
+  const d = parsed.data as Record<string, unknown>;
+  const cols = EDITABLES.filter((c) => d[c] !== undefined);
+  if (cols.length === 0) {
+    res.status(400).json({ error: 'Aucun champ à mettre à jour.' });
+    return;
+  }
+  const set = cols.map((c, i) => `${c} = $${i + 1}`).join(', ');
+  const vals = cols.map((c) => d[c]);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const rows = await client.query(
+      `UPDATE projets SET ${set} WHERE id = $${cols.length + 1} RETURNING id, nom`,
+      [...vals, req.params.id],
+    );
+    if (rows.rowCount === 0) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ error: 'Projet introuvable.' });
+      return;
+    }
+    await journaliser(client, {
+      table: 'projets',
+      enregistrementId: String(req.params.id),
+      action: 'MODIFICATION',
+      utilisateurId: req.user!.id,
+      details: { champs: cols },
+    });
+    await client.query('COMMIT');
+    res.json({ projet: rows.rows[0] });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    if ((err as { code?: string }).code === '23514') {
+      res.status(400).json({ error: 'Contrainte violée (cohérence montants ou dates).' });
+      return;
+    }
+    console.error('[projets] Échec édition :', err);
+    res.status(500).json({ error: 'Échec de la mise à jour.' });
+  } finally {
+    client.release();
+  }
+});
+
+// DELETE /api/projets/:id — supprimer un projet (commentaire de traçabilité obligatoire).
+projetsRouter.delete('/:id', authenticate, requirePermission('projet:delete'), async (req, res) => {
+  const parsed = z.object({ commentaire: z.string().min(3).max(1000) }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Un commentaire de traçabilité (≥ 3 caractères) est obligatoire.' });
+    return;
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const rows = await client.query(`DELETE FROM projets WHERE id = $1 RETURNING nom, id_national`, [req.params.id]);
+    if (rows.rowCount === 0) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ error: 'Projet introuvable.' });
+      return;
+    }
+    await journaliser(client, {
+      table: 'projets',
+      enregistrementId: String(req.params.id),
+      action: 'SUPPRESSION',
+      utilisateurId: req.user!.id,
+      details: { nom: rows.rows[0].nom, id_national: rows.rows[0].id_national, commentaire: parsed.data.commentaire },
+    });
+    await client.query('COMMIT');
+    res.json({ supprime: true });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('[projets] Échec suppression :', err);
+    res.status(500).json({ error: 'Échec de la suppression.' });
+  } finally {
+    client.release();
+  }
+});
+
+// POST /api/projets/:id/nno — attacher/remplacer la lettre NNO (PDF, interne DSO).
+projetsRouter.post(
+  '/:id/nno',
+  authenticate,
+  requirePermission('nno:manage'),
+  gererUpload(uploadNno.single('nno')),
+  async (req, res) => {
+    if (!req.file) {
+      res.status(400).json({ error: 'Aucun fichier reçu (champ « nno »).' });
+      return;
+    }
+    const rows = await query(
+      `UPDATE projets SET nno_fichier_pdf = $1, date_nno = CURRENT_DATE WHERE id = $2 RETURNING id`,
+      [req.file.filename, req.params.id],
+    );
+    if (!rows[0]) {
+      res.status(404).json({ error: 'Projet introuvable.' });
+      return;
+    }
+    res.json({ nno_fichier: req.file.filename });
+  },
+);
+
+// POST /api/projets/:id/nno/validation — valider/rejeter la NNO.
+projetsRouter.post('/:id/nno/validation', authenticate, requirePermission('nno:manage'), async (req, res) => {
+  const parsed = z.object({ valide: z.boolean() }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Champ « valide » (booléen) requis.' });
+    return;
+  }
+  const rows = await query(`UPDATE projets SET nno_validee = $1 WHERE id = $2 RETURNING id, nno_validee`, [
+    parsed.data.valide,
+    req.params.id,
+  ]);
+  if (!rows[0]) {
+    res.status(404).json({ error: 'Projet introuvable.' });
+    return;
+  }
+  res.json({ projet: rows[0] });
+});
+
+// GET /api/projets/:id/nno — télécharge le PDF NNO (interne, jamais public).
+projetsRouter.get('/:id/nno', authenticate, requirePermission('nno:manage'), async (req, res) => {
+  const rows = await query<{ nno_fichier_pdf: string | null }>(
+    `SELECT nno_fichier_pdf FROM projets WHERE id = $1`,
+    [req.params.id],
+  );
+  const fichier = rows[0]?.nno_fichier_pdf;
+  if (!fichier) {
+    res.status(404).json({ error: 'Aucune lettre NNO attachée.' });
+    return;
+  }
+  res.sendFile(path.join(DOSSIER_NNO, fichier));
+});
+
+// --- Correspondances de codes (table gérée par le DSO) ----------------------
+projetsRouter.get('/:id/correspondances', authenticate, requirePermission('registre:read'), async (req, res) => {
+  const p = await query<{ id_national: string | null }>(`SELECT id_national FROM projets WHERE id = $1`, [req.params.id]);
+  if (!p[0]) {
+    res.status(404).json({ error: 'Projet introuvable.' });
+    return;
+  }
+  const rows = await query(
+    `SELECT id, id_national, code_partenaire, organisme, gere_par_dso, cree_le
+       FROM correspondances_codes WHERE id_national = $1 ORDER BY id`,
+    [p[0].id_national],
+  );
+  res.json({ correspondances: rows });
+});
+
+projetsRouter.post('/:id/correspondances', authenticate, requirePermission('correspondance:manage'), async (req, res) => {
+  const parsed = z
+    .object({ code_partenaire: z.string().min(1).max(60), organisme: z.string().max(160).optional() })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Code partenaire requis.' });
+    return;
+  }
+  const p = await query<{ id_national: string | null }>(`SELECT id_national FROM projets WHERE id = $1`, [req.params.id]);
+  if (!p[0]?.id_national) {
+    res.status(409).json({ error: "Le projet n'a pas encore d'ID national." });
+    return;
+  }
+  try {
+    const rows = await query(
+      `INSERT INTO correspondances_codes (id_national, code_partenaire, organisme, gere_par_dso)
+       VALUES ($1, $2, $3, TRUE) RETURNING id, id_national, code_partenaire, organisme`,
+      [p[0].id_national, parsed.data.code_partenaire, parsed.data.organisme ?? null],
+    );
+    res.status(201).json({ correspondance: rows[0] });
+  } catch (e) {
+    if ((e as { code?: string }).code === '23505') {
+      res.status(409).json({ error: 'Cette correspondance existe déjà.' });
+      return;
+    }
+    throw e;
+  }
+});
+
+projetsRouter.delete('/:id/correspondances/:cid', authenticate, requirePermission('correspondance:manage'), async (req, res) => {
+  const rows = await query(`DELETE FROM correspondances_codes WHERE id = $1 RETURNING id`, [req.params.cid]);
+  if (!rows[0]) {
+    res.status(404).json({ error: 'Correspondance introuvable.' });
+    return;
+  }
+  res.json({ supprime: true });
 });

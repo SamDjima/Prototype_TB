@@ -1,0 +1,309 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import {
+  adminApi,
+  type AdminStats,
+  type Alerte,
+  type AuditEntree,
+  type Utilisateur,
+  type NouvelUtilisateur,
+  type RefItem,
+  type RefTable,
+} from '../api/admin';
+import { useAuth } from '../auth/AuthContext';
+
+const ROLES = ['admin', 'dg', 'dso', 'minist', 'referent', 'suivi', 'bailleur'];
+type Onglet = 'dashboard' | 'users' | 'referentiels';
+
+export function AdminPage() {
+  const { can, user } = useAuth();
+  const [onglet, setOnglet] = useState<Onglet>('dashboard');
+
+  const onglets: { cle: Onglet; label: string; visible: boolean }[] = [
+    { cle: 'dashboard', label: 'Tableau de bord', visible: can('admin:dashboard') },
+    { cle: 'users', label: 'Utilisateurs', visible: can('admin:users') },
+    { cle: 'referentiels', label: 'Référentiels', visible: can('referentiel:manage') },
+  ];
+  const visibles = onglets.filter((o) => o.visible);
+  const actif = visibles.some((o) => o.cle === onglet) ? onglet : visibles[0]?.cle;
+
+  return (
+    <div style={S.wrap}>
+      <div style={S.tabs}>
+        {visibles.map((o) => (
+          <button key={o.cle} onClick={() => setOnglet(o.cle)} style={{ ...S.tab, ...(actif === o.cle ? S.tabActive : {}) }}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+      {actif === 'dashboard' && <Dashboard />}
+      {actif === 'users' && <Users moiId={user?.id ?? ''} />}
+      {actif === 'referentiels' && <Referentiels />}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Dashboard
+function Dashboard() {
+  const [stats, setStats] = useState<AdminStats | null>(null);
+  const [alertes, setAlertes] = useState<Alerte[]>([]);
+  const [audit, setAudit] = useState<AuditEntree[]>([]);
+
+  useEffect(() => {
+    adminApi.stats().then(setStats).catch(() => {});
+    adminApi.alertes().then(setAlertes).catch(() => {});
+    adminApi.audit(40).then(setAudit).catch(() => {});
+  }, []);
+
+  const cartes: [string, number | undefined, string][] = [
+    ['Utilisateurs actifs', stats?.utilisateurs_actifs, '#1A5276'],
+    ['Projets actifs', stats?.projets_actifs, '#1E8449'],
+    ['Projets en attente', stats?.projets_en_attente, '#B9770E'],
+    ['En attente NNO', stats?.projets_attente_nno, '#E67E22'],
+    ['NNO à fournir', stats?.nno_en_attente, '#922B21'],
+    ['Entités non membres', stats?.entites_non_membres, '#6C3483'],
+  ];
+
+  return (
+    <>
+      <div style={S.cards}>
+        {cartes.map(([label, val, c]) => (
+          <div key={label} style={{ ...S.kpi, borderTop: `3px solid ${c}` }}>
+            <div style={{ ...S.kpiVal, color: c }}>{val ?? '—'}</div>
+            <div style={S.kpiLabel}>{label}</div>
+          </div>
+        ))}
+      </div>
+
+      <div style={S.card}>
+        <div style={S.cardTitle}>⚠ Alertes — projets actifs sans suivi récent ({alertes.length})</div>
+        <table style={S.table}>
+          <thead><tr>{['ID national', 'Projet', 'Bailleur', 'Nb suivis', 'Dernier suivi'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+          <tbody>
+            {alertes.map((a) => (
+              <tr key={a.id}>
+                <td style={S.td}>{a.id_national ?? '—'}</td>
+                <td style={S.td}>{a.nom}</td>
+                <td style={S.td}>{a.bailleur_nom ?? '—'}</td>
+                <td style={S.td}>{a.nb_suivis}</td>
+                <td style={S.td}>{a.dernier_suivi_le ? new Date(a.dernier_suivi_le).toLocaleDateString('fr-FR') : 'jamais'}</td>
+              </tr>
+            ))}
+            {alertes.length === 0 && <tr><td style={S.td} colSpan={5}>Aucune alerte.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      <div style={S.card}>
+        <div style={S.cardTitle}>Journal d'audit ({audit.length})</div>
+        <table style={S.table}>
+          <thead><tr>{['Date', 'Acteur', 'Action', 'Table', 'Statut'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+          <tbody>
+            {audit.map((e) => (
+              <tr key={e.id}>
+                <td style={S.td}>{new Date(e.cree_le).toLocaleString('fr-FR')}</td>
+                <td style={S.td}>{e.prenom || e.nom ? `${e.prenom ?? ''} ${e.nom ?? ''}`.trim() : (e.email ?? 'Système')}</td>
+                <td style={S.td}>{e.action}</td>
+                <td style={S.td}>{e.table_concernee}</td>
+                <td style={S.td}>{[e.ancien_statut, e.nouveau_statut].filter(Boolean).join(' → ') || '—'}</td>
+              </tr>
+            ))}
+            {audit.length === 0 && <tr><td style={S.td} colSpan={5}>Aucune entrée.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Utilisateurs
+const USER_VIDE: NouvelUtilisateur = { nom: '', prenom: '', email: '', role: 'referent', fonction: '', motDePasse: '' };
+
+function Users({ moiId }: { moiId: string }) {
+  const [users, setUsers] = useState<Utilisateur[]>([]);
+  const [form, setForm] = useState<NouvelUtilisateur>(USER_VIDE);
+  const [ouvert, setOuvert] = useState(false);
+  const [msg, setMsg] = useState<{ t: 'ok' | 'err'; m: string } | null>(null);
+
+  const charger = useCallback(() => { adminApi.users().then(setUsers).catch(() => {}); }, []);
+  useEffect(() => charger(), [charger]);
+
+  async function creer(e: FormEvent) {
+    e.preventDefault();
+    setMsg(null);
+    try {
+      await adminApi.creerUser({ ...form, bailleur_id: form.role === 'bailleur' ? form.bailleur_id : null });
+      setMsg({ t: 'ok', m: `Compte ${form.email} créé.` });
+      setForm(USER_VIDE); setOuvert(false); charger();
+    } catch (e2) {
+      setMsg({ t: 'err', m: (e2 as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Échec.' });
+    }
+  }
+  async function toggleActif(u: Utilisateur) { await adminApi.majUser(u.id, { actif: !u.actif }).catch(() => {}); charger(); }
+  async function changerRole(u: Utilisateur, role: string) { await adminApi.majUser(u.id, { role }).catch(() => {}); charger(); }
+  async function reset(u: Utilisateur) {
+    const mdp = window.prompt(`Nouveau mot de passe pour ${u.email} (≥ 6 caractères) :`);
+    if (!mdp) return;
+    try { await adminApi.resetMdp(u.id, mdp); setMsg({ t: 'ok', m: 'Mot de passe réinitialisé.' }); }
+    catch { setMsg({ t: 'err', m: 'Échec (6 caractères min).' }); }
+  }
+  async function suppr(u: Utilisateur) {
+    if (!window.confirm(`Supprimer le compte ${u.email} ?`)) return;
+    try { await adminApi.supprimerUser(u.id); charger(); }
+    catch (e) { setMsg({ t: 'err', m: (e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Échec.' }); }
+  }
+
+  return (
+    <div style={S.card}>
+      <div style={S.head}>
+        <div style={S.cardTitle}>Comptes · {users.length}</div>
+        <button style={S.primary} onClick={() => setOuvert((o) => !o)}>{ouvert ? 'Fermer' : '+ Nouveau compte'}</button>
+      </div>
+      {msg && <div style={msg.t === 'ok' ? S.success : S.error}>{msg.m}</div>}
+
+      {ouvert && (
+        <form onSubmit={creer} style={S.form}>
+          <div style={S.grid}>
+            <input style={S.input} placeholder="Nom" value={form.nom} onChange={(e) => setForm({ ...form, nom: e.target.value })} required />
+            <input style={S.input} placeholder="Prénom" value={form.prenom} onChange={(e) => setForm({ ...form, prenom: e.target.value })} required />
+            <input style={S.input} type="email" placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+            <select style={S.input} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+              {ROLES.map((r) => <option key={r}>{r}</option>)}
+            </select>
+            <input style={S.input} placeholder="Fonction" value={form.fonction} onChange={(e) => setForm({ ...form, fonction: e.target.value })} />
+            <input style={S.input} type="password" placeholder="Mot de passe (≥ 6)" value={form.motDePasse} onChange={(e) => setForm({ ...form, motDePasse: e.target.value })} required minLength={6} />
+          </div>
+          {form.role === 'bailleur' && (
+            <input style={{ ...S.input, marginTop: 8 }} type="number" placeholder="ID bailleur (obligatoire pour le rôle bailleur)" onChange={(e) => setForm({ ...form, bailleur_id: Number(e.target.value) || null })} />
+          )}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}><button style={S.primary} type="submit">Créer</button></div>
+        </form>
+      )}
+
+      <table style={S.table}>
+        <thead><tr>{['Nom', 'Email', 'Rôle', 'Actif', 'Dernière connexion', 'Actions'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+        <tbody>
+          {users.map((u) => (
+            <tr key={u.id}>
+              <td style={S.td}>{u.prenom} {u.nom}{u.fonction && <div style={{ fontSize: 10, color: '#888' }}>{u.fonction}</div>}</td>
+              <td style={S.td}>{u.email}</td>
+              <td style={S.td}>
+                <select value={u.role} onChange={(e) => changerRole(u, e.target.value)} style={S.miniSelect}>
+                  {ROLES.map((r) => <option key={r}>{r}</option>)}
+                </select>
+              </td>
+              <td style={S.td}><span style={{ color: u.actif ? '#1E8449' : '#aaa', fontWeight: 600, fontSize: 11 }}>{u.actif ? '✓ Actif' : '— Inactif'}</span></td>
+              <td style={S.td}>{u.derniere_connexion ? new Date(u.derniere_connexion).toLocaleString('fr-FR') : '—'}</td>
+              <td style={S.td}>
+                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                  <button style={S.mini} onClick={() => toggleActif(u)}>{u.actif ? 'Désactiver' : 'Activer'}</button>
+                  <button style={S.mini} onClick={() => reset(u)}>Reset MDP</button>
+                  {u.id !== moiId && <button style={S.miniDanger} onClick={() => suppr(u)}>Suppr.</button>}
+                </div>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Référentiels
+const REF_TABLES: { cle: RefTable; label: string }[] = [
+  { cle: 'bailleurs', label: 'Bailleurs' },
+  { cle: 'secteurs', label: 'Secteurs' },
+  { cle: 'programmes', label: 'Programmes' },
+  { cle: 'partenaires_execution', label: "Partenaires d'exécution" },
+];
+
+function Referentiels() {
+  const [table, setTable] = useState<RefTable>('bailleurs');
+  const [items, setItems] = useState<RefItem[]>([]);
+  const [nom, setNom] = useState('');
+  const [code, setCode] = useState('');
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const charger = useCallback(() => { adminApi.refList(table).then(setItems).catch(() => {}); }, [table]);
+  useEffect(() => charger(), [charger]);
+
+  async function ajouter(e: FormEvent) {
+    e.preventDefault();
+    setMsg(null);
+    try { await adminApi.refCreer(table, { nom, code: code || undefined }); setNom(''); setCode(''); charger(); }
+    catch (e2) { setMsg((e2 as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Échec.'); }
+  }
+  async function toggle(it: RefItem) { await adminApi.refMaj(table, it.id, { actif: !it.actif }).catch(() => {}); charger(); }
+  async function suppr(it: RefItem) {
+    if (!window.confirm(`Supprimer « ${it.nom} » ?`)) return;
+    try { await adminApi.refSuppr(table, it.id); charger(); }
+    catch (e) { setMsg((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Échec.'); }
+  }
+
+  return (
+    <div style={S.card}>
+      <div style={S.subtabs}>
+        {REF_TABLES.map((t) => (
+          <button key={t.cle} onClick={() => setTable(t.cle)} style={{ ...S.subtab, ...(table === t.cle ? S.subtabActive : {}) }}>{t.label}</button>
+        ))}
+      </div>
+      {msg && <div style={S.error}>{msg}</div>}
+
+      <form onSubmit={ajouter} style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+        <input style={{ ...S.input, maxWidth: 120 }} placeholder="Code" value={code} onChange={(e) => setCode(e.target.value)} />
+        <input style={{ ...S.input, flex: 1, minWidth: 180 }} placeholder="Nom" value={nom} onChange={(e) => setNom(e.target.value)} required />
+        <button style={S.primary} type="submit">Ajouter</button>
+      </form>
+
+      <table style={S.table}>
+        <thead><tr>{['Code', 'Nom', 'Type', 'Ordre', 'Actif', ''].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+        <tbody>
+          {items.map((it) => (
+            <tr key={it.id}>
+              <td style={S.td}>{it.code ?? '—'}</td>
+              <td style={S.td}>{it.nom}</td>
+              <td style={S.td}>{it.type ?? '—'}</td>
+              <td style={S.td}>{it.ordre ?? 0}</td>
+              <td style={S.td}><span style={{ color: it.actif ? '#1E8449' : '#aaa', fontWeight: 600, fontSize: 11 }}>{it.actif ? '✓' : '—'}</span></td>
+              <td style={S.td}>
+                <div style={{ display: 'flex', gap: 4 }}>
+                  <button style={S.mini} onClick={() => toggle(it)}>{it.actif ? 'Désactiver' : 'Activer'}</button>
+                  <button style={S.miniDanger} onClick={() => suppr(it)}>Suppr.</button>
+                </div>
+              </td>
+            </tr>
+          ))}
+          {items.length === 0 && <tr><td style={S.td} colSpan={6}>Aucune entrée.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const S: Record<string, React.CSSProperties> = {
+  wrap: { display: 'flex', flexDirection: 'column', gap: 12 },
+  tabs: { display: 'flex', gap: 6, flexWrap: 'wrap' },
+  tab: { padding: '8px 16px', borderRadius: 8, fontSize: 13, fontWeight: 600, color: '#666', background: '#fff', border: '1px solid #e0e0e0', cursor: 'pointer' },
+  tabActive: { background: '#EBF5FB', color: '#1A5276', borderColor: '#AED6F1' },
+  subtabs: { display: 'flex', gap: 5, marginBottom: 12, flexWrap: 'wrap' },
+  subtab: { padding: '5px 11px', borderRadius: 7, fontSize: 12, fontWeight: 600, color: '#666', background: '#f4f6f8', border: '1px solid #e0e0e0', cursor: 'pointer' },
+  subtabActive: { background: '#EBF5FB', color: '#1A5276', borderColor: '#AED6F1' },
+  cards: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 },
+  kpi: { background: '#fff', border: '1px solid #e0e0e0', borderRadius: 10, padding: '12px 14px' },
+  kpiVal: { fontSize: 26, fontWeight: 700 },
+  kpiLabel: { fontSize: 11, color: '#777', marginTop: 2 },
+  card: { background: '#fff', border: '1px solid #e0e0e0', borderRadius: 12, padding: '.875rem 1.125rem', overflowX: 'auto' },
+  cardTitle: { fontSize: 13, fontWeight: 600, color: '#555', marginBottom: 10 },
+  head: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
+  form: { border: '1px solid #eee', borderRadius: 10, padding: '12px 14px', marginBottom: 14, background: '#fafbfc' },
+  grid: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 },
+  table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
+  th: { padding: '8px 9px', textAlign: 'left', fontWeight: 600, color: '#666', borderBottom: '1px solid #e0e0e0', background: '#f9f9f9', fontSize: 11, whiteSpace: 'nowrap' },
+  td: { padding: '8px 9px', borderBottom: '1px solid #f0f0f0', verticalAlign: 'middle' },
+  input: { padding: '7px 10px', borderRadius: 8, border: '1px solid #ddd', fontSize: 12, fontFamily: 'inherit' },
+  miniSelect: { fontSize: 11, padding: '3px 6px', borderRadius: 6, border: '1px solid #ddd' },
+  primary: { padding: '8px 16px', borderRadius: 8, border: 'none', background: '#1A5276', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' },
+  mini: { fontSize: 10, padding: '4px 8px', borderRadius: 6, border: '1px solid #ccc', background: '#fff', color: '#333', cursor: 'pointer', fontWeight: 600 },
+  miniDanger: { fontSize: 10, padding: '4px 8px', borderRadius: 6, border: '1px solid #F1948A', background: '#fff', color: '#922B21', cursor: 'pointer', fontWeight: 600 },
+  error: { padding: '8px 12px', background: '#FDEDEC', border: '1px solid #F1948A', color: '#922B21', borderRadius: 8, fontSize: 12, marginBottom: 10 },
+  success: { padding: '8px 12px', background: '#EAFAF1', border: '1px solid #A9DFBF', color: '#1E8449', borderRadius: 8, fontSize: 12, marginBottom: 10 },
+};
