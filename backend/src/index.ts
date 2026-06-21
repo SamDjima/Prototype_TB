@@ -7,12 +7,17 @@ import { projetsRouter } from './routes/projets.js';
 import { referenceRouter } from './routes/reference.js';
 import { suiviRouter } from './routes/suivi.js';
 import { notificationsRouter } from './routes/notifications.js';
+import { entitesRouter } from './routes/entites.js';
 import { executerMoteurNotifications } from './notifications.js';
+import { DOSSIER_LOGOS } from './upload.js';
 
 const app = express();
 
 app.use(cors({ origin: config.corsOrigin, credentials: true }));
 app.use(express.json());
+
+// Service statique des logos d'entités (les PDF NNO restent privés, hors statique).
+app.use('/uploads/logos', express.static(DOSSIER_LOGOS));
 
 // Santé / vérification connexion DB
 app.get('/api/health', async (_req, res) => {
@@ -29,6 +34,7 @@ app.use('/api/reference', referenceRouter);
 app.use('/api/projets', projetsRouter);
 app.use('/api/suivi', suiviRouter);
 app.use('/api/notifications', notificationsRouter);
+app.use('/api/entites', entitesRouter);
 
 // Gestion d'erreurs centralisée
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

@@ -1,0 +1,63 @@
+import { api } from './client';
+
+export const CATEGORIES_ENTITE = [
+  'Autorité Nationale de Coordination',
+  'Ministère sectoriel',
+  'Bailleur de fonds',
+  "Agence d'exécution",
+  'ONG',
+  'Secteur privé',
+  'Autre',
+];
+
+export interface EntiteListe {
+  id: string;
+  nom: string;
+  type: string;
+  categorie: string | null;
+  statut: string;
+  statut_membre_agadev: boolean;
+  statut_accreditee: boolean;
+  logo_url: string | null;
+  ministere_tutelle: string | null;
+}
+
+export interface NouvelleEntite {
+  nom: string;
+  categorie: string;
+  ministere_tutelle?: string;
+  telephone?: string;
+  adresse?: string;
+  referent_technique_nom: string;
+  referent_technique_prenom: string;
+  referent_technique_email: string;
+  referent_technique_tel: string;
+  point_focal_nom: string;
+  point_focal_prenom: string;
+  point_focal_email: string;
+  point_focal_tel: string;
+}
+
+// Origine de l'API (sans le suffixe /api) pour construire l'URL des logos statiques.
+export const API_ORIGINE = (import.meta.env.VITE_API_URL ?? 'http://localhost:4000/api').replace(
+  /\/api\/?$/,
+  '',
+);
+
+export const entitesApi = {
+  liste: () => api.get<{ entites: EntiteListe[]; count: number }>('/entites').then((r) => r.data.entites),
+  fiche: (id: string) =>
+    api.get<{ entite: Record<string, unknown> }>(`/entites/${id}`).then((r) => r.data.entite),
+  creer: (e: NouvelleEntite) =>
+    api.post<{ entite: { id: string } }>('/entites', e).then((r) => r.data.entite),
+  uploadLogo: (id: string, file: File) => {
+    const fd = new FormData();
+    fd.append('logo', file);
+    return api.post<{ logo_url: string }>(`/entites/${id}/logo`, fd).then((r) => r.data.logo_url);
+  },
+  validation: (id: string, body: { membre?: boolean; accreditee?: boolean }) =>
+    api
+      .post<{ entite: EntiteListe }>(`/entites/${id}/validation`, body)
+      .then((r) => r.data.entite),
+  supprimer: (id: string) => api.delete(`/entites/${id}`).then((r) => r.data),
+};

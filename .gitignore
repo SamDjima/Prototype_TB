@@ -28,3 +28,6 @@ Thumbs.db
 # Divers
 *.tmp
 coverage/
+
+# Fichiers uploadés (logos, PDF NNO) — stockés hors dépôt
+backend/uploads/

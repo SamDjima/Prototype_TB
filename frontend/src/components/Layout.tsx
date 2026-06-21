@@ -19,6 +19,11 @@ const NAV: NavItem[] = [
     label: 'Suivi trimestriel',
     anyOf: ['suivi:create', 'suivi:validate:tech', 'suivi:validate:dso'],
   },
+  {
+    to: '/entites',
+    label: 'Entités',
+    anyOf: ['institution:create', 'entite:manage', 'entite:validate'],
+  },
 ];
 
 export function Layout() {

@@ -16,7 +16,8 @@ async function seed(): Promise<void> {
     // Réinitialisation (ordre inverse des dépendances, RESTART IDENTITY)
     await client.query(`
       TRUNCATE historique, indicateurs_mrv, suivi_trimestriel, projets,
-               utilisateurs, institutions, localisation, bailleurs, secteurs
+               utilisateurs, institutions, localisation, bailleurs, secteurs,
+               programmes, partenaires_execution
       RESTART IDENTITY CASCADE;
     `);
 
@@ -83,6 +84,33 @@ async function seed(): Promise<void> {
         [province, code, chef, lat, lng, couleur],
       );
       provId[code as string] = rows[0].id;
+    }
+
+    // -------------------------------------------------------------------------
+    // RÉFÉRENTIELS — programmes et partenaires d'exécution (listes déroulantes)
+    // -------------------------------------------------------------------------
+    const programmes: Array<[string, string, number]> = [
+      ['PNREDD', 'Programme National REDD+', 1],
+      ['PANA', 'Plan National d’Adaptation', 2],
+      ['CDN', 'Contribution Déterminée au niveau National (CDN)', 3],
+      ['PSGE', 'Plan Stratégique Gabon Émergent — volet climat', 4],
+    ];
+    for (const [code, nom, ordre] of programmes) {
+      await client.query(`INSERT INTO programmes (code, nom, ordre) VALUES ($1,$2,$3)`, [code, nom, ordre]);
+    }
+
+    const partenaires: Array<[string, string, string, number]> = [
+      ['FAO', 'FAO Gabon', 'Agence ONU', 1],
+      ['PNUD', 'PNUD Gabon', 'Agence ONU', 2],
+      ['ANPN', 'Agence Nationale des Parcs Nationaux', 'Agence publique', 3],
+      ['WWF', 'WWF Gabon', 'ONG', 4],
+      ['WCS', 'Wildlife Conservation Society', 'ONG', 5],
+    ];
+    for (const [code, nom, type, ordre] of partenaires) {
+      await client.query(
+        `INSERT INTO partenaires_execution (code, nom, type, ordre) VALUES ($1,$2,$3,$4)`,
+        [code, nom, type, ordre],
+      );
     }
 
     // -------------------------------------------------------------------------

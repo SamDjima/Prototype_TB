@@ -1,0 +1,270 @@
+import { Router, type RequestHandler } from 'express';
+import { z } from 'zod';
+import { pool, query } from '../db.js';
+import { authenticate, requirePermission } from '../middleware/auth.js';
+import { journaliser } from '../audit.js';
+import { uploadLogo, urlLogo } from '../upload.js';
+
+export const entitesRouter = Router();
+
+const CATEGORIES = [
+  'Autorité Nationale de Coordination',
+  'Ministère sectoriel',
+  'Bailleur de fonds',
+  "Agence d'exécution",
+  'ONG',
+  'Secteur privé',
+  'Autre',
+] as const;
+
+// Dérive le `type` (legacy, NOT NULL) à partir de la catégorie AGADEV.
+const TYPE_PAR_CATEGORIE: Record<string, string> = {
+  'Autorité Nationale de Coordination': 'Agence publique',
+  'Ministère sectoriel': 'Ministère',
+  'Bailleur de fonds': 'Secteur privé',
+  "Agence d'exécution": 'Agence publique',
+  ONG: 'ONG',
+  'Secteur privé': 'Secteur privé',
+  Autre: 'Secteur privé',
+};
+
+// Exécute un middleware multer en renvoyant 400 (au lieu de 500) sur erreur de filtre/taille.
+const gererUpload =
+  (mw: RequestHandler): RequestHandler =>
+  (req, res, next) =>
+    mw(req, res, (err: unknown) => {
+      if (err) {
+        res.status(400).json({ error: (err as Error).message });
+        return;
+      }
+      next();
+    });
+
+// GET /api/entites — liste des entités.
+entitesRouter.get('/', authenticate, async (_req, res) => {
+  const rows = await query(
+    `SELECT id, nom, type, categorie, statut, statut_membre_agadev, statut_accreditee,
+            logo_url, ministere_tutelle
+       FROM institutions ORDER BY nom`,
+  );
+  res.json({ entites: rows, count: rows.length });
+});
+
+// GET /api/entites/:id — fiche détaillée.
+entitesRouter.get('/:id', authenticate, async (req, res) => {
+  const rows = await query(`SELECT * FROM institutions WHERE id = $1`, [req.params.id]);
+  if (!rows[0]) {
+    res.status(404).json({ error: 'Entité introuvable.' });
+    return;
+  }
+  res.json({ entite: rows[0] });
+});
+
+const entiteSchema = z.object({
+  nom: z.string().min(2).max(160),
+  categorie: z.enum(CATEGORIES),
+  ministere_tutelle: z.string().max(160).optional(),
+  telephone: z.string().max(40).optional(),
+  adresse: z.string().max(1000).optional(),
+  referent_technique_nom: z.string().min(1).max(160),
+  referent_technique_prenom: z.string().min(1).max(160),
+  referent_technique_email: z.string().email().max(160),
+  referent_technique_tel: z.string().min(1).max(40),
+  point_focal_nom: z.string().min(1).max(160),
+  point_focal_prenom: z.string().min(1).max(160),
+  point_focal_email: z.string().email().max(160),
+  point_focal_tel: z.string().min(1).max(40),
+});
+
+function colonnesEntite(d: z.infer<typeof entiteSchema>): { cols: string[]; vals: unknown[] } {
+  const type = TYPE_PAR_CATEGORIE[d.categorie] ?? 'Secteur privé';
+  const referentPrincipal = `${d.point_focal_prenom} ${d.point_focal_nom}`.trim();
+  return {
+    cols: [
+      'nom', 'type', 'categorie', 'ministere_tutelle', 'email', 'telephone', 'referent_principal',
+      'referent_technique_nom', 'referent_technique_prenom', 'referent_technique_email', 'referent_technique_tel',
+      'point_focal_nom', 'point_focal_prenom', 'point_focal_email', 'point_focal_tel', 'adresse',
+    ],
+    vals: [
+      d.nom, type, d.categorie, d.ministere_tutelle ?? null, d.point_focal_email, d.telephone ?? null, referentPrincipal,
+      d.referent_technique_nom, d.referent_technique_prenom, d.referent_technique_email, d.referent_technique_tel,
+      d.point_focal_nom, d.point_focal_prenom, d.point_focal_email, d.point_focal_tel, d.adresse ?? null,
+    ],
+  };
+}
+
+// POST /api/entites — créer une entité (statut « En attente » de validation DSO).
+entitesRouter.post('/', authenticate, requirePermission('institution:create'), async (req, res) => {
+  const parsed = entiteSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Données invalides.', details: parsed.error.flatten() });
+    return;
+  }
+  const { cols, vals } = colonnesEntite(parsed.data);
+  const placeholders = cols.map((_, i) => `$${i + 1}`).join(',');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `INSERT INTO institutions (${cols.join(',')}, statut)
+       VALUES (${placeholders}, 'En attente') RETURNING id, nom`,
+      vals,
+    );
+    await journaliser(client, {
+      table: 'institutions',
+      enregistrementId: rows[0].id,
+      action: 'CREATION',
+      utilisateurId: req.user!.id,
+      nouveauStatut: 'En attente',
+      details: { nom: rows[0].nom, categorie: parsed.data.categorie },
+    });
+    await client.query('COMMIT');
+    res.status(201).json({ entite: rows[0] });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    if ((err as { code?: string }).code === '23505') {
+      res.status(409).json({ error: 'Une entité portant ce nom existe déjà.' });
+      return;
+    }
+    console.error('[entites] Échec création :', err);
+    res.status(500).json({ error: "Échec de la création de l'entité." });
+  } finally {
+    client.release();
+  }
+});
+
+// PUT /api/entites/:id — modifier une entité (remplace les champs descriptifs).
+entitesRouter.put('/:id', authenticate, requirePermission('entite:manage'), async (req, res) => {
+  const parsed = entiteSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Données invalides.', details: parsed.error.flatten() });
+    return;
+  }
+  const { cols, vals } = colonnesEntite(parsed.data);
+  const set = cols.map((c, i) => `${c} = $${i + 1}`).join(', ');
+  const rows = await query(
+    `UPDATE institutions SET ${set} WHERE id = $${cols.length + 1} RETURNING id, nom`,
+    [...vals, req.params.id],
+  );
+  if (!rows[0]) {
+    res.status(404).json({ error: 'Entité introuvable.' });
+    return;
+  }
+  res.json({ entite: rows[0] });
+});
+
+// DELETE /api/entites/:id — supprimer une entité (refusé si référencée par un projet).
+entitesRouter.delete('/:id', authenticate, requirePermission('entite:manage'), async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const rows = await client.query(`DELETE FROM institutions WHERE id = $1 RETURNING nom`, [req.params.id]);
+    if (rows.rowCount === 0) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ error: 'Entité introuvable.' });
+      return;
+    }
+    await journaliser(client, {
+      table: 'institutions',
+      enregistrementId: String(req.params.id),
+      action: 'SUPPRESSION',
+      utilisateurId: req.user!.id,
+      details: { nom: rows.rows[0].nom },
+    });
+    await client.query('COMMIT');
+    res.json({ supprime: true });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    if ((err as { code?: string }).code === '23503') {
+      res.status(409).json({ error: 'Entité référencée par un projet : suppression impossible.' });
+      return;
+    }
+    console.error('[entites] Échec suppression :', err);
+    res.status(500).json({ error: 'Échec de la suppression.' });
+  } finally {
+    client.release();
+  }
+});
+
+// POST /api/entites/:id/logo — upload du logo (PNG/JPG ≤ 2 Mo).
+entitesRouter.post(
+  '/:id/logo',
+  authenticate,
+  requirePermission('institution:create'),
+  gererUpload(uploadLogo.single('logo')),
+  async (req, res) => {
+    if (!req.file) {
+      res.status(400).json({ error: 'Aucun fichier reçu (champ « logo »).' });
+      return;
+    }
+    const url = urlLogo(req.file.filename);
+    const rows = await query(`UPDATE institutions SET logo_url = $1 WHERE id = $2 RETURNING id`, [
+      url,
+      req.params.id,
+    ]);
+    if (!rows[0]) {
+      res.status(404).json({ error: 'Entité introuvable.' });
+      return;
+    }
+    res.json({ logo_url: url });
+  },
+);
+
+// POST /api/entites/:id/validation — DSO valide/retire « membre permanent » et/ou « accréditée ».
+const validationSchema = z.object({
+  membre: z.boolean().optional(),
+  accreditee: z.boolean().optional(),
+});
+entitesRouter.post('/:id/validation', authenticate, requirePermission('entite:validate'), async (req, res) => {
+  const parsed = validationSchema.safeParse(req.body);
+  if (!parsed.success || (parsed.data.membre === undefined && parsed.data.accreditee === undefined)) {
+    res.status(400).json({ error: 'Indiquez « membre » et/ou « accreditee » (booléen).' });
+    return;
+  }
+  const sets: string[] = [];
+  const params: unknown[] = [];
+  if (parsed.data.membre !== undefined) {
+    params.push(parsed.data.membre);
+    sets.push(`statut_membre_agadev = $${params.length}`);
+    sets.push(`date_validation_membre = ${parsed.data.membre ? 'CURRENT_DATE' : 'NULL'}`);
+  }
+  if (parsed.data.accreditee !== undefined) {
+    params.push(parsed.data.accreditee);
+    sets.push(`statut_accreditee = $${params.length}`);
+    sets.push(`date_accreditation = ${parsed.data.accreditee ? 'CURRENT_DATE' : 'NULL'}`);
+  }
+  params.push(req.params.id);
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows } = await client.query(
+      `UPDATE institutions SET ${sets.join(', ')} WHERE id = $${params.length}
+       RETURNING id, nom, statut_membre_agadev, statut_accreditee`,
+      params,
+    );
+    if (!rows[0]) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ error: 'Entité introuvable.' });
+      return;
+    }
+    await journaliser(client, {
+      table: 'institutions',
+      enregistrementId: rows[0].id,
+      action: 'VALIDATION',
+      utilisateurId: req.user!.id,
+      details: {
+        membre: parsed.data.membre ?? null,
+        accreditee: parsed.data.accreditee ?? null,
+      },
+    });
+    await client.query('COMMIT');
+    res.json({ entite: rows[0] });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('[entites] Échec validation :', err);
+    res.status(500).json({ error: 'Échec de la validation.' });
+  } finally {
+    client.release();
+  }
+});

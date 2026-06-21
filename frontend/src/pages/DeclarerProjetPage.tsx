@@ -27,6 +27,14 @@ export function DeclarerProjetPage() {
     montant_engage: 0,
     montant_approuve: 0,
     montant_decaisse: 0,
+    programme: '',
+    code_partenaire: '',
+    partenaire_execution: '',
+    bailleur_principal: '',
+    entite_execution_id: null,
+    entite_supervision_id: null,
+    entite_beneficiaire_id: null,
+    entite_responsable_risques_id: null,
   });
 
   useEffect(() => {
@@ -71,6 +79,12 @@ export function DeclarerProjetPage() {
   if (!ref) {
     return <div style={{ color: '#888', padding: '1rem' }}>{erreur ?? 'Chargement du formulaire…'}</div>;
   }
+
+  // Message NNO si un bailleur GCF/FVC est sélectionné (bailleur principal ou bailleur financeur).
+  const estGcfFvc = (code?: string | null) => code === 'FVC' || code === 'GCF';
+  const bprincipal = ref.bailleurs.find((b) => b.nom === form.bailleur_principal);
+  const bfinanceur = ref.bailleurs.find((b) => b.id === form.bailleur_id);
+  const messageNno = estGcfFvc(bprincipal?.code) || estGcfFvc(bfinanceur?.code);
 
   return (
     <div style={S.card}>
@@ -154,6 +168,69 @@ export function DeclarerProjetPage() {
           </Field>
         </div>
 
+        <div style={S.secTitle}>Partenariat & financement climatique</div>
+        <div style={S.grid}>
+          <Field label="Programme">
+            <input
+              style={S.input}
+              value={form.programme ?? ''}
+              onChange={(e) => set('programme', e.target.value)}
+              placeholder="Ex : Programme National REDD+ (texte libre)"
+            />
+          </Field>
+          <Field label="Code partenaire">
+            <input
+              style={S.input}
+              value={form.code_partenaire ?? ''}
+              onChange={(e) => set('code_partenaire', e.target.value)}
+              placeholder="Ex : GCP/GAB/017/GCR (facultatif)"
+            />
+          </Field>
+          <ChampAutre
+            label="Partenaire d'exécution"
+            options={ref.partenaires.map((p) => p.nom)}
+            value={form.partenaire_execution ?? ''}
+            onChange={(v) => set('partenaire_execution', v)}
+          />
+          <ChampAutre
+            label="Bailleur principal"
+            options={ref.bailleurs.map((b) => b.nom)}
+            value={form.bailleur_principal ?? ''}
+            onChange={(v) => set('bailleur_principal', v)}
+          />
+        </div>
+        {messageNno && (
+          <div style={S.nnoNotice}>
+            ⚠ Bailleur <strong>GCF/FVC</strong> sélectionné : une <strong>lettre de non-objection (NNO)</strong>{' '}
+            sera requise pour la validation nationale.
+          </div>
+        )}
+
+        <div style={S.secTitle}>Rôles des entités</div>
+        <div style={S.grid}>
+          {(
+            [
+              ['entite_execution_id', 'Qui exécute'],
+              ['entite_supervision_id', 'Qui supervise'],
+              ['entite_beneficiaire_id', 'Qui reçoit les fonds'],
+              ['entite_responsable_risques_id', 'Qui porte les risques'],
+            ] as const
+          ).map(([k, lbl]) => (
+            <Field key={k} label={lbl}>
+              <select
+                style={S.input}
+                value={(form[k] as string | null) ?? ''}
+                onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value || null }))}
+              >
+                <option value="">— Aucune —</option>
+                {ref.institutions.map((i) => (
+                  <option key={i.id} value={i.id}>{i.nom}</option>
+                ))}
+              </select>
+            </Field>
+          ))}
+        </div>
+
         {form.pipeline === 'actif' && (
           <>
             <div style={S.secTitle}>Financement (USD)</div>
@@ -185,6 +262,59 @@ export function DeclarerProjetPage() {
         </div>
       </form>
     </div>
+  );
+}
+
+// Liste déroulante avec option « Autre (préciser) » + champ texte libre.
+function ChampAutre({
+  label,
+  req,
+  full,
+  options,
+  value,
+  onChange,
+  placeholder,
+}: {
+  label: string;
+  req?: boolean;
+  full?: boolean;
+  options: string[];
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+}) {
+  const [autre, setAutre] = useState(false);
+  const enAutre = autre || (value !== '' && !options.includes(value));
+  return (
+    <Field label={label} req={req} full={full}>
+      <select
+        style={S.input}
+        value={enAutre ? '__autre__' : value}
+        onChange={(e) => {
+          if (e.target.value === '__autre__') {
+            setAutre(true);
+            onChange('');
+          } else {
+            setAutre(false);
+            onChange(e.target.value);
+          }
+        }}
+      >
+        <option value="">— Sélectionner —</option>
+        {options.map((o) => (
+          <option key={o} value={o}>{o}</option>
+        ))}
+        <option value="__autre__">Autre (préciser)</option>
+      </select>
+      {enAutre && (
+        <input
+          style={{ ...S.input, marginTop: 4 }}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder ?? 'Préciser…'}
+        />
+      )}
+    </Field>
   );
 }
 
@@ -225,5 +355,6 @@ const S: Record<string, React.CSSProperties> = {
   check: { fontSize: 12, color: '#555', display: 'flex', alignItems: 'center', gap: 6 },
   error: { padding: '8px 12px', background: '#FDEDEC', border: '1px solid #F1948A', color: '#922B21', borderRadius: 8, fontSize: 12, marginTop: 12 },
   success: { padding: '8px 12px', background: '#EAFAF1', border: '1px solid #A9DFBF', color: '#1E8449', borderRadius: 8, fontSize: 12, marginTop: 12 },
+  nnoNotice: { padding: '8px 12px', background: '#FDEBD0', border: '1px solid #F5CBA7', color: '#B9770E', borderRadius: 8, fontSize: 12, marginBottom: 16 },
   submit: { padding: '9px 20px', borderRadius: 8, border: 'none', background: '#1A5276', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' },
 };

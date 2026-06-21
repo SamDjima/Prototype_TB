@@ -3,6 +3,8 @@ export const ETAPES_PROJET = ['Brouillon', 'Validé tech.', 'Validé nat.', 'Act
 export const ETAPES_SUIVI = ['Saisie', 'Validé tech.', 'Validé DSO', 'Archivé'];
 
 export function etapeIndex(statut: string, etapes: string[] = ETAPES_PROJET): number {
+  // « En attente NNO » est un blocage au niveau de la validation technique (avant nat.).
+  if (statut === 'En attente NNO') return etapes.indexOf('Validé tech.') + 1;
   const i = etapes.indexOf(statut);
   return i < 0 ? 0 : i + 1;
 }
@@ -48,6 +50,7 @@ export function WorkflowSteps({ statut, etapes = ETAPES_PROJET }: { statut: stri
 const COULEURS: Record<string, { bg: string; fg: string }> = {
   Brouillon: { bg: '#F2F3F4', fg: '#5D6D7E' },
   'Validé tech.': { bg: '#FCF3CF', fg: '#7D6608' },
+  'En attente NNO': { bg: '#FDEBD0', fg: '#B9770E' },
   'Validé nat.': { bg: '#D6EAF8', fg: '#1A5276' },
   Actif: { bg: '#D5F5E3', fg: '#1E8449' },
   'En cours': { bg: '#D5F5E3', fg: '#1E8449' },

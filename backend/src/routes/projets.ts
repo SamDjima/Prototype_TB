@@ -7,6 +7,7 @@ import { journaliser } from '../audit.js';
 import {
   verifierTransition,
   formaterIdNational,
+  nnoEstRequise,
   type ActionWorkflow,
   type StatutRegistre,
 } from '../workflow.js';
@@ -25,6 +26,12 @@ interface ProjetRow {
   province: string;
   montant_engage: string;
   montant_decaisse: string;
+  bailleur_principal: string | null;
+  partenaire_execution: string | null;
+  programme: string | null;
+  code_partenaire: string | null;
+  nno_requise: boolean;
+  nno_validee: boolean;
 }
 
 // Construit le filtre de périmètre RBAC commun (lecture du registre).
@@ -49,10 +56,13 @@ function perimetreRbac(role: string, userId: string): { where: string; params: u
 projetsRouter.get('/', authenticate, requirePermission('registre:read'), async (req, res) => {
   const user = req.user!;
   const { where, params } = perimetreRbac(user.role, user.id);
+  // NB : nno_fichier_pdf et date_nno sont volontairement EXCLUS du registre (usage interne DSO).
   const sql = `
     SELECT p.id, p.id_national, p.nom, p.pipeline, p.statut_projet, p.statut_registre,
            s.nom AS secteur, b.code AS bailleur, l.province,
-           p.montant_engage, p.montant_decaisse
+           p.montant_engage, p.montant_decaisse,
+           p.bailleur_principal, p.partenaire_execution, p.programme, p.code_partenaire,
+           p.nno_requise, p.nno_validee
       FROM projets p
       JOIN secteurs s     ON s.id = p.secteur_id
       JOIN localisation l ON l.id = p.localisation_id
@@ -86,7 +96,13 @@ projetsRouter.get('/:id', authenticate, requirePermission('registre:read'), asyn
     res.status(404).json({ error: 'Projet introuvable.' });
     return;
   }
-  res.json({ projet: rows[0] });
+  const projet = rows[0] as Record<string, unknown>;
+  // Les champs NNO internes ne sont visibles que des profils habilités (DSO/admin).
+  if (!hasPermission(req.user!.role, 'nno:manage')) {
+    delete projet.nno_fichier_pdf;
+    delete projet.date_nno;
+  }
+  res.json({ projet });
 });
 
 // --- Création (Workflow 1, étape Brouillon) --------------------------------
@@ -106,6 +122,16 @@ const creationSchema = z.object({
   montant_approuve: z.number().nonnegative().optional(),
   montant_decaisse: z.number().nonnegative().optional(),
   annee_declaration: z.number().int().min(2015).max(2100).optional(),
+  // Financement / partenariat (saisis par le porteur ; listes prédéfinies + « Autre »)
+  programme: z.string().max(160).optional(),
+  code_partenaire: z.string().max(60).optional(),
+  partenaire_execution: z.string().max(160).optional(),
+  bailleur_principal: z.string().max(160).optional(),
+  // Rôles d'entités « qui fait quoi »
+  entite_execution_id: z.string().uuid().nullable().optional(),
+  entite_supervision_id: z.string().uuid().nullable().optional(),
+  entite_beneficiaire_id: z.string().uuid().nullable().optional(),
+  entite_responsable_risques_id: z.string().uuid().nullable().optional(),
 });
 
 // POST /api/projets — déclare un nouveau projet au statut Brouillon.
@@ -133,18 +159,33 @@ projetsRouter.post('/', authenticate, requirePermission('projet:create'), async 
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+
+    // NNO requise si le bailleur est GCF/FVC (déterminé d'après son code).
+    let nnoRequise = false;
+    if (d.bailleur_id) {
+      const b = await client.query(`SELECT code FROM bailleurs WHERE id = $1`, [d.bailleur_id]);
+      nnoRequise = nnoEstRequise(b.rows[0]?.code);
+    }
+
     const { rows } = await client.query(
       `INSERT INTO projets
         (nom, description, pipeline, statut_projet, statut_registre, type_action,
          secteur_id, bailleur_id, localisation_id, institution_id, referent_id,
-         est_fvc, est_redd, montant_engage, montant_approuve, montant_decaisse, annee_declaration)
-       VALUES ($1,$2,$3,$4,'Brouillon',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+         est_fvc, est_redd, montant_engage, montant_approuve, montant_decaisse, annee_declaration,
+         programme, code_partenaire, partenaire_execution, bailleur_principal, nno_requise,
+         entite_execution_id, entite_supervision_id, entite_beneficiaire_id, entite_responsable_risques_id)
+       VALUES ($1,$2,$3,$4,'Brouillon',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,
+               $17,$18,$19,$20,$21,$22,$23,$24,$25)
        RETURNING id, nom, statut_registre`,
       [
         d.nom, d.description ?? null, d.pipeline, d.statut_projet, d.type_action ?? null,
         d.secteur_id, d.bailleur_id ?? null, d.localisation_id, d.institution_id, req.user!.id,
         d.est_fvc ?? false, d.est_redd ?? false, engage, approuve, decaisse,
         d.annee_declaration ?? new Date().getFullYear(),
+        d.programme ?? null, d.code_partenaire ?? null, d.partenaire_execution ?? null,
+        d.bailleur_principal ?? null, nnoRequise,
+        d.entite_execution_id ?? null, d.entite_supervision_id ?? null,
+        d.entite_beneficiaire_id ?? null, d.entite_responsable_risques_id ?? null,
       ],
     );
     const projet = rows[0];
@@ -188,7 +229,8 @@ projetsRouter.post('/:id/transition', authenticate, async (req, res) => {
     await client.query('BEGIN');
     // Verrouille la ligne le temps de la transition.
     const { rows } = await client.query(
-      `SELECT id, id_national, statut_registre, annee_declaration
+      `SELECT id, id_national, statut_registre, annee_declaration,
+              nno_requise, nno_validee, code_partenaire, bailleur_principal
          FROM projets WHERE id = $1 FOR UPDATE`,
       [req.params.id],
     );
@@ -199,7 +241,10 @@ projetsRouter.post('/:id/transition', authenticate, async (req, res) => {
       return;
     }
 
-    const verif = verifierTransition(action, projet.statut_registre as StatutRegistre);
+    const verif = verifierTransition(action, projet.statut_registre as StatutRegistre, {
+      nnoRequise: projet.nno_requise,
+      nnoValidee: projet.nno_validee,
+    });
     if (!verif.ok || !verif.transition) {
       await client.query('ROLLBACK');
       res.status(409).json({ error: verif.erreur });
@@ -233,10 +278,21 @@ projetsRouter.post('/:id/transition', authenticate, async (req, res) => {
       `UPDATE projets SET statut_registre = $1, id_national = $2 WHERE id = $3`,
       [nouveau, idNational, projet.id],
     );
+
+    // À la validation nationale effective : créer la correspondance ID national ↔ code partenaire.
+    if (verif.transition.attribueIdNational && idNational && projet.code_partenaire) {
+      await client.query(
+        `INSERT INTO correspondances_codes (id_national, code_partenaire, organisme, gere_par_dso)
+         VALUES ($1, $2, $3, TRUE)
+         ON CONFLICT (id_national, code_partenaire) DO NOTHING`,
+        [idNational, projet.code_partenaire, projet.bailleur_principal ?? null],
+      );
+    }
+
     await journaliser(client, {
       table: 'projets',
       enregistrementId: projet.id,
-      action: action === 'rejeter' ? 'REJET' : 'VALIDATION',
+      action: action === 'rejeter' ? 'REJET' : verif.nnoManquante ? 'CHANGEMENT_STATUT' : 'VALIDATION',
       utilisateurId: user.id,
       ancienStatut: ancien,
       nouveauStatut: nouveau,
@@ -244,11 +300,15 @@ projetsRouter.post('/:id/transition', authenticate, async (req, res) => {
         action,
         commentaire: parsed.data.commentaire ?? null,
         id_national: idNational,
+        nno_manquante: verif.nnoManquante ?? false,
       },
     });
     await client.query('COMMIT');
     res.json({
       projet: { id: projet.id, statut_registre: nouveau, id_national: idNational },
+      ...(verif.nnoManquante
+        ? { avertissement: 'Lettre de non-objection (NNO) requise avant la validation nationale : projet placé « En attente NNO ».' }
+        : {}),
     });
   } catch (err) {
     await client.query('ROLLBACK');

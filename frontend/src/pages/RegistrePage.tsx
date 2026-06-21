@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { projetsApi, type ProjetListe, type ActionWorkflow } from '../api/projets';
+import {
+  projetsApi,
+  type ProjetListe,
+  type ActionWorkflow,
+  type DonneesReference,
+} from '../api/projets';
 import { useAuth } from '../auth/AuthContext';
 import { WorkflowSteps, StatutBadge } from '../components/WorkflowSteps';
+
+type Entite = DonneesReference['institutions'][number];
+type Vue = 'projets' | 'membres' | 'accreditees';
 
 interface ActionDispo {
   action: ActionWorkflow;
@@ -21,27 +29,44 @@ function actionsDisponibles(
   if (statut === 'Validé tech.' && can('projet:validate:nat')) {
     a.push({ action: 'valider-nat', label: 'Valider nat. + ID', couleur: '#6C3483' });
   }
+  if (statut === 'En attente NNO' && can('projet:validate:nat')) {
+    a.push({ action: 'valider-nat', label: 'Valider (NNO fournie)', couleur: '#6C3483' });
+  }
   if (statut === 'Validé nat.' && can('projet:validate:nat')) {
     a.push({ action: 'publier', label: 'Publier', couleur: '#1E8449' });
   }
-  if ((statut === 'Validé tech.' || statut === 'Validé nat.') &&
-      (can('projet:validate:tech') || can('projet:validate:nat'))) {
+  if (
+    (statut === 'Validé tech.' || statut === 'En attente NNO' || statut === 'Validé nat.') &&
+    (can('projet:validate:tech') || can('projet:validate:nat'))
+  ) {
     a.push({ action: 'rejeter', label: 'Rejeter', couleur: '#922B21' });
   }
   return a;
 }
 
+// Icône NNO : ✓ verte si validée, ⚠ orange si requise non validée, — si non requise.
+function NnoIcon({ requise, validee }: { requise: boolean; validee: boolean }) {
+  if (!requise) return <span title="NNO non requise" style={{ color: '#bbb' }}>—</span>;
+  if (validee) return <span title="NNO validée" style={{ color: '#1E8449', fontWeight: 700 }}>✓</span>;
+  return <span title="NNO en attente" style={{ color: '#E67E22', fontWeight: 700 }}>⚠</span>;
+}
+
+const COLS_PROJETS = [
+  'ID national', 'Projet', 'Secteur', 'Province', 'Bailleur', 'Bailleur principal',
+  "Partenaire d'exéc.", 'Programme', 'Code part.', 'NNO', 'Statut projet', 'Progression', 'Registre',
+];
+
 export function RegistrePage() {
   const { can } = useAuth();
+  const [vue, setVue] = useState<Vue>('projets');
   const [projets, setProjets] = useState<ProjetListe[]>([]);
+  const [entites, setEntites] = useState<Entite[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState<string | null>(null);
 
   const charger = useCallback(() => {
-    projetsApi
-      .liste()
-      .then((d) => setProjets(d.projets))
-      .catch(() => setErreur('Impossible de charger le registre.'));
+    projetsApi.liste().then((d) => setProjets(d.projets)).catch(() => setErreur('Impossible de charger le registre.'));
+    projetsApi.reference().then((r) => setEntites(r.institutions)).catch(() => {});
   }, []);
 
   useEffect(() => charger(), [charger]);
@@ -63,73 +88,133 @@ export function RegistrePage() {
   const canValider = (p: 'projet:validate:tech' | 'projet:validate:nat') => can(p);
   const colonneActions = projets.some((p) => actionsDisponibles(p.statut_registre, canValider).length);
 
+  const membres = entites.filter((e) => e.statut_membre_agadev);
+  const accreditees = entites.filter((e) => e.statut_accreditee);
+
+  const onglets: { cle: Vue; label: string; n: number }[] = [
+    { cle: 'projets', label: 'Projets', n: projets.length },
+    { cle: 'membres', label: 'Membres permanents AGADEV/AND', n: membres.length },
+    { cle: 'accreditees', label: 'Entités accréditées', n: accreditees.length },
+  ];
+
   return (
     <div style={S.card}>
-      <div style={S.cardTitle}>Registre des projets · {projets.length} visible(s)</div>
+      {/* Sélecteur de vue */}
+      <div style={S.tabs}>
+        {onglets.map((o) => (
+          <button
+            key={o.cle}
+            onClick={() => setVue(o.cle)}
+            style={{ ...S.tab, ...(vue === o.cle ? S.tabActive : {}) }}
+          >
+            {o.label} <span style={S.tabCount}>{o.n}</span>
+          </button>
+        ))}
+      </div>
+
       {erreur && <div style={S.error}>{erreur}</div>}
-      <table style={S.table}>
-        <thead>
-          <tr>
-            {['ID national', 'Projet', 'Secteur', 'Province', 'Bailleur', 'Statut projet', 'Progression', 'Registre'].map(
-              (h) => (
-                <th key={h} style={S.th}>
-                  {h}
-                </th>
-              ),
-            )}
-            {colonneActions && <th style={S.th}>Actions</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {projets.map((p) => {
-            const actions = actionsDisponibles(p.statut_registre, canValider);
-            return (
-              <tr key={p.id}>
-                <td style={S.td}>
-                  <span style={S.pid}>{p.id_national ?? '—'}</span>
-                </td>
-                <td style={S.td}>{p.nom}</td>
-                <td style={S.td}>{p.secteur}</td>
-                <td style={S.td}>{p.province}</td>
-                <td style={S.td}>{p.bailleur ?? '—'}</td>
-                <td style={S.td}>
-                  <StatutBadge statut={p.statut_projet} />
-                </td>
-                <td style={S.td}>
-                  <WorkflowSteps statut={p.statut_registre} />
-                </td>
-                <td style={S.td}>
-                  <StatutBadge statut={p.statut_registre} />
-                </td>
-                {colonneActions && (
-                  <td style={S.td}>
-                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                      {actions.map((act) => (
-                        <button
-                          key={act.action}
-                          disabled={enCours === p.id + act.action}
-                          onClick={() => agir(p, act.action)}
-                          style={{ ...S.actionBtn, background: act.couleur }}
-                        >
-                          {enCours === p.id + act.action ? '…' : act.label}
-                        </button>
-                      ))}
-                    </div>
-                  </td>
-                )}
-              </tr>
-            );
-          })}
-          {projets.length === 0 && (
+
+      {vue === 'projets' && (
+        <table style={S.table}>
+          <thead>
             <tr>
-              <td style={S.td} colSpan={9}>
-                Aucun projet visible pour ce profil.
-              </td>
+              {COLS_PROJETS.map((h) => (
+                <th key={h} style={S.th}>{h}</th>
+              ))}
+              {colonneActions && <th style={S.th}>Actions</th>}
             </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {projets.map((p) => {
+              const actions = actionsDisponibles(p.statut_registre, canValider);
+              return (
+                <tr key={p.id}>
+                  <td style={S.td}><span style={S.pid}>{p.id_national ?? '—'}</span></td>
+                  <td style={S.td}>{p.nom}</td>
+                  <td style={S.td}>{p.secteur}</td>
+                  <td style={S.td}>{p.province}</td>
+                  <td style={S.td}>{p.bailleur ?? '—'}</td>
+                  <td style={S.td}>{p.bailleur_principal ?? '—'}</td>
+                  <td style={S.td}>{p.partenaire_execution ?? '—'}</td>
+                  <td style={S.td}>{p.programme ?? '—'}</td>
+                  <td style={S.td}>
+                    {p.code_partenaire ? <span style={S.code}>{p.code_partenaire}</span> : '—'}
+                  </td>
+                  <td style={{ ...S.td, textAlign: 'center' }}>
+                    <NnoIcon requise={p.nno_requise} validee={p.nno_validee} />
+                  </td>
+                  <td style={S.td}><StatutBadge statut={p.statut_projet} /></td>
+                  <td style={S.td}><WorkflowSteps statut={p.statut_registre} /></td>
+                  <td style={S.td}><StatutBadge statut={p.statut_registre} /></td>
+                  {colonneActions && (
+                    <td style={S.td}>
+                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                        {actions.map((act) => (
+                          <button
+                            key={act.action}
+                            disabled={enCours === p.id + act.action}
+                            onClick={() => agir(p, act.action)}
+                            style={{ ...S.actionBtn, background: act.couleur }}
+                          >
+                            {enCours === p.id + act.action ? '…' : act.label}
+                          </button>
+                        ))}
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+            {projets.length === 0 && (
+              <tr>
+                <td style={S.td} colSpan={COLS_PROJETS.length + (colonneActions ? 1 : 0)}>
+                  Aucun projet visible pour ce profil.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      )}
+
+      {(vue === 'membres' || vue === 'accreditees') && (
+        <EntitesTable
+          entites={vue === 'membres' ? membres : accreditees}
+          vide={
+            vue === 'membres'
+              ? 'Aucune entité validée comme membre permanent AGADEV/AND.'
+              : "Aucune entité accréditée (agence d'exécution / partenaire reconnu)."
+          }
+        />
+      )}
     </div>
+  );
+}
+
+function EntitesTable({ entites, vide }: { entites: Entite[]; vide: string }) {
+  return (
+    <table style={S.table}>
+      <thead>
+        <tr>
+          {['Entité', 'Catégorie', 'Type'].map((h) => (
+            <th key={h} style={S.th}>{h}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {entites.map((e) => (
+          <tr key={e.id}>
+            <td style={S.td}>{e.nom}</td>
+            <td style={S.td}>{e.categorie ?? '—'}</td>
+            <td style={S.td}>{e.type}</td>
+          </tr>
+        ))}
+        {entites.length === 0 && (
+          <tr>
+            <td style={S.td} colSpan={3}>{vide}</td>
+          </tr>
+        )}
+      </tbody>
+    </table>
   );
 }
 
@@ -141,7 +226,25 @@ const S: Record<string, React.CSSProperties> = {
     padding: '.875rem 1.125rem',
     overflowX: 'auto',
   },
-  cardTitle: { fontSize: 13, fontWeight: 600, color: '#555', marginBottom: 10 },
+  tabs: { display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' },
+  tab: {
+    padding: '6px 12px',
+    borderRadius: 8,
+    fontSize: 12,
+    fontWeight: 600,
+    color: '#666',
+    background: '#f4f6f8',
+    border: '1px solid #e0e0e0',
+    cursor: 'pointer',
+  },
+  tabActive: { background: '#EBF5FB', color: '#1A5276', borderColor: '#AED6F1' },
+  tabCount: {
+    fontSize: 10,
+    background: 'rgba(0,0,0,.08)',
+    borderRadius: 10,
+    padding: '1px 6px',
+    marginLeft: 4,
+  },
   error: {
     padding: '8px 12px',
     background: '#FDEDEC',
@@ -169,6 +272,14 @@ const S: Record<string, React.CSSProperties> = {
     color: '#1A5276',
     fontWeight: 600,
     background: '#EBF5FB',
+    padding: '2px 5px',
+    borderRadius: 4,
+  },
+  code: {
+    fontSize: 10,
+    fontFamily: 'monospace',
+    color: '#6C3483',
+    background: '#F4ECF7',
     padding: '2px 5px',
     borderRadius: 4,
   },

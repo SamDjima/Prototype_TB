@@ -14,7 +14,16 @@ export type Permission =
   | 'suivi:validate:tech'
   | 'suivi:validate:dso'
   | 'admin:users'
-  | 'admin:system';
+  | 'admin:system'
+  // Module Administration — gestion fine (miroir de backend/src/rbac.ts)
+  | 'admin:dashboard'
+  | 'entite:manage'
+  | 'entite:validate'
+  | 'referentiel:manage'
+  | 'projet:edit:all'
+  | 'projet:delete'
+  | 'correspondance:manage'
+  | 'nno:manage';
 
 export interface AuthenticatedUser {
   id: string;

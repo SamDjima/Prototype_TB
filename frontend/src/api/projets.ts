@@ -12,6 +12,12 @@ export interface ProjetListe {
   province: string;
   montant_engage: string;
   montant_decaisse: string;
+  bailleur_principal: string | null;
+  partenaire_execution: string | null;
+  programme: string | null;
+  code_partenaire: string | null;
+  nno_requise: boolean;
+  nno_validee: boolean;
 }
 
 export interface Kpi {
@@ -26,9 +32,18 @@ export interface Kpi {
 
 export interface DonneesReference {
   secteurs: { id: number; code: string; nom: string; couleur: string }[];
-  bailleurs: { id: number; code: string; nom: string }[];
+  bailleurs: { id: number; code: string; nom: string; type: string }[];
   provinces: { id: number; province: string; code: string; chef_lieu: string }[];
-  institutions: { id: string; nom: string; type: string }[];
+  programmes: { id: number; code: string | null; nom: string }[];
+  partenaires: { id: number; code: string | null; nom: string; type: string | null }[];
+  institutions: {
+    id: string;
+    nom: string;
+    type: string;
+    categorie: string | null;
+    statut_membre_agadev: boolean;
+    statut_accreditee: boolean;
+  }[];
 }
 
 export type ActionWorkflow = 'valider-tech' | 'valider-nat' | 'publier' | 'rejeter';
@@ -49,6 +64,14 @@ export interface NouveauProjet {
   montant_approuve?: number;
   montant_decaisse?: number;
   annee_declaration?: number;
+  programme?: string;
+  code_partenaire?: string;
+  partenaire_execution?: string;
+  bailleur_principal?: string;
+  entite_execution_id?: string | null;
+  entite_supervision_id?: string | null;
+  entite_beneficiaire_id?: string | null;
+  entite_responsable_risques_id?: string | null;
 }
 
 export const projetsApi = {
