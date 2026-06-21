@@ -1,6 +1,6 @@
 -- =============================================================================
 -- AGADEV — Registre national déclaratif des projets et financements climatiques
--- Schéma PostgreSQL — Phase 2a/2c — 10 tables
+-- Schéma PostgreSQL — Phase 2a → 2f — 13 tables
 -- Cible : PostgreSQL 16
 -- =============================================================================
 -- Convention : ce script est idempotent (DROP ... CASCADE puis recréation).
@@ -15,6 +15,7 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";    -- gen_random_uuid() de secours
 
 -- Nettoyage (ordre inverse des dépendances) -----------------------------------
 DROP TABLE IF EXISTS notifications        CASCADE;
+DROP TABLE IF EXISTS correspondances_codes CASCADE;
 DROP TABLE IF EXISTS historique           CASCADE;
 DROP TABLE IF EXISTS indicateurs_mrv      CASCADE;
 DROP TABLE IF EXISTS suivi_trimestriel    CASCADE;
@@ -24,6 +25,8 @@ DROP TABLE IF EXISTS institutions         CASCADE;
 DROP TABLE IF EXISTS localisation         CASCADE;
 DROP TABLE IF EXISTS bailleurs            CASCADE;
 DROP TABLE IF EXISTS secteurs             CASCADE;
+DROP TABLE IF EXISTS programmes           CASCADE;
+DROP TABLE IF EXISTS partenaires_execution CASCADE;
 
 DROP TYPE IF EXISTS role_utilisateur      CASCADE;
 DROP TYPE IF EXISTS type_institution      CASCADE;
@@ -36,6 +39,7 @@ DROP TYPE IF EXISTS trimestre_periode     CASCADE;
 DROP TYPE IF EXISTS statut_suivi          CASCADE;
 DROP TYPE IF EXISTS action_historique     CASCADE;
 DROP TYPE IF EXISTS type_notification      CASCADE;
+DROP TYPE IF EXISTS categorie_entite       CASCADE;
 
 -- =============================================================================
 -- TYPES ÉNUMÉRÉS
@@ -69,9 +73,12 @@ CREATE TYPE statut_projet AS ENUM (
   'Idée', 'Concept note', 'En recherche', 'Approuvé', 'En cours', 'Clôturé'
 );
 
--- Workflow 1 — Déclaration projet : Brouillon → Validé tech. → Validé nat. → Actif
+-- Workflow 1 — Déclaration projet :
+--   Brouillon → Validé tech. → [En attente NNO] → Validé nat. → Actif
+--   « En attente NNO » : blocage à la validation nationale tant que la lettre de
+--   non-objection (NNO) n'est pas fournie, pour les bailleurs GCF/FVC.
 CREATE TYPE statut_registre AS ENUM (
-  'Brouillon', 'Validé tech.', 'Validé nat.', 'Actif'
+  'Brouillon', 'Validé tech.', 'En attente NNO', 'Validé nat.', 'Actif'
 );
 
 CREATE TYPE type_action AS ENUM (
@@ -94,6 +101,17 @@ CREATE TYPE type_notification AS ENUM (
   'ECHEANCE_SUIVI'   -- rappel d'échéance de saisie trimestrielle (J-30/J-25/J-15)
 );
 
+-- Classification AGADEV des entités (évolution de type_institution).
+CREATE TYPE categorie_entite AS ENUM (
+  'Autorité Nationale de Coordination',
+  'Ministère sectoriel',
+  'Bailleur de fonds',
+  'Agence d''exécution',
+  'ONG',
+  'Secteur privé',
+  'Autre'
+);
+
 -- =============================================================================
 -- 1. SECTEURS  (table de référence)
 -- =============================================================================
@@ -104,6 +122,7 @@ CREATE TABLE secteurs (
   couleur      CHAR(7)      NOT NULL DEFAULT '#1A5276'   -- couleur graphiques (#RRGGBB)
                  CHECK (couleur ~ '^#[0-9A-Fa-f]{6}$'),
   ordre        SMALLINT     NOT NULL DEFAULT 0,
+  actif        BOOLEAN      NOT NULL DEFAULT TRUE,        -- masquable des listes déroulantes
   cree_le      TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 COMMENT ON TABLE secteurs IS 'Secteurs d''intervention climatique (Forêt, Énergie, ...).';
@@ -120,6 +139,8 @@ CREATE TABLE bailleurs (
   pays_siege   VARCHAR(80),
   couleur      CHAR(7)      NOT NULL DEFAULT '#1A5276'
                  CHECK (couleur ~ '^#[0-9A-Fa-f]{6}$'),
+  ordre        SMALLINT     NOT NULL DEFAULT 0,           -- ordre d'affichage dans les listes
+  actif        BOOLEAN      NOT NULL DEFAULT TRUE,        -- masquable des listes déroulantes
   cree_le      TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 COMMENT ON TABLE bailleurs IS 'Bailleurs de fonds climatiques (FVC, FEM, BM, PNUD, FAO, bilatéraux).';
@@ -141,6 +162,36 @@ CREATE TABLE localisation (
 COMMENT ON TABLE localisation IS 'Découpage provincial du Gabon (9 provinces).';
 
 -- =============================================================================
+-- PROGRAMMES  (référentiel — Phase 2e — alimente une liste déroulante)
+-- =============================================================================
+CREATE TABLE programmes (
+  id           SERIAL PRIMARY KEY,
+  code         VARCHAR(30)  UNIQUE,
+  nom          VARCHAR(160) NOT NULL UNIQUE,
+  description  TEXT,
+  actif        BOOLEAN      NOT NULL DEFAULT TRUE,
+  ordre        SMALLINT     NOT NULL DEFAULT 0,
+  cree_le      TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE programmes IS 'Référentiel des programmes (alimente la liste déroulante « programme » des projets).';
+
+-- =============================================================================
+-- PARTENAIRES_EXECUTION  (référentiel — Phase 2e — alimente une liste déroulante)
+-- =============================================================================
+CREATE TABLE partenaires_execution (
+  id           SERIAL PRIMARY KEY,
+  code         VARCHAR(30)  UNIQUE,
+  nom          VARCHAR(160) NOT NULL UNIQUE,
+  type         VARCHAR(60),    -- ex : Agence d'exécution, ONG, Secteur privé
+  actif        BOOLEAN      NOT NULL DEFAULT TRUE,
+  ordre        SMALLINT     NOT NULL DEFAULT 0,
+  cree_le      TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE partenaires_execution IS 'Référentiel des partenaires d''exécution (alimente la liste déroulante « partenaire_execution »).';
+-- NB : projets.programme et projets.partenaire_execution restent TEXT (valeur choisie
+--      dans ces référentiels) ; pas de FK pour l'instant (décision « liste prédéfinie »).
+
+-- =============================================================================
 -- 4. INSTITUTIONS  (pré-requis à toute déclaration de projet)
 -- =============================================================================
 CREATE TABLE institutions (
@@ -154,13 +205,42 @@ CREATE TABLE institutions (
   referent_principal  VARCHAR(160) NOT NULL,
   suppleant           VARCHAR(160),
   statut              statut_validation NOT NULL DEFAULT 'En attente',
+
+  -- --- Enrichissement « entité » (Phase 2d) --------------------------------
+  -- Une « entité » = institution porteuse / partenaire : ministère sectoriel,
+  -- agence d'exécution, bailleur, ONG, secteur privé, etc.
+  categorie               categorie_entite,                -- classification AGADEV (évolution de `type`)
+  logo_url                TEXT,
+  statut_membre_agadev    BOOLEAN NOT NULL DEFAULT FALSE,  -- membre permanent AGADEV/AND, validé par le DSO
+  date_validation_membre  DATE,                            -- date de validation du statut de membre
+  statut_accreditee       BOOLEAN NOT NULL DEFAULT FALSE,  -- entité accréditée (agence d'exécution / partenaire reconnu), validée par le DSO
+  date_accreditation      DATE,                            -- date d'accréditation (indépendante du statut de membre)
+
+  -- Référent technique (contact opérationnel)
+  referent_technique_nom    VARCHAR(160),
+  referent_technique_prenom VARCHAR(160),
+  referent_technique_email  VARCHAR(160),
+  referent_technique_tel    VARCHAR(40),
+
+  -- Point focal projet (contact institutionnel)
+  point_focal_nom           VARCHAR(160),
+  point_focal_prenom        VARCHAR(160),
+  point_focal_email         VARCHAR(160),
+  point_focal_tel           VARCHAR(40),
+
+  adresse                   TEXT,                          -- coordonnées complètes (adresse, ville, ...)
+  -- -------------------------------------------------------------------------
+
   cree_le             TIMESTAMPTZ NOT NULL DEFAULT now(),
   modifie_le          TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT uq_institution_nom UNIQUE (nom)
 );
-COMMENT ON TABLE institutions IS 'Institutions déclarantes — doivent être validées avant de déclarer un projet.';
-CREATE INDEX idx_institutions_statut ON institutions(statut);
-CREATE INDEX idx_institutions_type   ON institutions(type);
+COMMENT ON TABLE institutions IS 'Entités déclarantes / partenaires (ministères, agences d''exécution, bailleurs, ONG, secteur privé). Validées par le DSO avant de déclarer un projet.';
+CREATE INDEX idx_institutions_statut    ON institutions(statut);
+CREATE INDEX idx_institutions_type      ON institutions(type);
+CREATE INDEX idx_institutions_categorie ON institutions(categorie);
+CREATE INDEX idx_institutions_membre    ON institutions(statut_membre_agadev) WHERE statut_membre_agadev;
+CREATE INDEX idx_institutions_accreditee ON institutions(statut_accreditee)    WHERE statut_accreditee;
 
 -- =============================================================================
 -- 5. UTILISATEURS  (comptes + RBAC)
@@ -215,9 +295,30 @@ CREATE TABLE projets (
   referent_id        UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
   charge_suivi_id    UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
 
+  -- Rôles d'entités sur le projet (Phase 2f) — « qui fait quoi »
+  entite_execution_id           UUID REFERENCES institutions(id) ON DELETE SET NULL,  -- qui exécute
+  entite_supervision_id         UUID REFERENCES institutions(id) ON DELETE SET NULL,  -- qui supervise
+  entite_beneficiaire_id        UUID REFERENCES institutions(id) ON DELETE SET NULL,  -- qui reçoit les fonds
+  entite_responsable_risques_id UUID REFERENCES institutions(id) ON DELETE SET NULL,  -- qui porte les risques
+
   -- Marqueurs thématiques
   est_fvc            BOOLEAN NOT NULL DEFAULT FALSE,
   est_redd           BOOLEAN NOT NULL DEFAULT FALSE,
+
+  -- --- Financement / partenariat (Phase 2d) --------------------------------
+  bailleur_principal    TEXT,    -- liste prédéfinie (valeurs gérées côté application)
+  partenaire_execution  TEXT,    -- liste prédéfinie (valeurs gérées côté application)
+  programme             TEXT,    -- programme de rattachement
+  code_partenaire       TEXT,    -- code interne du partenaire, saisi par le porteur à la déclaration
+
+  -- --- NNO (No-Objection / Avis de non-objection) --------------------------
+  -- ATTENTION : nno_fichier_pdf et date_nno sont RÉSERVÉS au contrôle interne DSO.
+  -- Ils NE DOIVENT PAS être exposés dans le registre public.
+  nno_requise        BOOLEAN NOT NULL DEFAULT FALSE,  -- true si bailleur = GCF/FVC
+  nno_fichier_pdf    TEXT,                            -- chemin/URL du PDF (interne contrôle uniquement)
+  date_nno           DATE,                            -- interne DSO uniquement
+  nno_validee        BOOLEAN NOT NULL DEFAULT FALSE,  -- basculé à true par le DSO lors de la validation
+  -- -------------------------------------------------------------------------
 
   -- Montants en USD
   montant_engage     NUMERIC(16,2) NOT NULL DEFAULT 0 CHECK (montant_engage   >= 0),
@@ -371,6 +472,23 @@ CREATE INDEX idx_notif_destinataire ON notifications(destinataire_id, lu, cree_l
 CREATE INDEX idx_notif_suivi        ON notifications(suivi_id);
 
 -- =============================================================================
+-- 11. CORRESPONDANCES_CODES  (table de correspondance ID national ↔ code bailleur)
+--      Gérée par le DSO lors de la validation nationale.
+-- =============================================================================
+CREATE TABLE correspondances_codes (
+  id               SERIAL PRIMARY KEY,
+  id_national      VARCHAR(30) REFERENCES projets(id_national) ON DELETE CASCADE,  -- ex : GAB-CLIM-2026-001
+  code_partenaire  VARCHAR(60),     -- ex : GCP/GAB/017/GCR
+  organisme        VARCHAR(160),    -- organisme émetteur du code (FAO, GCF, ...)
+  gere_par_dso     BOOLEAN NOT NULL DEFAULT TRUE,
+  cree_le          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT uq_corresp_idnat_code UNIQUE (id_national, code_partenaire)
+);
+COMMENT ON TABLE correspondances_codes IS 'Correspondance entre ID national AGADEV et codes partenaires/bailleurs. Renseignée par le DSO à la validation nationale.';
+CREATE INDEX idx_corresp_idnat ON correspondances_codes(id_national);
+CREATE INDEX idx_corresp_code  ON correspondances_codes(code_partenaire);
+
+-- =============================================================================
 -- Déclencheurs : mise à jour automatique de modifie_le
 -- =============================================================================
 CREATE OR REPLACE FUNCTION trg_set_modifie_le()
@@ -408,10 +526,97 @@ SELECT
   COALESCE(sum(montant_decaisse) FILTER (WHERE pipeline='actif'), 0) AS total_decaisse
 FROM projets;
 
+-- =============================================================================
+-- Vue PORTEFEUILLE : agrégation des projets par bailleur (montants, statuts, MRV).
+-- Les agrégats « projet » et « MRV » sont calculés séparément pour éviter tout
+-- double comptage dû aux multiples rapports de suivi par projet.
+-- NB : la somme MRV additionne tous les rapports ; affiner si la sémantique
+--      (cumulé vs période) doit changer.
+-- =============================================================================
+CREATE OR REPLACE VIEW v_portefeuille_bailleur AS
+WITH agg_projets AS (
+  SELECT
+    bailleur_id,
+    count(*)                                          AS nb_projets,
+    count(*) FILTER (WHERE pipeline = 'actif')        AS nb_projets_actifs,
+    count(*) FILTER (WHERE pipeline = 'amont')        AS nb_projets_amont,
+    count(*) FILTER (WHERE est_fvc)                   AS nb_projets_fvc,
+    count(*) FILTER (WHERE est_redd)                  AS nb_projets_redd,
+    count(*) FILTER (WHERE statut_projet = 'En cours') AS nb_en_cours,
+    count(*) FILTER (WHERE statut_projet = 'Clôturé')  AS nb_clotures,
+    COALESCE(sum(montant_engage),   0)                AS total_engage,
+    COALESCE(sum(montant_approuve), 0)                AS total_approuve,
+    COALESCE(sum(montant_decaisse), 0)                AS total_decaisse
+  FROM projets
+  WHERE bailleur_id IS NOT NULL
+  GROUP BY bailleur_id
+),
+agg_mrv AS (
+  SELECT
+    p.bailleur_id,
+    COALESCE(sum(m.co2_evite_tco2),       0) AS total_co2_evite,
+    COALESCE(sum(m.superficie_ha),        0) AS total_superficie_ha,
+    COALESCE(sum(m.beneficiaires_directs),0) AS total_beneficiaires
+  FROM indicateurs_mrv m
+  JOIN projets p ON p.id = m.projet_id
+  WHERE p.bailleur_id IS NOT NULL
+  GROUP BY p.bailleur_id
+)
+SELECT
+  b.id    AS bailleur_id,
+  b.code  AS bailleur_code,
+  b.nom   AS bailleur_nom,
+  b.type  AS bailleur_type,
+  COALESCE(ap.nb_projets,        0) AS nb_projets,
+  COALESCE(ap.nb_projets_actifs, 0) AS nb_projets_actifs,
+  COALESCE(ap.nb_projets_amont,  0) AS nb_projets_amont,
+  COALESCE(ap.nb_projets_fvc,    0) AS nb_projets_fvc,
+  COALESCE(ap.nb_projets_redd,   0) AS nb_projets_redd,
+  COALESCE(ap.nb_en_cours,       0) AS nb_en_cours,
+  COALESCE(ap.nb_clotures,       0) AS nb_clotures,
+  COALESCE(ap.total_engage,      0) AS total_engage,
+  COALESCE(ap.total_approuve,    0) AS total_approuve,
+  COALESCE(ap.total_decaisse,    0) AS total_decaisse,
+  COALESCE(am.total_co2_evite,      0) AS total_co2_evite,
+  COALESCE(am.total_superficie_ha,  0) AS total_superficie_ha,
+  COALESCE(am.total_beneficiaires,  0) AS total_beneficiaires
+FROM bailleurs b
+LEFT JOIN agg_projets ap ON ap.bailleur_id = b.id
+LEFT JOIN agg_mrv     am ON am.bailleur_id = b.id;
+
+-- =============================================================================
+-- Vues d'administration (Phase 2e) : statistiques système et alertes de suivi.
+-- =============================================================================
+CREATE OR REPLACE VIEW v_admin_stats AS
+SELECT
+  (SELECT count(*) FROM utilisateurs WHERE actif)                            AS utilisateurs_actifs,
+  (SELECT count(*) FROM utilisateurs)                                        AS utilisateurs_total,
+  (SELECT count(*) FROM projets
+     WHERE statut_registre IN ('Brouillon','Validé tech.','En attente NNO')) AS projets_en_attente,
+  (SELECT count(*) FROM projets WHERE statut_registre = 'En attente NNO')    AS projets_attente_nno,
+  (SELECT count(*) FROM projets WHERE nno_requise AND NOT nno_validee)       AS nno_en_attente,
+  (SELECT count(*) FROM institutions WHERE NOT statut_membre_agadev)         AS entites_non_membres,
+  (SELECT count(*) FROM projets WHERE pipeline = 'actif')                    AS projets_actifs;
+
+-- Alerte « saisie manquante » : projets actifs sans aucun suivi, ou dont le
+-- dernier suivi date de plus de 120 jours (≈ 1 trimestre ; seuil ajustable).
+CREATE OR REPLACE VIEW v_projets_sans_suivi AS
+SELECT
+  p.id, p.id_national, p.nom, p.bailleur_id,
+  count(s.id)    AS nb_suivis,
+  max(s.cree_le) AS dernier_suivi_le
+FROM projets p
+LEFT JOIN suivi_trimestriel s ON s.projet_id = p.id
+WHERE p.pipeline = 'actif' AND p.statut_registre = 'Actif'
+GROUP BY p.id, p.id_national, p.nom, p.bailleur_id
+HAVING count(s.id) = 0
+    OR max(s.cree_le) < (CURRENT_DATE - INTERVAL '120 days');
+
 COMMIT;
 
 -- =============================================================================
--- Fin du schéma — 10 tables : secteurs, bailleurs, localisation, institutions,
--- utilisateurs, projets, suivi_trimestriel, indicateurs_mrv, historique,
--- notifications
+-- Fin du schéma — 13 tables : secteurs, bailleurs, localisation, programmes,
+-- partenaires_execution, institutions, utilisateurs, projets, suivi_trimestriel,
+-- indicateurs_mrv, historique, notifications, correspondances_codes
+-- Vues : v_kpi_global, v_portefeuille_bailleur, v_admin_stats, v_projets_sans_suivi
 -- =============================================================================

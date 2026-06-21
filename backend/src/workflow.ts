@@ -1,11 +1,31 @@
 // =============================================================================
-// Workflow 1 — Déclaration projet
-// Machine à états du statut_registre : Brouillon → Validé tech. → Validé nat. → Actif
+// Workflow 1 — Déclaration / enregistrement projet
+// Machine à états du statut_registre :
+//   Brouillon → Validé tech. → [En attente NNO] → Validé nat. → Actif
+//
+// Étape 1 — Déclaration (porteur / agent d'exécution) : saisie code_partenaire
+//           (facultatif), partenaire_execution, bailleur_principal, programme.
+//           Statut : Brouillon.
+// Étape 2 — Validation technique (ministère / point focal) : vérification des
+//           données. Peut soumettre au DSO même sans NNO. Statut : Validé tech.
+// Étape 3 — Validation nationale (DSO) :
+//   • bailleur = GCF/FVC : NNO OBLIGATOIRE. Sans NNO validée → « En attente NNO »
+//     (bloqué). Avec NNO : le DSO attache le PDF, attribue l'ID national
+//     (GAB-CLIM-AAAA-NNN) et crée la correspondance ID national ↔ code partenaire.
+//   • bailleur ≠ GCF/FVC : validation directe + attribution de l'ID national.
+//   Statut : Validé nat.
+// Étape 4 — Publication : projet visible au registre. Statut : Actif.
+//
 // Une transition « rejeter » renvoie au Brouillon.
 // =============================================================================
 import type { Permission } from './rbac.js';
 
-export type StatutRegistre = 'Brouillon' | 'Validé tech.' | 'Validé nat.' | 'Actif';
+export type StatutRegistre =
+  | 'Brouillon'
+  | 'Validé tech.'
+  | 'En attente NNO'
+  | 'Validé nat.'
+  | 'Actif';
 
 export type ActionWorkflow = 'valider-tech' | 'valider-nat' | 'publier' | 'rejeter';
 
@@ -13,11 +33,13 @@ interface Transition {
   depuis: StatutRegistre;
   vers: StatutRegistre;
   permission: Permission;
-  // Attribue un ID national lors de cette transition (validation nationale).
+  // Attribue un ID national lors de cette transition (validation nationale effective).
   attribueIdNational?: boolean;
 }
 
-// Table des transitions autorisées du Workflow 1.
+// Table des transitions nominales du Workflow 1.
+// NB : « valider-nat » a un comportement conditionnel (NNO) géré dans
+// verifierTransition ; l'entrée ci-dessous décrit le chemin nominal.
 export const TRANSITIONS: Record<ActionWorkflow, Transition> = {
   'valider-tech': {
     depuis: 'Brouillon',
@@ -43,31 +65,78 @@ export const TRANSITIONS: Record<ActionWorkflow, Transition> = {
   },
 };
 
+// Contexte NNO passé par la couche route lors de la validation nationale.
+export interface ContexteNno {
+  nnoRequise?: boolean; // true si bailleur = GCF/FVC
+  nnoValidee?: boolean; // true si la lettre de non-objection est attachée et validée par le DSO
+}
+
 export interface VerifResultat {
   ok: boolean;
   erreur?: string;
   transition?: Transition;
+  // true lorsque la validation est bloquée en « En attente NNO » faute de NNO.
+  nnoManquante?: boolean;
+}
+
+// Le NNO (avis de non-objection) est obligatoire pour les financements GCF/FVC.
+export function nnoEstRequise(bailleurCode: string | null | undefined): boolean {
+  return bailleurCode === 'FVC' || bailleurCode === 'GCF';
 }
 
 // Vérifie qu'une action est applicable au statut courant.
+// `contexte` ne sert qu'à la validation nationale (logique NNO).
 export function verifierTransition(
   action: ActionWorkflow,
   statutCourant: StatutRegistre,
+  contexte: ContexteNno = {},
 ): VerifResultat {
   const t = TRANSITIONS[action];
   if (!t) return { ok: false, erreur: `Action inconnue : ${action}.` };
 
-  // Le rejet est possible depuis « Validé tech. » comme « Validé nat. ».
+  // Le rejet ramène au Brouillon depuis tout statut intermédiaire.
   if (action === 'rejeter') {
-    if (statutCourant !== 'Validé tech.' && statutCourant !== 'Validé nat.') {
-      return {
-        ok: false,
-        erreur: `Rejet impossible depuis le statut « ${statutCourant} ».`,
-      };
+    const rejetable: StatutRegistre[] = ['Validé tech.', 'En attente NNO', 'Validé nat.'];
+    if (!rejetable.includes(statutCourant)) {
+      return { ok: false, erreur: `Rejet impossible depuis le statut « ${statutCourant} ».` };
     }
     return { ok: true, transition: { ...t, depuis: statutCourant } };
   }
 
+  // Validation nationale (DSO) : logique NNO conditionnelle.
+  if (action === 'valider-nat') {
+    if (statutCourant !== 'Validé tech.' && statutCourant !== 'En attente NNO') {
+      return {
+        ok: false,
+        erreur: `Validation nationale impossible : le projet doit être « Validé tech. » ou « En attente NNO » (actuel : « ${statutCourant} »).`,
+      };
+    }
+    // Bailleur GCF/FVC sans NNO validée → blocage « En attente NNO » (pas d'ID national).
+    if (contexte.nnoRequise && !contexte.nnoValidee) {
+      return {
+        ok: true,
+        nnoManquante: true,
+        transition: {
+          depuis: statutCourant,
+          vers: 'En attente NNO',
+          permission: 'projet:validate:nat',
+          attribueIdNational: false,
+        },
+      };
+    }
+    // Sinon : validation nationale effective + attribution de l'ID national.
+    return {
+      ok: true,
+      transition: {
+        depuis: statutCourant,
+        vers: 'Validé nat.',
+        permission: 'projet:validate:nat',
+        attribueIdNational: true,
+      },
+    };
+  }
+
+  // Transitions simples (valider-tech, publier).
   if (statutCourant !== t.depuis) {
     return {
       ok: false,

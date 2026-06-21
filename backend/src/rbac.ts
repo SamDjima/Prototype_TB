@@ -33,8 +33,17 @@ export type Permission =
   | 'suivi:validate:tech'      // validation technique (Workflow 2)
   | 'suivi:validate:dso'       // validation DSO (Workflow 2)
   // Administration
-  | 'admin:users'
-  | 'admin:system';
+  | 'admin:users'              // CRUD comptes, rôles, mots de passe, historique connexion
+  | 'admin:system'
+  // Administration — gestion fine (module Admin)
+  | 'admin:dashboard'          // tableau de bord admin (stats, audit log, alertes)
+  | 'entite:manage'            // CRUD entités (institutions/partenaires)
+  | 'entite:validate'          // validation/refus du statut « membre AGADEV/AND » (DSO)
+  | 'referentiel:manage'       // CRUD référentiels (bailleurs, partenaires, secteurs, programmes)
+  | 'projet:edit:all'          // modifier tout projet (Super Admin)
+  | 'projet:delete'            // supprimer un projet (traçabilité obligatoire)
+  | 'correspondance:manage'    // gérer la table de correspondance des codes
+  | 'nno:manage';              // attacher/valider/rejeter les lettres NNO (PDF, usage interne)
 
 interface RoleDefinition {
   libelle: string;
@@ -54,6 +63,9 @@ export const RBAC: Record<Role, RoleDefinition> = {
       'projet:validate:tech', 'projet:validate:nat',
       'suivi:validate:tech', 'suivi:validate:dso',
       'admin:users', 'admin:system',
+      // Module Administration — accès complet
+      'admin:dashboard', 'entite:manage', 'entite:validate', 'referentiel:manage',
+      'projet:edit:all', 'projet:delete', 'correspondance:manage', 'nno:manage',
     ],
   },
   dg: {
@@ -69,6 +81,8 @@ export const RBAC: Record<Role, RoleDefinition> = {
     permissions: [
       'dashboard:read', 'registre:read', 'registre:read:all',
       'projet:validate:nat', 'suivi:validate:dso',
+      // Le DSO pilote la validation nationale : NNO, correspondances, membres, supervision.
+      'admin:dashboard', 'entite:validate', 'correspondance:manage', 'nno:manage',
     ],
   },
   minist: {
