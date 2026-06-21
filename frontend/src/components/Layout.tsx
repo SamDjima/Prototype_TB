@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import type { Permission } from '../auth/types';
+import { NotificationBell } from './NotificationBell';
 
 interface NavItem {
   to: string;
@@ -41,6 +42,7 @@ export function Layout() {
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <NotificationBell />
             <div style={{ textAlign: 'right' }}>
               <div style={{ fontSize: 12, color: '#fff', fontWeight: 500 }}>
                 {user.prenom} {user.nom}

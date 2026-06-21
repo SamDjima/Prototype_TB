@@ -22,6 +22,9 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 
+# Config Claude Code personnelle (non partagée)
+.claude/settings.local.json
+
 # Divers
 *.tmp
 coverage/

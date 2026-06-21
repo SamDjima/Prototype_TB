@@ -23,4 +23,10 @@ export const config = {
     secret: required('JWT_SECRET', 'dev-secret-a-remplacer'),
     expiresIn: process.env.JWT_EXPIRES_IN ?? '8h',
   },
+  notif: {
+    // Périodicité du scan d'échéances (défaut : 24 h).
+    intervalMs: Number(process.env.NOTIF_INTERVAL_MS ?? 24 * 60 * 60 * 1000),
+    // Exécuter un scan peu après le démarrage de l'API.
+    runAuDemarrage: (process.env.NOTIF_RUN_ON_BOOT ?? 'true') !== 'false',
+  },
 };

@@ -103,6 +103,32 @@ export const TRANSITIONS_SUIVI: Record<ActionSuivi, TransitionSuivi> = {
   rejeter: { depuis: 'Validé tech.', vers: 'Saisie', permission: 'suivi:validate:tech' },
 };
 
+// Jalons de notification : nombre de jours avant l'échéance (date_limite).
+export const JALONS_NOTIFICATION = [30, 25, 15] as const;
+export type Jalon = (typeof JALONS_NOTIFICATION)[number];
+
+// Calcule la fenêtre de saisie d'un rapport trimestriel.
+// date_limite = dernier jour du trimestre (31/03, 30/06, 30/09, 31/12).
+// date_ouverture = date_limite − 30 jours (cohérent avec le jalon J-30).
+export function calculerFenetreSuivi(
+  annee: number,
+  trimestre: 'T1' | 'T2' | 'T3' | 'T4',
+): { date_ouverture: string; date_limite: string } {
+  const finTrimestre: Record<typeof trimestre, [number, number]> = {
+    T1: [3, 31],
+    T2: [6, 30],
+    T3: [9, 30],
+    T4: [12, 31],
+  };
+  const [mois, jour] = finTrimestre[trimestre];
+  // Construction en UTC pour éviter tout décalage de fuseau.
+  const limite = new Date(Date.UTC(annee, mois - 1, jour));
+  const ouverture = new Date(limite);
+  ouverture.setUTCDate(ouverture.getUTCDate() - 30);
+  const iso = (d: Date): string => d.toISOString().slice(0, 10); // AAAA-MM-JJ
+  return { date_ouverture: iso(ouverture), date_limite: iso(limite) };
+}
+
 export function verifierTransitionSuivi(
   action: ActionSuivi,
   statutCourant: StatutSuivi,

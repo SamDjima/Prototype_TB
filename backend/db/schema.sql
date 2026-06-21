@@ -1,6 +1,6 @@
 -- =============================================================================
 -- AGADEV — Registre national déclaratif des projets et financements climatiques
--- Schéma PostgreSQL — Phase 2a — 9 tables
+-- Schéma PostgreSQL — Phase 2a/2c — 10 tables
 -- Cible : PostgreSQL 16
 -- =============================================================================
 -- Convention : ce script est idempotent (DROP ... CASCADE puis recréation).
@@ -14,6 +14,7 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";   -- uuid_generate_v4()
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";    -- gen_random_uuid() de secours
 
 -- Nettoyage (ordre inverse des dépendances) -----------------------------------
+DROP TABLE IF EXISTS notifications        CASCADE;
 DROP TABLE IF EXISTS historique           CASCADE;
 DROP TABLE IF EXISTS indicateurs_mrv      CASCADE;
 DROP TABLE IF EXISTS suivi_trimestriel    CASCADE;
@@ -34,6 +35,7 @@ DROP TYPE IF EXISTS type_action           CASCADE;
 DROP TYPE IF EXISTS trimestre_periode     CASCADE;
 DROP TYPE IF EXISTS statut_suivi          CASCADE;
 DROP TYPE IF EXISTS action_historique     CASCADE;
+DROP TYPE IF EXISTS type_notification      CASCADE;
 
 -- =============================================================================
 -- TYPES ÉNUMÉRÉS
@@ -86,6 +88,10 @@ CREATE TYPE statut_suivi AS ENUM (
 CREATE TYPE action_historique AS ENUM (
   'CREATION', 'MODIFICATION', 'CHANGEMENT_STATUT', 'VALIDATION', 'REJET',
   'SUPPRESSION', 'CONNEXION'
+);
+
+CREATE TYPE type_notification AS ENUM (
+  'ECHEANCE_SUIVI'   -- rappel d'échéance de saisie trimestrielle (J-30/J-25/J-15)
 );
 
 -- =============================================================================
@@ -338,6 +344,33 @@ CREATE INDEX idx_hist_date    ON historique(cree_le DESC);
 CREATE INDEX idx_hist_details ON historique USING gin (details);
 
 -- =============================================================================
+-- 10. NOTIFICATIONS  (rappels d'échéance in-app — Workflow 2, jalons J-30/J-25/J-15)
+-- =============================================================================
+CREATE TABLE notifications (
+  id               UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  destinataire_id  UUID NOT NULL REFERENCES utilisateurs(id) ON DELETE CASCADE,
+  type             type_notification NOT NULL DEFAULT 'ECHEANCE_SUIVI',
+  jalon            SMALLINT CHECK (jalon IN (30, 25, 15)),  -- jalon J-30 / J-25 / J-15
+  titre            VARCHAR(160) NOT NULL,
+  message          TEXT NOT NULL,
+  lien             VARCHAR(120),                            -- route frontend (ex : /suivi)
+
+  -- Rattachements (dénormalisés pour l'affichage / le ON DELETE)
+  suivi_id         UUID REFERENCES suivi_trimestriel(id) ON DELETE CASCADE,
+  projet_id        UUID REFERENCES projets(id)           ON DELETE CASCADE,
+
+  lu               BOOLEAN NOT NULL DEFAULT FALSE,
+  lu_le            TIMESTAMPTZ,
+  cree_le          TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+  -- Idempotence du moteur : une seule notification par (rapport, destinataire, jalon).
+  CONSTRAINT uq_notif_suivi_dest_jalon UNIQUE (suivi_id, destinataire_id, jalon)
+);
+COMMENT ON TABLE notifications IS 'Notifications in-app (rappels d''échéance de suivi trimestriel).';
+CREATE INDEX idx_notif_destinataire ON notifications(destinataire_id, lu, cree_le DESC);
+CREATE INDEX idx_notif_suivi        ON notifications(suivi_id);
+
+-- =============================================================================
 -- Déclencheurs : mise à jour automatique de modifie_le
 -- =============================================================================
 CREATE OR REPLACE FUNCTION trg_set_modifie_le()
@@ -378,6 +411,7 @@ FROM projets;
 COMMIT;
 
 -- =============================================================================
--- Fin du schéma — 9 tables : secteurs, bailleurs, localisation, institutions,
--- utilisateurs, projets, suivi_trimestriel, indicateurs_mrv, historique
+-- Fin du schéma — 10 tables : secteurs, bailleurs, localisation, institutions,
+-- utilisateurs, projets, suivi_trimestriel, indicateurs_mrv, historique,
+-- notifications
 -- =============================================================================

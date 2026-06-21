@@ -6,6 +6,8 @@ import { authRouter } from './routes/auth.js';
 import { projetsRouter } from './routes/projets.js';
 import { referenceRouter } from './routes/reference.js';
 import { suiviRouter } from './routes/suivi.js';
+import { notificationsRouter } from './routes/notifications.js';
+import { executerMoteurNotifications } from './notifications.js';
 
 const app = express();
 
@@ -26,6 +28,7 @@ app.use('/api/auth', authRouter);
 app.use('/api/reference', referenceRouter);
 app.use('/api/projets', projetsRouter);
 app.use('/api/suivi', suiviRouter);
+app.use('/api/notifications', notificationsRouter);
 
 // Gestion d'erreurs centralisée
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
@@ -33,6 +36,28 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
   res.status(500).json({ error: 'Erreur interne du serveur.' });
 });
 
+// Planificateur du moteur de notifications (rappels d'échéance de suivi).
+function planifierNotifications(): void {
+  let enCours = false;
+  const tick = async (): Promise<void> => {
+    if (enCours) return; // évite tout chevauchement de scans
+    enCours = true;
+    try {
+      const creees = await executerMoteurNotifications();
+      if (creees > 0) console.log(`[notif] ${creees} notification(s) créée(s).`);
+    } catch (err) {
+      console.error('[notif] Échec du scan d’échéances :', err);
+    } finally {
+      enCours = false;
+    }
+  };
+
+  if (config.notif.runAuDemarrage) setTimeout(tick, 5_000);
+  setInterval(tick, config.notif.intervalMs);
+  console.log(`[notif] Planificateur actif (intervalle : ${config.notif.intervalMs} ms).`);
+}
+
 app.listen(config.port, () => {
   console.log(`[api] AGADEV API démarrée sur http://localhost:${config.port} (${config.env})`);
+  planifierNotifications();
 });

@@ -4,7 +4,12 @@ import { pool, query } from '../db.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
 import { hasPermission } from '../rbac.js';
 import { journaliser } from '../audit.js';
-import { verifierTransitionSuivi, type ActionSuivi, type StatutSuivi } from '../workflow.js';
+import {
+  verifierTransitionSuivi,
+  calculerFenetreSuivi,
+  type ActionSuivi,
+  type StatutSuivi,
+} from '../workflow.js';
 
 export const suiviRouter = Router();
 
@@ -111,15 +116,18 @@ suiviRouter.post('/', authenticate, requirePermission('suivi:create'), async (re
     );
     const cumule = Number(prec.rows[0].cumul) + d.decaissement_periode;
 
+    // Fenêtre de saisie (échéance + ouverture) pour le moteur de notifications J-30/J-25/J-15.
+    const { date_ouverture, date_limite } = calculerFenetreSuivi(d.annee, d.trimestre);
+
     const { rows } = await client.query(
       `INSERT INTO suivi_trimestriel
         (projet_id, annee, trimestre, decaissement_periode, decaissement_cumule,
-         avancement_pct, difficultes, statut, saisi_par)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,'Saisie',$8)
+         avancement_pct, difficultes, statut, saisi_par, date_ouverture, date_limite)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,'Saisie',$8,$9,$10)
        RETURNING id`,
       [
         d.projet_id, d.annee, d.trimestre, d.decaissement_periode, cumule,
-        d.avancement_pct, d.difficultes ?? null, req.user!.id,
+        d.avancement_pct, d.difficultes ?? null, req.user!.id, date_ouverture, date_limite,
       ],
     );
     const suiviId = rows[0].id;
