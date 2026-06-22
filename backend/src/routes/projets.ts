@@ -93,6 +93,46 @@ projetsRouter.get('/kpi', authenticate, requirePermission('dashboard:read'), asy
   res.json({ kpi });
 });
 
+// GET /api/projets/graphiques — jeux de données pour les graphiques du dashboard.
+projetsRouter.get('/graphiques', authenticate, requirePermission('dashboard:read'), async (_req, res) => {
+  const [parSecteur, parBailleur, parTypeAction, parProvince, parAnnee] = await Promise.all([
+    query(
+      `SELECT s.nom, s.couleur, count(p.id) AS nb,
+              COALESCE(sum(p.montant_engage),0)   AS engage,
+              COALESCE(sum(p.montant_decaisse),0) AS decaisse
+         FROM secteurs s LEFT JOIN projets p ON p.secteur_id = s.id
+        GROUP BY s.id, s.nom, s.couleur, s.ordre
+        ORDER BY s.ordre, s.nom`,
+    ),
+    query(
+      `SELECT bailleur_code, bailleur_nom, nb_projets,
+              total_engage, total_decaisse
+         FROM v_portefeuille_bailleur
+        WHERE nb_projets > 0
+        ORDER BY total_engage DESC`,
+    ),
+    query(
+      `SELECT type_action, count(*) AS nb
+         FROM projets WHERE type_action IS NOT NULL
+        GROUP BY type_action ORDER BY type_action`,
+    ),
+    query(
+      `SELECT l.province, l.couleur, count(p.id) AS nb
+         FROM localisation l LEFT JOIN projets p ON p.localisation_id = l.id
+        GROUP BY l.id, l.province, l.couleur
+        ORDER BY nb DESC, l.province`,
+    ),
+    query(
+      `SELECT annee_declaration AS annee,
+              COALESCE(sum(montant_engage),0)   AS engage,
+              COALESCE(sum(montant_decaisse),0) AS decaisse
+         FROM projets WHERE annee_declaration IS NOT NULL
+        GROUP BY annee_declaration ORDER BY annee_declaration`,
+    ),
+  ]);
+  res.json({ parSecteur, parBailleur, parTypeAction, parProvince, parAnnee });
+});
+
 // GET /api/projets/:id — détail d'un projet.
 projetsRouter.get('/:id', authenticate, requirePermission('registre:read'), async (req, res) => {
   const rows = await query(

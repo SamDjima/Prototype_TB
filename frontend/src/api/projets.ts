@@ -46,6 +46,20 @@ export interface DonneesReference {
   }[];
 }
 
+export interface Graphiques {
+  parSecteur: { nom: string; couleur: string; nb: string; engage: string; decaisse: string }[];
+  parBailleur: {
+    bailleur_code: string;
+    bailleur_nom: string;
+    nb_projets: number;
+    total_engage: string;
+    total_decaisse: string;
+  }[];
+  parTypeAction: { type_action: string; nb: string }[];
+  parProvince: { province: string; couleur: string; nb: string }[];
+  parAnnee: { annee: number; engage: string; decaisse: string }[];
+}
+
 export type ActionWorkflow = 'valider-tech' | 'valider-nat' | 'publier' | 'rejeter';
 
 export interface NouveauProjet {
@@ -77,6 +91,7 @@ export interface NouveauProjet {
 export const projetsApi = {
   liste: () => api.get<{ projets: ProjetListe[]; count: number }>('/projets').then((r) => r.data),
   kpi: () => api.get<{ kpi: Kpi }>('/projets/kpi').then((r) => r.data.kpi),
+  graphiques: () => api.get<Graphiques>('/projets/graphiques').then((r) => r.data),
   reference: () => api.get<DonneesReference>('/reference').then((r) => r.data),
   creer: (p: NouveauProjet) => api.post<{ projet: ProjetListe }>('/projets', p).then((r) => r.data.projet),
   transition: (id: string, action: ActionWorkflow, commentaire?: string) =>
