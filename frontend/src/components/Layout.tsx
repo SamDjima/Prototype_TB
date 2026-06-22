@@ -83,7 +83,7 @@ export function Layout() {
         <Outlet />
 
         <div style={{ textAlign: 'center', fontSize: 11, color: '#aaa', marginTop: 20 }}>
-          AGADEV · Phase 2b · Données de démonstration
+          AGADEV · Données de démonstration
         </div>
       </div>
     </div>
