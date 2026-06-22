@@ -133,6 +133,38 @@ projetsRouter.get('/graphiques', authenticate, requirePermission('dashboard:read
   res.json({ parSecteur, parBailleur, parTypeAction, parProvince, parAnnee });
 });
 
+// GET /api/projets/dataset — jeu de données complet (scopé RBAC) pour le calcul
+// RÉACTIF des KPIs/graphiques côté client (briefing §6 : recalcul instantané aux filtres).
+projetsRouter.get('/dataset', authenticate, requirePermission('dashboard:read'), async (req, res) => {
+  const user = req.user!;
+  const { where, params } = perimetreRbac(user.role, user.id);
+  const projets = await query(
+    `SELECT p.id, p.id_national, p.nom, p.pipeline, p.statut_registre, p.statut_projet, p.type_action,
+            p.secteur_id, p.bailleur_id, p.localisation_id, p.annee_declaration,
+            p.montant_engage, p.montant_approuve, p.montant_decaisse, p.est_fvc, p.est_redd,
+            s.nom AS secteur, s.couleur AS secteur_couleur, b.code AS bailleur, l.province
+       FROM projets p
+       JOIN secteurs s     ON s.id = p.secteur_id
+       JOIN localisation l ON l.id = p.localisation_id
+       LEFT JOIN bailleurs b ON b.id = p.bailleur_id
+       ${where ? 'WHERE ' + where : ''}
+       ORDER BY p.id_national NULLS LAST, p.nom`,
+    params,
+  );
+  const suivis = await query(
+    `SELECT st.projet_id, st.annee, st.trimestre, st.statut,
+            st.decaissement_periode, st.decaissement_cumule, st.avancement_pct,
+            m.co2_evite_tco2, m.superficie_ha, m.beneficiaires_directs
+       FROM suivi_trimestriel st
+       JOIN projets p ON p.id = st.projet_id
+       LEFT JOIN indicateurs_mrv m ON m.suivi_id = st.id
+       ${where ? 'WHERE ' + where : ''}
+       ORDER BY st.annee, st.trimestre`,
+    params,
+  );
+  res.json({ projets, suivis });
+});
+
 // GET /api/projets/:id — détail d'un projet.
 projetsRouter.get('/:id', authenticate, requirePermission('registre:read'), async (req, res) => {
   const rows = await query(
@@ -163,9 +195,9 @@ projetsRouter.get('/:id', authenticate, requirePermission('registre:read'), asyn
 const creationSchema = z.object({
   nom: z.string().min(3).max(200),
   description: z.string().max(4000).optional(),
-  pipeline: z.enum(['actif', 'amont']),
+  pipeline: z.enum(['actif_finance', 'amont_non_finance']),
   statut_projet: z.enum(['Idée', 'Concept note', 'En recherche', 'Approuvé', 'En cours', 'Clôturé']),
-  type_action: z.enum(['Adaptation', 'Mitigation', 'Mixte']).nullable().optional(),
+  type_action: z.enum(['Adaptation', 'Atténuation', 'Transversal']).nullable().optional(),
   secteur_id: z.number().int().positive(),
   bailleur_id: z.number().int().positive().nullable().optional(),
   localisation_id: z.number().int().positive(),
@@ -198,7 +230,7 @@ projetsRouter.post('/', authenticate, requirePermission('projet:create'), async 
   const d = parsed.data;
 
   // Cohérence métier : un projet « actif » exige un bailleur.
-  if (d.pipeline === 'actif' && !d.bailleur_id) {
+  if (d.pipeline === 'actif_finance' && !d.bailleur_id) {
     res.status(400).json({ error: 'Un projet du pipeline actif (financé) doit avoir un bailleur.' });
     return;
   }
@@ -387,7 +419,7 @@ const editSchema = z.object({
   nom: z.string().min(3).max(200).optional(),
   description: z.string().max(4000).nullable().optional(),
   statut_projet: z.enum(['Idée', 'Concept note', 'En recherche', 'Approuvé', 'En cours', 'Clôturé']).optional(),
-  type_action: z.enum(['Adaptation', 'Mitigation', 'Mixte']).nullable().optional(),
+  type_action: z.enum(['Adaptation', 'Atténuation', 'Transversal']).nullable().optional(),
   secteur_id: z.number().int().positive().optional(),
   bailleur_id: z.number().int().positive().nullable().optional(),
   localisation_id: z.number().int().positive().optional(),

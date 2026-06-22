@@ -58,8 +58,9 @@ suiviRouter.get('/projets-suivables', authenticate, requirePermission('suivi:cre
   const rows = await query(
     `SELECT p.id, p.nom, p.id_national, p.montant_approuve, p.montant_decaisse
        FROM projets p
-      WHERE p.pipeline = 'actif'
+      WHERE p.pipeline = 'actif_finance'
         AND (p.charge_suivi_id = $1
+             OR p.referent_id = $1
              OR p.institution_id = (SELECT institution_id FROM utilisateurs WHERE id = $1))
       ORDER BY p.nom`,
     [user.id],
@@ -97,8 +98,9 @@ suiviRouter.post('/', authenticate, requirePermission('suivi:create'), async (re
     // Vérifie que le projet est dans le périmètre suivable de l'utilisateur.
     const acces = await client.query(
       `SELECT 1 FROM projets p
-        WHERE p.id = $1 AND p.pipeline = 'actif'
+        WHERE p.id = $1 AND p.pipeline = 'actif_finance'
           AND (p.charge_suivi_id = $2
+               OR p.referent_id = $2
                OR p.institution_id = (SELECT institution_id FROM utilisateurs WHERE id = $2))`,
       [d.projet_id, req.user!.id],
     );
@@ -123,7 +125,7 @@ suiviRouter.post('/', authenticate, requirePermission('suivi:create'), async (re
       `INSERT INTO suivi_trimestriel
         (projet_id, annee, trimestre, decaissement_periode, decaissement_cumule,
          avancement_pct, difficultes, statut, saisi_par, date_ouverture, date_limite)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,'Saisie',$8,$9,$10)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,'brouillon',$8,$9,$10)
        RETURNING id`,
       [
         d.projet_id, d.annee, d.trimestre, d.decaissement_periode, cumule,
@@ -148,12 +150,12 @@ suiviRouter.post('/', authenticate, requirePermission('suivi:create'), async (re
       enregistrementId: suiviId,
       action: 'CREATION',
       utilisateurId: req.user!.id,
-      nouveauStatut: 'Saisie',
+      nouveauStatut: 'brouillon',
       details: { projet_id: d.projet_id, periode: `${d.trimestre} ${d.annee}` },
     });
 
     await client.query('COMMIT');
-    res.status(201).json({ suivi: { id: suiviId, statut: 'Saisie', decaissement_cumule: cumule } });
+    res.status(201).json({ suivi: { id: suiviId, statut: 'brouillon', decaissement_cumule: cumule } });
   } catch (err) {
     await client.query('ROLLBACK');
     const e = err as { code?: string };
@@ -168,9 +170,9 @@ suiviRouter.post('/', authenticate, requirePermission('suivi:create'), async (re
   }
 });
 
-// --- Transition de workflow 2 -----------------------------------------------
+// --- Transition de workflow 2 (6 statuts, 3 pipelines) ----------------------
 const transitionSchema = z.object({
-  action: z.enum(['valider-tech', 'valider-dso', 'archiver', 'rejeter']),
+  action: z.enum(['soumettre', 'valider-pf', 'valider-dso', 'rejeter', 'archiver']),
   commentaire: z.string().max(1000).optional(),
 });
 
@@ -197,40 +199,45 @@ suiviRouter.post('/:id/transition', authenticate, async (req, res) => {
       return;
     }
 
-    const verif = verifierTransitionSuivi(action, suivi.statut as StatutSuivi);
-    if (!verif.ok || !verif.transition) {
+    const verif = verifierTransitionSuivi(action, suivi.statut as StatutSuivi, user.role);
+    if (!verif.ok || !verif.vers || !verif.permission) {
       await client.query('ROLLBACK');
       res.status(409).json({ error: verif.erreur });
       return;
     }
-    if (!hasPermission(user.role, verif.transition.permission)) {
+    if (!hasPermission(user.role, verif.permission)) {
       await client.query('ROLLBACK');
-      res.status(403).json({ error: `Permission requise : ${verif.transition.permission}.` });
+      res.status(403).json({ error: `Permission requise : ${verif.permission}.` });
       return;
     }
 
     const ancien = suivi.statut as string;
-    const nouveau = verif.transition.vers;
-    const estValidation = action !== 'rejeter';
+    const nouveau = verif.vers;
 
+    // Met à jour la colonne de jalon correspondant à l'action.
     await client.query(
       `UPDATE suivi_trimestriel
           SET statut = $1,
-              valide_par = $2::uuid,
-              date_validation = CASE WHEN $3 THEN now() ELSE date_validation END
-        WHERE id = $4`,
-      [nouveau, user.id, estValidation, suivi.id],
+              date_soumission     = CASE WHEN $2 = 'soumettre'   THEN now() ELSE date_soumission END,
+              date_validation_pf  = CASE WHEN $2 = 'valider-pf'  THEN now() ELSE date_validation_pf END,
+              date_validation_dso = CASE WHEN $2 = 'valider-dso' THEN now() ELSE date_validation_dso END,
+              date_validation     = CASE WHEN $2 = 'valider-dso' THEN now() ELSE date_validation END,
+              valide_par          = CASE WHEN $2 = 'valider-dso' THEN $3::uuid ELSE valide_par END,
+              date_archivage      = CASE WHEN $2 = 'archiver'    THEN now() ELSE date_archivage END,
+              commentaire_retour  = CASE WHEN $2 = 'rejeter'     THEN $4 ELSE commentaire_retour END
+        WHERE id = $5`,
+      [nouveau, action, user.id, parsed.data.commentaire ?? null, suivi.id],
     );
 
     // À l'archivage, l'indicateur MRV est marqué vérifié.
-    if (nouveau === 'Archivé') {
+    if (nouveau === 'archive') {
       await client.query(`UPDATE indicateurs_mrv SET verifie = TRUE WHERE suivi_id = $1`, [suivi.id]);
     }
 
     await journaliser(client, {
       table: 'suivi_trimestriel',
       enregistrementId: suivi.id,
-      action: action === 'rejeter' ? 'REJET' : 'VALIDATION',
+      action: action === 'rejeter' ? 'REJET' : action === 'soumettre' ? 'CHANGEMENT_STATUT' : 'VALIDATION',
       utilisateurId: user.id,
       ancienStatut: ancien,
       nouveauStatut: nouveau,

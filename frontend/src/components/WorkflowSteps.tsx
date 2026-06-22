@@ -1,10 +1,24 @@
 // Étapes des deux workflows.
+// Workflow 1 (déclaration projet) : statut_registre (inchangé, logique NNO conservée).
 export const ETAPES_PROJET = ['Brouillon', 'Validé tech.', 'Validé nat.', 'Actif'];
-export const ETAPES_SUIVI = ['Saisie', 'Validé tech.', 'Validé DSO', 'Archivé'];
+// Workflow 2 (suivi trimestriel) : 6 statuts techniques, 3 pipelines de validation.
+export const ETAPES_SUIVI = ['brouillon', 'soumis_point_focal', 'soumis_dso', 'valide_dso', 'archive'];
+
+// Libellés lisibles des statuts (techniques) de suivi.
+export const STATUT_LABELS: Record<string, string> = {
+  brouillon: 'Brouillon',
+  soumis_point_focal: 'Soumis — Point focal',
+  soumis_dso: 'Soumis — DSO',
+  valide_dso: 'Validé DSO',
+  rejete: 'Rejeté',
+  archive: 'Archivé',
+};
 
 export function etapeIndex(statut: string, etapes: string[] = ETAPES_PROJET): number {
-  // « En attente NNO » est un blocage au niveau de la validation technique (avant nat.).
+  // « En attente NNO » (WF1) : blocage au niveau de la validation technique (avant nat.).
   if (statut === 'En attente NNO') return etapes.indexOf('Validé tech.') + 1;
+  // « rejete » (WF2) : le rapport revient à l'auteur (étape 1).
+  if (statut === 'rejete') return 1;
   const i = etapes.indexOf(statut);
   return i < 0 ? 0 : i + 1;
 }
@@ -56,10 +70,13 @@ const COULEURS: Record<string, { bg: string; fg: string }> = {
   'En cours': { bg: '#D5F5E3', fg: '#1E8449' },
   Approuvé: { bg: '#D6EAF8', fg: '#1A5276' },
   'En recherche': { bg: '#FCF3CF', fg: '#7D6608' },
-  // Workflow 2 — suivi
-  Saisie: { bg: '#F2F3F4', fg: '#5D6D7E' },
-  'Validé DSO': { bg: '#F4ECF7', fg: '#6C3483' },
-  Archivé: { bg: '#D5F5E3', fg: '#1E8449' },
+  // Workflow 2 — suivi (statuts techniques)
+  brouillon: { bg: '#F2F3F4', fg: '#5D6D7E' },
+  soumis_point_focal: { bg: '#FCF3CF', fg: '#7D6608' },
+  soumis_dso: { bg: '#D6EAF8', fg: '#1A5276' },
+  valide_dso: { bg: '#F4ECF7', fg: '#6C3483' },
+  rejete: { bg: '#FDEDEC', fg: '#922B21' },
+  archive: { bg: '#D5F5E3', fg: '#1E8449' },
 };
 
 export function StatutBadge({ statut }: { statut: string }) {
@@ -76,7 +93,7 @@ export function StatutBadge({ statut }: { statut: string }) {
         whiteSpace: 'nowrap',
       }}
     >
-      {statut}
+      {STATUT_LABELS[statut] ?? statut}
     </span>
   );
 }

@@ -34,9 +34,9 @@ export function EntitesPage() {
   const [envoi, setEnvoi] = useState(false);
   const [succes, setSucces] = useState<string | null>(null);
 
-  const peutCreer = can('institution:create');
+  const peutCreer = can('entite:create');
   const peutValider = can('entite:validate');
-  const peutGerer = can('entite:manage');
+  const peutGerer = can('entite:manage') || can('entite:edit:own');
 
   const charger = useCallback(() => {
     entitesApi.liste().then(setEntites).catch(() => setErreur('Impossible de charger les entités.'));

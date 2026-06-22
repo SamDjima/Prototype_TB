@@ -18,7 +18,7 @@
 //
 // Une transition « rejeter » renvoie au Brouillon.
 // =============================================================================
-import type { Permission } from './rbac.js';
+import type { Permission, Role } from './rbac.js';
 
 export type StatutRegistre =
   | 'Brouillon'
@@ -152,25 +152,91 @@ export function formaterIdNational(annee: number, sequence: number): string {
 }
 
 // =============================================================================
-// Workflow 2 — Suivi trimestriel
-// Saisie → Validé tech. → Validé DSO → Archivé (immuable)
+// Workflow 2 — Suivi trimestriel (modèle 6 statuts, 3 pipelines de validation)
+//   Pipeline A (Chargé de suivi) : brouillon → soumis_point_focal → soumis_dso → valide_dso → archive
+//   Pipeline B (Point focal)     : brouillon → soumis_dso → valide_dso → archive
+//   Pipeline C (Référent projet) : brouillon → soumis_dso → valide_dso → archive
+//   « rejete » renvoie le rapport à l'auteur (avec commentaire) ; « archive » est immuable.
 // =============================================================================
-export type StatutSuivi = 'Saisie' | 'Validé tech.' | 'Validé DSO' | 'Archivé';
+export type StatutSuivi =
+  | 'brouillon'
+  | 'soumis_point_focal'
+  | 'soumis_dso'
+  | 'valide_dso'
+  | 'rejete'
+  | 'archive';
 
-export type ActionSuivi = 'valider-tech' | 'valider-dso' | 'archiver' | 'rejeter';
+export type ActionSuivi = 'soumettre' | 'valider-pf' | 'valider-dso' | 'rejeter' | 'archiver';
 
-interface TransitionSuivi {
-  depuis: StatutSuivi;
-  vers: StatutSuivi;
-  permission: Permission;
+// Statut cible lors de la soumission initiale, selon le rôle de l'auteur (briefing §3).
+export function getNextStatus(role: Role): StatutSuivi | null {
+  if (role === 'charge_suivi') return 'soumis_point_focal';
+  if (role === 'point_focal') return 'soumis_dso';
+  if (role === 'referent') return 'soumis_dso';
+  // Admin / DSO peuvent soumettre directement au niveau DSO.
+  if (role === 'admin' || role === 'dso') return 'soumis_dso';
+  return null;
 }
 
-export const TRANSITIONS_SUIVI: Record<ActionSuivi, TransitionSuivi> = {
-  'valider-tech': { depuis: 'Saisie', vers: 'Validé tech.', permission: 'suivi:validate:tech' },
-  'valider-dso': { depuis: 'Validé tech.', vers: 'Validé DSO', permission: 'suivi:validate:dso' },
-  archiver: { depuis: 'Validé DSO', vers: 'Archivé', permission: 'suivi:validate:dso' },
-  rejeter: { depuis: 'Validé tech.', vers: 'Saisie', permission: 'suivi:validate:tech' },
-};
+export interface VerifResultatSuivi {
+  ok: boolean;
+  erreur?: string;
+  vers?: StatutSuivi;
+  permission?: Permission;
+}
+
+// Vérifie qu'une action de workflow est applicable au statut courant.
+// `role` n'est requis que pour l'action « soumettre » (routage CS/PF/Référent).
+export function verifierTransitionSuivi(
+  action: ActionSuivi,
+  statutCourant: StatutSuivi,
+  role?: Role,
+): VerifResultatSuivi {
+  // Un rapport archivé est immuable.
+  if (statutCourant === 'archive') {
+    return { ok: false, erreur: 'Ce rapport est archivé (immuable) et ne peut plus être modifié.' };
+  }
+
+  switch (action) {
+    case 'soumettre': {
+      if (statutCourant !== 'brouillon' && statutCourant !== 'rejete') {
+        return { ok: false, erreur: `Soumission impossible depuis « ${statutCourant} ».` };
+      }
+      const vers = role ? getNextStatus(role) : null;
+      if (!vers) return { ok: false, erreur: 'Ce rôle ne peut pas soumettre de rapport.' };
+      return { ok: true, vers, permission: 'suivi:create' };
+    }
+    case 'valider-pf': {
+      if (statutCourant !== 'soumis_point_focal') {
+        return { ok: false, erreur: `Validation Point focal impossible depuis « ${statutCourant} ».` };
+      }
+      return { ok: true, vers: 'soumis_dso', permission: 'suivi:validate:pf' };
+    }
+    case 'valider-dso': {
+      if (statutCourant !== 'soumis_dso') {
+        return { ok: false, erreur: `Validation DSO impossible depuis « ${statutCourant} ».` };
+      }
+      return { ok: true, vers: 'valide_dso', permission: 'suivi:validate:dso' };
+    }
+    case 'rejeter': {
+      if (statutCourant === 'soumis_point_focal') {
+        return { ok: true, vers: 'rejete', permission: 'suivi:validate:pf' };
+      }
+      if (statutCourant === 'soumis_dso') {
+        return { ok: true, vers: 'rejete', permission: 'suivi:validate:dso' };
+      }
+      return { ok: false, erreur: `Rejet impossible depuis « ${statutCourant} ».` };
+    }
+    case 'archiver': {
+      if (statutCourant !== 'valide_dso') {
+        return { ok: false, erreur: `Archivage impossible depuis « ${statutCourant} » (doit être « valide_dso »).` };
+      }
+      return { ok: true, vers: 'archive', permission: 'suivi:validate:dso' };
+    }
+    default:
+      return { ok: false, erreur: `Action inconnue : ${action}.` };
+  }
+}
 
 // Jalons de notification : nombre de jours avant l'échéance (date_limite).
 export const JALONS_NOTIFICATION = [30, 25, 15] as const;
@@ -196,33 +262,4 @@ export function calculerFenetreSuivi(
   ouverture.setUTCDate(ouverture.getUTCDate() - 30);
   const iso = (d: Date): string => d.toISOString().slice(0, 10); // AAAA-MM-JJ
   return { date_ouverture: iso(ouverture), date_limite: iso(limite) };
-}
-
-export function verifierTransitionSuivi(
-  action: ActionSuivi,
-  statutCourant: StatutSuivi,
-): { ok: boolean; erreur?: string; transition?: TransitionSuivi } {
-  const t = TRANSITIONS_SUIVI[action];
-  if (!t) return { ok: false, erreur: `Action inconnue : ${action}.` };
-
-  // Un rapport archivé est immuable.
-  if (statutCourant === 'Archivé') {
-    return { ok: false, erreur: 'Ce rapport est archivé (immuable) et ne peut plus être modifié.' };
-  }
-
-  // Le rejet est possible depuis « Validé tech. » comme « Validé DSO ».
-  if (action === 'rejeter') {
-    if (statutCourant !== 'Validé tech.' && statutCourant !== 'Validé DSO') {
-      return { ok: false, erreur: `Rejet impossible depuis le statut « ${statutCourant} ».` };
-    }
-    return { ok: true, transition: { ...t, depuis: statutCourant } };
-  }
-
-  if (statutCourant !== t.depuis) {
-    return {
-      ok: false,
-      erreur: `Transition « ${action} » impossible : le rapport doit être au statut « ${t.depuis} » (actuel : « ${statutCourant} »).`,
-    };
-  }
-  return { ok: true, transition: t };
 }

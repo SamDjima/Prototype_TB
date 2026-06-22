@@ -25,7 +25,7 @@ export interface ProjetSuivable {
   montant_decaisse: string;
 }
 
-export type ActionSuivi = 'valider-tech' | 'valider-dso' | 'archiver' | 'rejeter';
+export type ActionSuivi = 'soumettre' | 'valider-pf' | 'valider-dso' | 'rejeter' | 'archiver';
 
 export interface NouveauSuivi {
   projet_id: string;

@@ -18,23 +18,27 @@ interface ActionDispo {
   couleur: string;
 }
 
-function actionsDisponibles(
-  statut: string,
-  can: (p: 'suivi:validate:tech' | 'suivi:validate:dso') => boolean,
-): ActionDispo[] {
+type CanSuivi = (p: 'suivi:create' | 'suivi:validate:pf' | 'suivi:validate:dso') => boolean;
+
+function actionsDisponibles(statut: string, can: CanSuivi): ActionDispo[] {
   const a: ActionDispo[] = [];
-  if (statut === 'Saisie' && can('suivi:validate:tech')) {
-    a.push({ action: 'valider-tech', label: 'Valider tech.', couleur: '#1A5276' });
+  // Soumission par l'auteur (brouillon ou rapport rejeté à corriger).
+  if ((statut === 'brouillon' || statut === 'rejete') && can('suivi:create')) {
+    a.push({ action: 'soumettre', label: 'Soumettre', couleur: '#1A5276' });
   }
-  if (statut === 'Validé tech.' && can('suivi:validate:dso')) {
-    a.push({ action: 'valider-dso', label: 'Valider DSO', couleur: '#6C3483' });
-  }
-  if (statut === 'Validé DSO' && can('suivi:validate:dso')) {
-    a.push({ action: 'archiver', label: 'Archiver', couleur: '#1E8449' });
-  }
-  if ((statut === 'Validé tech.' || statut === 'Validé DSO') &&
-      (can('suivi:validate:tech') || can('suivi:validate:dso'))) {
+  // Validation niveau Point focal (pipeline CS → PF → DSO).
+  if (statut === 'soumis_point_focal' && can('suivi:validate:pf')) {
+    a.push({ action: 'valider-pf', label: 'Valider (PF)', couleur: '#1A5276' });
     a.push({ action: 'rejeter', label: 'Rejeter', couleur: '#922B21' });
+  }
+  // Validation DSO.
+  if (statut === 'soumis_dso' && can('suivi:validate:dso')) {
+    a.push({ action: 'valider-dso', label: 'Valider DSO', couleur: '#6C3483' });
+    a.push({ action: 'rejeter', label: 'Rejeter', couleur: '#922B21' });
+  }
+  // Archivage (immuable).
+  if (statut === 'valide_dso' && can('suivi:validate:dso')) {
+    a.push({ action: 'archiver', label: 'Archiver', couleur: '#1E8449' });
   }
   return a;
 }
@@ -67,14 +71,15 @@ export function SuiviPage() {
     }
   }
 
-  const canV = (p: 'suivi:validate:tech' | 'suivi:validate:dso') => can(p);
+  const canV: CanSuivi = (p) => can(p);
   const colonneActions = suivis.some((s) => actionsDisponibles(s.statut, canV).length);
 
   return (
     <>
       <div style={S.notice}>
-        <strong>Workflow 2 — Suivi trimestriel</strong> · Saisie → Validé tech. → Validé DSO → Archivé (immuable).
-        Notifications automatiques J-30 / J-25 / J-15 (chantier à venir).
+        <strong>Workflow 2 — Suivi trimestriel</strong> · Brouillon → Soumis (Point focal) → Soumis (DSO) →
+        Validé DSO → Archivé (immuable). Pipelines : le chargé de suivi passe par le point focal ;
+        le point focal et le référent soumettent directement au DSO. Notifications J-30 / J-25 / J-15.
       </div>
 
       {can('suivi:create') && <FormulaireSaisie onCree={charger} />}
@@ -178,7 +183,7 @@ function FormulaireSaisie({ onCree }: { onCree: () => void }) {
     setEnvoi(true);
     try {
       await suiviApi.creer(form);
-      setSucces('Rapport enregistré au statut Saisie.');
+      setSucces('Rapport enregistré au statut Brouillon. Utilisez « Soumettre » pour lancer la validation.');
       onCree();
     } catch (e2) {
       const err = e2 as { response?: { data?: { error?: string } } };
@@ -245,7 +250,7 @@ function FormulaireSaisie({ onCree }: { onCree: () => void }) {
         {succes && <div style={S.success}>{succes}</div>}
         <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
           <button type="submit" style={S.submit} disabled={envoi}>
-            {envoi ? 'Envoi…' : 'Soumettre — statut Saisie'}
+            {envoi ? 'Envoi…' : 'Enregistrer le brouillon'}
           </button>
         </div>
       </form>

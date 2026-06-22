@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { projetsApi, type DonneesReference, type NouveauProjet } from '../api/projets';
 
 const STATUTS_PROJET = ['Idée', 'Concept note', 'En recherche', 'Approuvé', 'En cours', 'Clôturé'];
-const TYPES_ACTION = ['Adaptation', 'Mitigation', 'Mixte'];
+const TYPES_ACTION = ['Adaptation', 'Atténuation', 'Transversal'];
 
 export function DeclarerProjetPage() {
   const navigate = useNavigate();
@@ -15,7 +15,7 @@ export function DeclarerProjetPage() {
   const [form, setForm] = useState<NouveauProjet>({
     nom: '',
     description: '',
-    pipeline: 'amont',
+    pipeline: 'amont_non_finance',
     statut_projet: 'Idée',
     type_action: 'Adaptation',
     secteur_id: 0,
@@ -64,7 +64,7 @@ export function DeclarerProjetPage() {
     try {
       const projet = await projetsApi.creer({
         ...form,
-        bailleur_id: form.pipeline === 'actif' ? form.bailleur_id : null,
+        bailleur_id: form.pipeline === 'actif_finance' ? form.bailleur_id : null,
       });
       setSucces(`Projet « ${projet.nom} » créé au statut Brouillon. Redirection vers le registre…`);
       setTimeout(() => navigate('/registre'), 1400);
@@ -108,9 +108,9 @@ export function DeclarerProjetPage() {
           </Field>
 
           <Field label="Pipeline" req>
-            <select style={S.input} value={form.pipeline} onChange={(e) => set('pipeline', e.target.value as 'actif' | 'amont')}>
-              <option value="amont">Pipeline amont (non financé)</option>
-              <option value="actif">Pipeline actif (financé)</option>
+            <select style={S.input} value={form.pipeline} onChange={(e) => set('pipeline', e.target.value as NouveauProjet['pipeline'])}>
+              <option value="amont_non_finance">Pipeline amont (non financé)</option>
+              <option value="actif_finance">Pipeline actif (financé)</option>
             </select>
           </Field>
 
@@ -144,7 +144,7 @@ export function DeclarerProjetPage() {
             </select>
           </Field>
 
-          {form.pipeline === 'actif' && (
+          {form.pipeline === 'actif_finance' && (
             <Field label="Bailleur" req>
               <select
                 style={S.input}
@@ -231,7 +231,7 @@ export function DeclarerProjetPage() {
           ))}
         </div>
 
-        {form.pipeline === 'actif' && (
+        {form.pipeline === 'actif_finance' && (
           <>
             <div style={S.secTitle}>Financement (USD)</div>
             <div style={S.grid3}>

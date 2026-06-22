@@ -62,10 +62,50 @@ export interface Graphiques {
 
 export type ActionWorkflow = 'valider-tech' | 'valider-nat' | 'publier' | 'rejeter';
 
+// Jeu de données complet (scopé RBAC) pour le calcul réactif des KPIs/graphiques (briefing §6).
+export interface DatasetProjet {
+  id: string;
+  id_national: string | null;
+  nom: string;
+  pipeline: string;
+  statut_registre: string;
+  statut_projet: string;
+  type_action: string | null;
+  secteur_id: number;
+  bailleur_id: number | null;
+  localisation_id: number;
+  annee_declaration: number | null;
+  montant_engage: string;
+  montant_approuve: string;
+  montant_decaisse: string;
+  est_fvc: boolean;
+  est_redd: boolean;
+  secteur: string;
+  secteur_couleur: string;
+  bailleur: string | null;
+  province: string;
+}
+export interface DatasetSuivi {
+  projet_id: string;
+  annee: number;
+  trimestre: string;
+  statut: string;
+  decaissement_periode: string;
+  decaissement_cumule: string;
+  avancement_pct: string;
+  co2_evite_tco2: string | null;
+  superficie_ha: string | null;
+  beneficiaires_directs: number | null;
+}
+export interface Dataset {
+  projets: DatasetProjet[];
+  suivis: DatasetSuivi[];
+}
+
 export interface NouveauProjet {
   nom: string;
   description?: string;
-  pipeline: 'actif' | 'amont';
+  pipeline: 'actif_finance' | 'amont_non_finance';
   statut_projet: string;
   type_action?: string | null;
   secteur_id: number;
@@ -92,6 +132,7 @@ export const projetsApi = {
   liste: () => api.get<{ projets: ProjetListe[]; count: number }>('/projets').then((r) => r.data),
   kpi: () => api.get<{ kpi: Kpi }>('/projets/kpi').then((r) => r.data.kpi),
   graphiques: () => api.get<Graphiques>('/projets/graphiques').then((r) => r.data),
+  dataset: () => api.get<Dataset>('/projets/dataset').then((r) => r.data),
   reference: () => api.get<DonneesReference>('/reference').then((r) => r.data),
   creer: (p: NouveauProjet) => api.post<{ projet: ProjetListe }>('/projets', p).then((r) => r.data.projet),
   transition: (id: string, action: ActionWorkflow, commentaire?: string) =>

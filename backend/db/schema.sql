@@ -47,13 +47,13 @@ DROP TYPE IF EXISTS categorie_entite       CASCADE;
 
 -- Les 7 profils RBAC du système
 CREATE TYPE role_utilisateur AS ENUM (
-  'admin',      -- Super Admin (IT AGADEV) — accès complet
-  'dg',         -- Directeur Général — lecture globale
-  'dso',        -- DSO / Cellule AGADEV — validation nationale, publication, ID unique
-  'minist',     -- Ministère / Point focal — enregistrement + validation technique
-  'referent',   -- Référent projet — enregistrement institution + déclaration projet
-  'suivi',      -- Chargé de suivi — saisie trimestrielle
-  'bailleur'    -- Bailleur — lecture seule de ses projets financés
+  'admin',         -- Super Admin (IT AGADEV) — accès complet
+  'dg',            -- Directeur Général — lecture globale
+  'dso',           -- DSO / Cellule AGADEV — validation nationale, publication, ID unique
+  'point_focal',   -- Point focal (ministère) — enregistrement + validation niveau PF
+  'referent',      -- Référent projet — enregistrement institution + déclaration projet
+  'charge_suivi',  -- Chargé de suivi — saisie trimestrielle
+  'bailleur'       -- Bailleur — lecture seule de ses projets financés
 );
 
 CREATE TYPE type_institution AS ENUM (
@@ -65,8 +65,8 @@ CREATE TYPE statut_validation AS ENUM (
 );
 
 CREATE TYPE pipeline_projet AS ENUM (
-  'actif',   -- financé
-  'amont'    -- non financé (idée / concept / recherche)
+  'actif_finance',      -- financé
+  'amont_non_finance'   -- non financé (idée / concept / recherche)
 );
 
 CREATE TYPE statut_projet AS ENUM (
@@ -82,14 +82,20 @@ CREATE TYPE statut_registre AS ENUM (
 );
 
 CREATE TYPE type_action AS ENUM (
-  'Adaptation', 'Mitigation', 'Mixte'
+  'Adaptation', 'Atténuation', 'Transversal'
 );
 
 CREATE TYPE trimestre_periode AS ENUM ('T1', 'T2', 'T3', 'T4');
 
--- Workflow 2 — Suivi trimestriel : Saisie → Validé tech. → Validé DSO → Archivé
+-- Workflow 2 — Suivi trimestriel (modèle 6 statuts, 3 pipelines de validation) :
+--   brouillon → soumis_point_focal → soumis_dso → valide_dso → archive
+--   Pipeline A (Chargé de suivi)  : brouillon → soumis_point_focal → soumis_dso → valide_dso → archive
+--   Pipeline B (Point focal)      : brouillon → soumis_dso → valide_dso → archive
+--   Pipeline C (Référent projet)  : brouillon → soumis_dso → valide_dso → archive
+--   'rejete' : renvoyé à l'auteur avec commentaire ; 'archive' : immuable.
 CREATE TYPE statut_suivi AS ENUM (
-  'Saisie', 'Validé tech.', 'Validé DSO', 'Archivé'
+  'brouillon', 'soumis_point_focal', 'soumis_dso',
+  'valide_dso', 'rejete', 'archive'
 );
 
 CREATE TYPE action_historique AS ENUM (
@@ -282,7 +288,7 @@ CREATE TABLE projets (
   nom                VARCHAR(200) NOT NULL,
   description        TEXT,
 
-  pipeline           pipeline_projet NOT NULL DEFAULT 'amont',
+  pipeline           pipeline_projet NOT NULL DEFAULT 'amont_non_finance',
   statut_projet      statut_projet   NOT NULL DEFAULT 'Idée',
   statut_registre    statut_registre NOT NULL DEFAULT 'Brouillon',
   type_action        type_action,
@@ -338,7 +344,7 @@ CREATE TABLE projets (
   ),
   -- Un projet « actif » (financé) doit avoir un bailleur
   CONSTRAINT chk_actif_bailleur CHECK (
-    pipeline <> 'actif' OR bailleur_id IS NOT NULL
+    pipeline <> 'actif_finance' OR bailleur_id IS NOT NULL
   ),
   -- Cohérence calendrier
   CONSTRAINT chk_dates CHECK (
@@ -371,7 +377,7 @@ CREATE TABLE suivi_trimestriel (
                           CHECK (avancement_pct BETWEEN 0 AND 100),
   difficultes           TEXT,
 
-  statut                statut_suivi NOT NULL DEFAULT 'Saisie',
+  statut                statut_suivi NOT NULL DEFAULT 'brouillon',
 
   -- Fenêtre de saisie glissante + jalons de notification
   date_ouverture        DATE,    -- ouverture de la fenêtre (J-30)
@@ -380,9 +386,15 @@ CREATE TABLE suivi_trimestriel (
   notif_j25_envoyee     BOOLEAN NOT NULL DEFAULT FALSE,
   notif_j15_envoyee     BOOLEAN NOT NULL DEFAULT FALSE,
 
-  saisi_par             UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
-  valide_par            UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
+  -- Acteurs et jalons du workflow de validation (3 pipelines)
+  saisi_par             UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,  -- auteur du rapport
+  valide_par            UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,  -- dernier valideur (DSO)
   date_validation       TIMESTAMPTZ,
+  date_soumission       TIMESTAMPTZ,   -- 1re soumission (→ soumis_point_focal ou soumis_dso)
+  date_validation_pf    TIMESTAMPTZ,   -- validation niveau Point focal (pipeline A)
+  date_validation_dso   TIMESTAMPTZ,   -- validation DSO (→ valide_dso)
+  date_archivage        TIMESTAMPTZ,   -- archivage (→ archive, immuable)
+  commentaire_retour    TEXT,          -- motif de rejet renvoyé à l'auteur
 
   cree_le               TIMESTAMPTZ NOT NULL DEFAULT now(),
   modifie_le            TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -398,7 +410,7 @@ CREATE INDEX idx_suivi_projet   ON suivi_trimestriel(projet_id);
 CREATE INDEX idx_suivi_periode  ON suivi_trimestriel(annee, trimestre);
 CREATE INDEX idx_suivi_statut   ON suivi_trimestriel(statut);
 CREATE INDEX idx_suivi_echeance ON suivi_trimestriel(date_limite)
-  WHERE statut = 'Saisie';
+  WHERE statut = 'brouillon';
 
 -- =============================================================================
 -- 8. INDICATEURS_MRV  (Mesure, Notification, Vérification — par rapport de suivi)
@@ -517,13 +529,13 @@ CREATE TRIGGER set_modifie_le_suivi
 -- =============================================================================
 CREATE OR REPLACE VIEW v_kpi_global AS
 SELECT
-  count(*) FILTER (WHERE pipeline = 'actif')                      AS projets_actifs,
-  count(*) FILTER (WHERE pipeline = 'amont')                      AS projets_amont,
+  count(*) FILTER (WHERE pipeline = 'actif_finance')                      AS projets_actifs,
+  count(*) FILTER (WHERE pipeline = 'amont_non_finance')                  AS projets_amont,
   count(*) FILTER (WHERE est_fvc)                                 AS projets_fvc,
   count(*) FILTER (WHERE est_redd)                                AS projets_redd,
-  COALESCE(sum(montant_engage)   FILTER (WHERE pipeline='actif'), 0) AS total_mobilise,
-  COALESCE(sum(montant_approuve) FILTER (WHERE pipeline='actif'), 0) AS total_approuve,
-  COALESCE(sum(montant_decaisse) FILTER (WHERE pipeline='actif'), 0) AS total_decaisse
+  COALESCE(sum(montant_engage)   FILTER (WHERE pipeline='actif_finance'), 0) AS total_mobilise,
+  COALESCE(sum(montant_approuve) FILTER (WHERE pipeline='actif_finance'), 0) AS total_approuve,
+  COALESCE(sum(montant_decaisse) FILTER (WHERE pipeline='actif_finance'), 0) AS total_decaisse
 FROM projets;
 
 -- =============================================================================
@@ -538,8 +550,8 @@ WITH agg_projets AS (
   SELECT
     bailleur_id,
     count(*)                                          AS nb_projets,
-    count(*) FILTER (WHERE pipeline = 'actif')        AS nb_projets_actifs,
-    count(*) FILTER (WHERE pipeline = 'amont')        AS nb_projets_amont,
+    count(*) FILTER (WHERE pipeline = 'actif_finance')     AS nb_projets_actifs,
+    count(*) FILTER (WHERE pipeline = 'amont_non_finance') AS nb_projets_amont,
     count(*) FILTER (WHERE est_fvc)                   AS nb_projets_fvc,
     count(*) FILTER (WHERE est_redd)                  AS nb_projets_redd,
     count(*) FILTER (WHERE statut_projet = 'En cours') AS nb_en_cours,
@@ -596,7 +608,7 @@ SELECT
   (SELECT count(*) FROM projets WHERE statut_registre = 'En attente NNO')    AS projets_attente_nno,
   (SELECT count(*) FROM projets WHERE nno_requise AND NOT nno_validee)       AS nno_en_attente,
   (SELECT count(*) FROM institutions WHERE NOT statut_membre_agadev)         AS entites_non_membres,
-  (SELECT count(*) FROM projets WHERE pipeline = 'actif')                    AS projets_actifs;
+  (SELECT count(*) FROM projets WHERE pipeline = 'actif_finance')            AS projets_actifs;
 
 -- Alerte « saisie manquante » : projets actifs sans aucun suivi, ou dont le
 -- dernier suivi date de plus de 120 jours (≈ 1 trimestre ; seuil ajustable).
@@ -607,7 +619,7 @@ SELECT
   max(s.cree_le) AS dernier_suivi_le
 FROM projets p
 LEFT JOIN suivi_trimestriel s ON s.projet_id = p.id
-WHERE p.pipeline = 'actif' AND p.statut_registre = 'Actif'
+WHERE p.pipeline = 'actif_finance' AND p.statut_registre = 'Actif'
 GROUP BY p.id, p.id_national, p.nom, p.bailleur_id
 HAVING count(s.id) = 0
     OR max(s.cree_le) < (CURRENT_DATE - INTERVAL '120 days');

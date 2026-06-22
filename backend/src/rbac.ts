@@ -1,18 +1,37 @@
 // =============================================================================
 // RBAC — Définition des 7 profils et de leurs permissions.
-// Reflète la matrice du prototype Phase 1 (sélecteur de profil).
+// Matrice de référence : briefing Phase 2 v3.0, §2B (matrice complète et définitive).
 // =============================================================================
 
 export type Role =
   | 'admin'
   | 'dg'
   | 'dso'
-  | 'minist'
+  | 'point_focal'
   | 'referent'
-  | 'suivi'
+  | 'charge_suivi'
   | 'bailleur';
 
-export const ROLES: Role[] = ['admin', 'dg', 'dso', 'minist', 'referent', 'suivi', 'bailleur'];
+export const ROLES: Role[] = [
+  'admin',
+  'dg',
+  'dso',
+  'point_focal',
+  'referent',
+  'charge_suivi',
+  'bailleur',
+];
+
+// Libellés métier des rôles (briefing §7 — ROLE_LABELS).
+export const ROLE_LABELS: Record<Role, string> = {
+  admin: 'Super Administrateur',
+  dg: 'Directeur Général',
+  dso: 'DSO · Cellule AGADEV',
+  point_focal: 'Point Focal Climat',
+  charge_suivi: 'Chargé de suivi',
+  referent: 'Référent projet',
+  bailleur: 'Bailleur FVC',
+};
 
 // Permissions atomiques du système.
 export type Permission =
@@ -21,27 +40,28 @@ export type Permission =
   | 'registre:read'
   // Périmètre de lecture du registre
   | 'registre:read:all'        // tous les projets
-  | 'registre:read:own'        // ses propres projets / institution
+  | 'registre:read:own'        // ses projets / projets de son entité / rattachés
   | 'registre:read:bailleur'   // uniquement les projets de son bailleur
-  // Saisie
-  | 'institution:create'
+  // Entités
+  | 'entite:create'            // créer une entité (Admin, DSO uniquement)
+  | 'entite:manage'            // CRUD de toute entité (Admin, DSO)
+  | 'entite:edit:own'          // modifier sa propre entité (PF, CS, Référent)
+  | 'entite:validate'          // valider les statuts « membre AGADEV/AND » et « accréditée »
+  // Projets
   | 'projet:create'
+  | 'projet:validate:tech'     // validation technique (Workflow 1 — point focal)
+  | 'projet:validate:nat'      // validation nationale + attribution ID (Workflow 1 — DSO)
+  | 'projet:edit:all'          // modifier tout projet (Super Admin)
+  | 'projet:delete'            // supprimer un projet (traçabilité obligatoire)
+  // Suivi (Workflow 2 — 6 statuts, 3 pipelines)
   | 'suivi:create'
-  // Validation (workflows)
-  | 'projet:validate:tech'     // validation technique (Workflow 1)
-  | 'projet:validate:nat'      // validation nationale + attribution ID (Workflow 1)
-  | 'suivi:validate:tech'      // validation technique (Workflow 2)
-  | 'suivi:validate:dso'       // validation DSO (Workflow 2)
+  | 'suivi:validate:pf'        // validation niveau Point focal (pipeline CS → PF → DSO)
+  | 'suivi:validate:dso'       // validation DSO
   // Administration
   | 'admin:users'              // CRUD comptes, rôles, mots de passe, historique connexion
   | 'admin:system'
-  // Administration — gestion fine (module Admin)
   | 'admin:dashboard'          // tableau de bord admin (stats, audit log, alertes)
-  | 'entite:manage'            // CRUD entités (institutions/partenaires)
-  | 'entite:validate'          // validation/refus du statut « membre AGADEV/AND » (DSO)
   | 'referentiel:manage'       // CRUD référentiels (bailleurs, partenaires, secteurs, programmes)
-  | 'projet:edit:all'          // modifier tout projet (Super Admin)
-  | 'projet:delete'            // supprimer un projet (traçabilité obligatoire)
   | 'correspondance:manage'    // gérer la table de correspondance des codes
   | 'nno:manage';              // attacher/valider/rejeter les lettres NNO (PDF, usage interne)
 
@@ -54,18 +74,17 @@ interface RoleDefinition {
 
 export const RBAC: Record<Role, RoleDefinition> = {
   admin: {
-    libelle: 'Super Admin · IT AGADEV',
+    libelle: 'Super Administrateur',
     description: 'Accès complet — toutes fonctionnalités système activées.',
     badge: 'Admin',
     permissions: [
       'dashboard:read', 'registre:read', 'registre:read:all',
-      'institution:create', 'projet:create', 'suivi:create',
-      'projet:validate:tech', 'projet:validate:nat',
-      'suivi:validate:tech', 'suivi:validate:dso',
-      'admin:users', 'admin:system',
-      // Module Administration — accès complet
-      'admin:dashboard', 'entite:manage', 'entite:validate', 'referentiel:manage',
-      'projet:edit:all', 'projet:delete', 'correspondance:manage', 'nno:manage',
+      'entite:create', 'entite:manage', 'entite:edit:own', 'entite:validate',
+      'projet:create', 'projet:validate:tech', 'projet:validate:nat',
+      'projet:edit:all', 'projet:delete',
+      'suivi:create', 'suivi:validate:pf', 'suivi:validate:dso',
+      'admin:users', 'admin:system', 'admin:dashboard',
+      'referentiel:manage', 'correspondance:manage', 'nno:manage',
     ],
   },
   dg: {
@@ -76,45 +95,50 @@ export const RBAC: Record<Role, RoleDefinition> = {
   },
   dso: {
     libelle: 'DSO · Cellule AGADEV',
-    description: 'Validation nationale, publication registre, attribution ID unique.',
+    description: 'Validation nationale, publication registre, gestion des entités et référentiels.',
     badge: 'Validation',
     permissions: [
       'dashboard:read', 'registre:read', 'registre:read:all',
-      'projet:validate:nat', 'suivi:validate:dso',
-      // Le DSO pilote la validation nationale : NNO, correspondances, membres, supervision.
-      'admin:dashboard', 'entite:validate', 'correspondance:manage', 'nno:manage',
+      // Le DSO crée et valide les entités, gère les référentiels et la validation nationale.
+      'entite:create', 'entite:manage', 'entite:validate',
+      'projet:create', 'projet:validate:nat', 'projet:edit:all',
+      'suivi:create', 'suivi:validate:dso',
+      'admin:dashboard', 'referentiel:manage', 'correspondance:manage', 'nno:manage',
     ],
   },
-  minist: {
-    libelle: 'Point focal · Ministère',
-    description: 'Enregistrement institution, déclaration et validation technique des projets.',
-    badge: 'Technique',
+  point_focal: {
+    libelle: 'Point Focal Climat',
+    description: 'Déclaration, suivi et validation niveau point focal pour son entité.',
+    badge: 'Point focal',
     permissions: [
       'dashboard:read', 'registre:read', 'registre:read:own',
-      'institution:create', 'projet:create',
-      'projet:validate:tech', 'suivi:validate:tech',
+      'entite:edit:own',
+      'projet:create', 'projet:validate:tech',
+      'suivi:create', 'suivi:validate:pf',
     ],
   },
   referent: {
     libelle: 'Référent projet',
-    description: 'Enregistrement institution et déclaration de projets uniquement.',
+    description: 'Déclaration et suivi des projets de son entité et des projets rattachés.',
     badge: 'Déclaration',
     permissions: [
       'dashboard:read', 'registre:read', 'registre:read:own',
-      'institution:create', 'projet:create',
+      'entite:edit:own',
+      'projet:create', 'suivi:create',
     ],
   },
-  suivi: {
+  charge_suivi: {
     libelle: 'Chargé de suivi',
-    description: 'Saisie des mises à jour trimestrielles de ses projets assignés.',
+    description: 'Déclaration et saisie des rapports trimestriels des projets de son entité.',
     badge: 'Suivi',
     permissions: [
       'dashboard:read', 'registre:read', 'registre:read:own',
-      'suivi:create',
+      'entite:edit:own',
+      'projet:create', 'suivi:create',
     ],
   },
   bailleur: {
-    libelle: 'Bailleur',
+    libelle: 'Bailleur FVC',
     description: 'Lecture seule de ses projets financés uniquement.',
     badge: 'Lecture',
     permissions: ['dashboard:read', 'registre:read', 'registre:read:bailleur'],

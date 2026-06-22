@@ -1,4 +1,22 @@
-export type Role = 'admin' | 'dg' | 'dso' | 'minist' | 'referent' | 'suivi' | 'bailleur';
+// Miroir de backend/src/rbac.ts (briefing Phase 2 v3.0, §2B).
+export type Role =
+  | 'admin'
+  | 'dg'
+  | 'dso'
+  | 'point_focal'
+  | 'referent'
+  | 'charge_suivi'
+  | 'bailleur';
+
+export const ROLE_LABELS: Record<Role, string> = {
+  admin: 'Super Administrateur',
+  dg: 'Directeur Général',
+  dso: 'DSO · Cellule AGADEV',
+  point_focal: 'Point Focal Climat',
+  charge_suivi: 'Chargé de suivi',
+  referent: 'Référent projet',
+  bailleur: 'Bailleur FVC',
+};
 
 export type Permission =
   | 'dashboard:read'
@@ -6,22 +24,22 @@ export type Permission =
   | 'registre:read:all'
   | 'registre:read:own'
   | 'registre:read:bailleur'
-  | 'institution:create'
+  | 'entite:create'
+  | 'entite:manage'
+  | 'entite:edit:own'
+  | 'entite:validate'
   | 'projet:create'
-  | 'suivi:create'
   | 'projet:validate:tech'
   | 'projet:validate:nat'
-  | 'suivi:validate:tech'
+  | 'projet:edit:all'
+  | 'projet:delete'
+  | 'suivi:create'
+  | 'suivi:validate:pf'
   | 'suivi:validate:dso'
   | 'admin:users'
   | 'admin:system'
-  // Module Administration — gestion fine (miroir de backend/src/rbac.ts)
   | 'admin:dashboard'
-  | 'entite:manage'
-  | 'entite:validate'
   | 'referentiel:manage'
-  | 'projet:edit:all'
-  | 'projet:delete'
   | 'correspondance:manage'
   | 'nno:manage';
 

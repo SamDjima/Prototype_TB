@@ -60,7 +60,7 @@ function construireContenu(
   };
 }
 
-// Scanne les rapports « Saisie » à échéance et crée les notifications dues.
+// Scanne les rapports « brouillon » à échéance et crée les notifications dues.
 // Retourne le nombre de notifications effectivement créées.
 export async function executerMoteurNotifications(): Promise<number> {
   const client = await pool.connect();
@@ -75,7 +75,7 @@ export async function executerMoteurNotifications(): Promise<number> {
               p.id AS projet_id, p.nom AS projet_nom, p.charge_suivi_id
          FROM suivi_trimestriel st
          JOIN projets p ON p.id = st.projet_id
-        WHERE st.statut = 'Saisie'
+        WHERE st.statut = 'brouillon'
           AND st.date_limite IS NOT NULL
           AND (NOT st.notif_j30_envoyee
                OR NOT st.notif_j25_envoyee

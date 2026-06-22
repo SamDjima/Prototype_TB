@@ -2,6 +2,7 @@ import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { pool, query } from '../db.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
+import { hasPermission } from '../rbac.js';
 import { journaliser } from '../audit.js';
 import { uploadLogo, urlLogo } from '../upload.js';
 
@@ -94,7 +95,7 @@ function colonnesEntite(d: z.infer<typeof entiteSchema>): { cols: string[]; vals
 }
 
 // POST /api/entites — créer une entité (statut « En attente » de validation DSO).
-entitesRouter.post('/', authenticate, requirePermission('institution:create'), async (req, res) => {
+entitesRouter.post('/', authenticate, requirePermission('entite:create'), async (req, res) => {
   const parsed = entiteSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Données invalides.', details: parsed.error.flatten() });
@@ -133,8 +134,24 @@ entitesRouter.post('/', authenticate, requirePermission('institution:create'), a
   }
 });
 
-// PUT /api/entites/:id — modifier une entité (remplace les champs descriptifs).
-entitesRouter.put('/:id', authenticate, requirePermission('entite:manage'), async (req, res) => {
+// PUT /api/entites/:id — modifier une entité.
+// Admin/DSO (entite:manage) : toute entité. PF/CS/Référent (entite:edit:own) : leur entité.
+entitesRouter.put('/:id', authenticate, async (req, res) => {
+  const user = req.user!;
+  const peutTout = hasPermission(user.role, 'entite:manage');
+  const peutSienne = hasPermission(user.role, 'entite:edit:own');
+  if (!peutTout && !peutSienne) {
+    res.status(403).json({ error: "Vous n'avez pas les droits nécessaires pour cette action." });
+    return;
+  }
+  if (!peutTout) {
+    // Restreint à sa propre entité.
+    const m = await query(`SELECT institution_id FROM utilisateurs WHERE id = $1`, [user.id]);
+    if (!m[0] || m[0].institution_id !== req.params.id) {
+      res.status(403).json({ error: 'Vous ne pouvez modifier que votre propre entité.' });
+      return;
+    }
+  }
   const parsed = entiteSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Données invalides.', details: parsed.error.flatten() });
@@ -190,7 +207,7 @@ entitesRouter.delete('/:id', authenticate, requirePermission('entite:manage'), a
 entitesRouter.post(
   '/:id/logo',
   authenticate,
-  requirePermission('institution:create'),
+  requirePermission('entite:create'),
   gererUpload(uploadLogo.single('logo')),
   async (req, res) => {
     if (!req.file) {

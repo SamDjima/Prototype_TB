@@ -10,8 +10,9 @@ import {
   type RefTable,
 } from '../api/admin';
 import { useAuth } from '../auth/AuthContext';
+import { ROLE_LABELS, type Role } from '../auth/types';
 
-const ROLES = ['admin', 'dg', 'dso', 'minist', 'referent', 'suivi', 'bailleur'];
+const ROLES: Role[] = ['admin', 'dg', 'dso', 'point_focal', 'referent', 'charge_suivi', 'bailleur'];
 type Onglet = 'dashboard' | 'users' | 'referentiels';
 
 export function AdminPage() {
@@ -167,7 +168,7 @@ function Users({ moiId }: { moiId: string }) {
             <input style={S.input} placeholder="Prénom" value={form.prenom} onChange={(e) => setForm({ ...form, prenom: e.target.value })} required />
             <input style={S.input} type="email" placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
             <select style={S.input} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-              {ROLES.map((r) => <option key={r}>{r}</option>)}
+              {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
             </select>
             <input style={S.input} placeholder="Fonction" value={form.fonction} onChange={(e) => setForm({ ...form, fonction: e.target.value })} />
             <input style={S.input} type="password" placeholder="Mot de passe (≥ 6)" value={form.motDePasse} onChange={(e) => setForm({ ...form, motDePasse: e.target.value })} required minLength={6} />
@@ -188,7 +189,7 @@ function Users({ moiId }: { moiId: string }) {
               <td style={S.td}>{u.email}</td>
               <td style={S.td}>
                 <select value={u.role} onChange={(e) => changerRole(u, e.target.value)} style={S.miniSelect}>
-                  {ROLES.map((r) => <option key={r}>{r}</option>)}
+                  {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
                 </select>
               </td>
               <td style={S.td}><span style={{ color: u.actif ? '#1E8449' : '#aaa', fontWeight: 600, fontSize: 11 }}>{u.actif ? '✓ Actif' : '— Inactif'}</span></td>
