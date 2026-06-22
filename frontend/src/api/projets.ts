@@ -80,6 +80,9 @@ export interface DatasetProjet {
   montant_decaisse: string;
   est_fvc: boolean;
   est_redd: boolean;
+  referent_id: string | null;
+  charge_suivi_id: string | null;
+  institution_id: string;
   secteur: string;
   secteur_couleur: string;
   bailleur: string | null;

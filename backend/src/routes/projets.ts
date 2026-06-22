@@ -142,6 +142,7 @@ projetsRouter.get('/dataset', authenticate, requirePermission('dashboard:read'),
     `SELECT p.id, p.id_national, p.nom, p.pipeline, p.statut_registre, p.statut_projet, p.type_action,
             p.secteur_id, p.bailleur_id, p.localisation_id, p.annee_declaration,
             p.montant_engage, p.montant_approuve, p.montant_decaisse, p.est_fvc, p.est_redd,
+            p.referent_id, p.charge_suivi_id, p.institution_id,
             s.nom AS secteur, s.couleur AS secteur_couleur, b.code AS bailleur, l.province
        FROM projets p
        JOIN secteurs s     ON s.id = p.secteur_id
