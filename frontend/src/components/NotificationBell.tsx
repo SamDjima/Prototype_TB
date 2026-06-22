@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../auth/AuthContext';
 import { notificationsApi, type Notification } from '../api/notifications';
 
 // Formatage relatif léger (« il y a 3 j », « il y a 2 h », ...).
@@ -16,12 +15,10 @@ function tempsRelatif(iso: string): string {
 }
 
 export function NotificationBell() {
-  const { can } = useAuth();
   const navigate = useNavigate();
   const [ouvert, setOuvert] = useState(false);
   const [nonLues, setNonLues] = useState(0);
   const [items, setItems] = useState<Notification[]>([]);
-  const [scanEnCours, setScanEnCours] = useState(false);
   const conteneur = useRef<HTMLDivElement>(null);
 
   const rafraichirCompteur = useCallback(() => {
@@ -71,17 +68,6 @@ export function NotificationBell() {
     setNonLues(0);
   }
 
-  async function lancerScan() {
-    setScanEnCours(true);
-    try {
-      await notificationsApi.declencher();
-      chargerListe();
-      rafraichirCompteur();
-    } finally {
-      setScanEnCours(false);
-    }
-  }
-
   return (
     <div ref={conteneur} style={{ position: 'relative' }}>
       <button style={S.bell} onClick={basculer} title="Notifications" aria-label="Notifications">
@@ -94,11 +80,6 @@ export function NotificationBell() {
           <div style={S.header}>
             <span style={{ fontWeight: 600, fontSize: 13, color: '#1A5276' }}>Notifications</span>
             <div style={{ display: 'flex', gap: 8 }}>
-              {can('admin:system') && (
-                <button style={S.lien} onClick={lancerScan} disabled={scanEnCours}>
-                  {scanEnCours ? 'Scan…' : 'Lancer le scan'}
-                </button>
-              )}
               {items.some((x) => !x.lu) && (
                 <button style={S.lien} onClick={toutLire}>
                   Tout marquer lu
@@ -167,8 +148,8 @@ const S: Record<string, React.CSSProperties> = {
   },
   panel: {
     position: 'absolute',
-    top: 46,
-    right: 0,
+    bottom: 0,
+    left: 46,
     width: 340,
     maxHeight: 440,
     background: '#fff',

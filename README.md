@@ -81,13 +81,16 @@ Vues : `v_kpi_global`, `v_portefeuille_bailleur`, `v_admin_stats`, `v_projets_sa
 
 | Rôle | Périmètre |
 |------|-----------|
-| `admin` | Super Admin — accès complet (dont module Administration) |
+| `admin` | Super Administrateur — accès complet (dont module Administration) |
 | `dg` | Directeur Général — lecture globale |
-| `dso` | DSO/Cellule AGADEV — validation nationale, NNO, correspondances, validation des entités |
-| `minist` | Point focal — enregistrement entité + déclaration + validation technique |
-| `referent` | Référent projet — enregistrement entité + déclaration |
-| `suivi` | Chargé de suivi — saisie trimestrielle |
-| `bailleur` | Bailleur — lecture seule de ses projets |
+| `dso` | DSO/Cellule AGADEV — validation nationale, NNO, correspondances, création/validation des entités, référentiels |
+| `point_focal` | Point Focal Climat — déclaration, suivi et validation niveau PF pour son entité |
+| `referent` | Référent projet — déclaration et suivi des projets de son entité / rattachés |
+| `charge_suivi` | Chargé de suivi — déclaration et saisie trimestrielle |
+| `bailleur` | Bailleur FVC — lecture seule de ses projets financés |
+
+> Règles d'entités (briefing §2B) : seuls `admin` et `dso` **créent** une entité ;
+> `point_focal`, `charge_suivi` et `referent` peuvent **modifier la leur** (`entite:edit:own`).
 
 Les permissions sont définies dans `backend/src/rbac.ts` (source de vérité) et reflétées côté
 frontend dans `frontend/src/auth/types.ts`.
@@ -96,8 +99,9 @@ frontend dans `frontend/src/auth/types.ts`.
 
 Mot de passe commun : `Agadev2026!`
 
-`admin@agadev.ga` · `dg@agadev.ga` · `dso@agadev.ga` · `pointfocal@environnement.ga` ·
-`referent@fao.org` · `suivi@agriculture.ga` · `bailleur@gcfund.org`
+`admin@agadev.ga` · `dg@agadev.ga` · `dso@agadev.ga` · `pointfocal@environnement.ga`
+(point focal) · `referent@fao.org` · `suivi@agriculture.ga` (chargé de suivi) ·
+`bailleur@gcfund.org` · plus `pf@agriculture.ga`, `pf@energie.ga`, `pf@anpn.ga` (autres points focaux).
 
 ## Workflows
 
@@ -108,15 +112,33 @@ Mot de passe commun : `Agadev2026!`
      non-objection (NNO)** est requise ; sans elle, le projet est bloqué en **« En attente NNO »**.
      Sinon, attribution de l'**ID national** (`GAB-CLIM-AAAA-NNN`) + création de la correspondance
      de codes.
-2. **Suivi trimestriel** : Saisie → Validé tech. → Validé DSO → Archivé (immuable)
-   avec indicateurs MRV et notifications automatiques J-30 / J-25 / J-15.
+2. **Suivi trimestriel** (modèle 6 statuts, 3 pipelines de validation) :
+   `brouillon` → `soumis_point_focal` → `soumis_dso` → `valide_dso` → `archive` (immuable).
+   - Pipeline A (chargé de suivi) : passe par le point focal puis le DSO.
+   - Pipelines B/C (point focal, référent) : soumission directe au DSO.
+   - `rejete` renvoie le rapport à l'auteur avec commentaire. Indicateurs MRV +
+     notifications automatiques J-30 / J-25 / J-15.
+
+## Interface (Phase 2 v3.0)
+
+- **Navigation** : sidebar verticale repliable ; les items non autorisés sont grisés (pas masqués).
+- **Tableaux de bord par profil** : chaque rôle voit ses sections dédiées (tâches/alertes →
+  KPIs → graphiques/listes), sur un moteur de **filtres réactifs** (année, trimestre, secteur,
+  bailleur, province, pipeline, recherche) — recalcul instantané + bandeau « Filtres actifs ».
+- **Fiches projet** : chaque ligne du registre est cliquable (`/projets/:id`) — identification,
+  financement (taux + barre), workflow visuel, historique du suivi trimestriel.
+- **Déclaration en wizard** 4 étapes (Identification → Financement → Entités → Résumé) avec
+  validation inline et sauvegarde automatique du brouillon.
+- **Feedback** : toasts succès/erreur et modales de confirmation pour les actions destructives.
+- **Format unique des montants** (`formatMontant`) et libellés de rôles centralisés (`ROLE_LABELS`).
 
 ## Registre
 
 Trois vues : **Projets** (registre enrichi : bailleur principal, partenaire, programme, code
 partenaire, icône NNO), **Membres permanents AGADEV/AND** et **Entités accréditées**.
-Les champs internes (PDF NNO, date de délivrance) ne sont **jamais** exposés dans le registre
-public (réservés aux profils `nno:manage`).
+Filtres cumulables (recherche, secteur, province, bailleur, type d'action, année, statut,
+pipeline), tri par colonne et export CSV/Excel (`admin`/`dso`). Les champs internes
+(PDF NNO, date de délivrance) ne sont **jamais** exposés dans le registre public (réservés à `nno:manage`).
 
 ## Module Administration
 
@@ -146,15 +168,16 @@ servis en statique (`/uploads/logos`), les **PDF NNO restent privés** (route pr
 
 ## Moteur de notifications
 
-Un planificateur interne (par défaut 1×/jour, configurable via `NOTIF_INTERVAL_MS`)
-scanne les rapports au statut **Saisie** et génère des rappels in-app aux jalons
-**J-30 / J-25 / J-15** avant `date_limite`, à destination du chargé de suivi et du
-référent. Les rappels apparaissent dans la cloche 🔔 de l'en-tête.
+Un planificateur interne (au démarrage puis par défaut 1×/jour, configurable via
+`NOTIF_INTERVAL_MS`) scanne les rapports au statut **brouillon** et génère des rappels
+in-app aux jalons **J-30 / J-25 / J-15** avant `date_limite`, à destination du chargé de
+suivi et du référent. Les rappels apparaissent dans la cloche 🔔 de la sidebar — **chaque
+notification est cliquable** et redirige vers la page concernée (calcul automatique, sans
+bouton de déclenchement manuel).
 
 - Idempotent : un jalon n'est émis qu'une fois (drapeaux `notif_jXX_envoyee` +
   contrainte unique `(suivi_id, destinataire_id, jalon)`).
-- Déclenchement manuel (admin) : `POST /api/notifications/run` ou le bouton
-  « Lancer le scan » de la cloche.
+- Endpoint d'administration conservé : `POST /api/notifications/run`.
 
 ## Variables d'environnement (backend)
 
