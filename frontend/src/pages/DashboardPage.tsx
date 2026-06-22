@@ -507,7 +507,7 @@ function BailleurDash({ ctx }: { ctx: Ctx }) {
             <div style={{ fontWeight: 600, fontSize: 13, color: '#1A5276' }}>{p.nom}</div>
             <div style={{ fontSize: 12, color: '#666', margin: '6px 0' }}>{formatMontant(p.montant_engage, true)} engagés</div>
             <span style={S.miniBadge}>{p.statut_registre}</span>
-            <div style={{ marginTop: 8 }}><LienBouton onClick={() => nav('/registre')}>Détails →</LienBouton></div>
+            <div style={{ marginTop: 8 }}><LienBouton onClick={() => nav(`/projets/${p.id}`)}>Détails →</LienBouton></div>
           </div>
         ))}
         {k.projetsFiltres.length === 0 && <Vide />}

@@ -168,19 +168,35 @@ projetsRouter.get('/dataset', authenticate, requirePermission('dashboard:read'),
 
 // GET /api/projets/:id — détail d'un projet.
 projetsRouter.get('/:id', authenticate, requirePermission('registre:read'), async (req, res) => {
+  // Le périmètre RBAC s'applique aussi à la fiche détaillée (bailleur strict, référent/PF/CS « own »).
+  const { where, params } = perimetreRbac(req.user!.role, req.user!.id);
+  params.push(req.params.id);
+  const idIdx = params.length;
   const rows = await query(
-    `SELECT p.*, s.nom AS secteur_nom, b.code AS bailleur_code,
-            l.province, i.nom AS institution_nom
+    `SELECT p.*, s.nom AS secteur_nom, b.code AS bailleur_code, b.nom AS bailleur_nom,
+            l.province, l.chef_lieu, i.nom AS institution_nom,
+            ur.prenom AS referent_prenom, ur.nom AS referent_nom,
+            uc.prenom AS cs_prenom, uc.nom AS cs_nom,
+            iex.nom  AS entite_execution_nom,
+            isu.nom  AS entite_supervision_nom,
+            ibe.nom  AS entite_beneficiaire_nom,
+            iri.nom  AS entite_responsable_risques_nom
        FROM projets p
-       JOIN secteurs s     ON s.id = p.secteur_id
-       JOIN localisation l ON l.id = p.localisation_id
-       JOIN institutions i ON i.id = p.institution_id
-       LEFT JOIN bailleurs b ON b.id = p.bailleur_id
-      WHERE p.id = $1`,
-    [req.params.id],
+       JOIN secteurs s      ON s.id = p.secteur_id
+       JOIN localisation l  ON l.id = p.localisation_id
+       JOIN institutions i  ON i.id = p.institution_id
+       LEFT JOIN bailleurs b      ON b.id = p.bailleur_id
+       LEFT JOIN utilisateurs ur  ON ur.id = p.referent_id
+       LEFT JOIN utilisateurs uc  ON uc.id = p.charge_suivi_id
+       LEFT JOIN institutions iex ON iex.id = p.entite_execution_id
+       LEFT JOIN institutions isu ON isu.id = p.entite_supervision_id
+       LEFT JOIN institutions ibe ON ibe.id = p.entite_beneficiaire_id
+       LEFT JOIN institutions iri ON iri.id = p.entite_responsable_risques_id
+      WHERE p.id = $${idIdx}${where ? ' AND ' + where : ''}`,
+    params,
   );
   if (!rows[0]) {
-    res.status(404).json({ error: 'Projet introuvable.' });
+    res.status(404).json({ error: 'Projet introuvable ou hors de votre périmètre.' });
     return;
   }
   const projet = rows[0] as Record<string, unknown>;
@@ -189,7 +205,19 @@ projetsRouter.get('/:id', authenticate, requirePermission('registre:read'), asyn
     delete projet.nno_fichier_pdf;
     delete projet.date_nno;
   }
-  res.json({ projet });
+  // Historique des rapports de suivi (pour la fiche détaillée).
+  const suivis = await query(
+    `SELECT st.id, st.annee, st.trimestre, st.statut,
+            st.decaissement_periode, st.decaissement_cumule, st.avancement_pct,
+            st.date_soumission, st.date_validation_dso, st.date_archivage,
+            m.co2_evite_tco2, m.beneficiaires_directs
+       FROM suivi_trimestriel st
+       LEFT JOIN indicateurs_mrv m ON m.suivi_id = st.id
+      WHERE st.projet_id = $1
+      ORDER BY st.annee, st.trimestre`,
+    [req.params.id],
+  );
+  res.json({ projet, suivis });
 });
 
 // --- Création (Workflow 1, étape Brouillon) --------------------------------

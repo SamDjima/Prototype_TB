@@ -5,6 +5,7 @@ import { Layout } from './components/Layout';
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { RegistrePage } from './pages/RegistrePage';
+import { FicheProjetPage } from './pages/FicheProjetPage';
 import { DeclarerProjetPage } from './pages/DeclarerProjetPage';
 import { SuiviPage } from './pages/SuiviPage';
 import { EntitesPage } from './pages/EntitesPage';
@@ -29,6 +30,14 @@ export default function App() {
               element={
                 <ProtectedRoute permission="registre:read">
                   <RegistrePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/projets/:id"
+              element={
+                <ProtectedRoute permission="registre:read">
+                  <FicheProjetPage />
                 </ProtectedRoute>
               }
             />

@@ -62,6 +62,57 @@ export interface Graphiques {
 
 export type ActionWorkflow = 'valider-tech' | 'valider-nat' | 'publier' | 'rejeter';
 
+// Fiche projet détaillée (§P1).
+export interface ProjetDetail {
+  id: string;
+  id_national: string | null;
+  nom: string;
+  description: string | null;
+  pipeline: string;
+  statut_projet: string;
+  statut_registre: string;
+  type_action: string | null;
+  secteur_nom: string;
+  bailleur_code: string | null;
+  bailleur_nom: string | null;
+  province: string;
+  chef_lieu: string;
+  institution_nom: string;
+  referent_prenom: string | null;
+  referent_nom: string | null;
+  cs_prenom: string | null;
+  cs_nom: string | null;
+  entite_execution_nom: string | null;
+  entite_supervision_nom: string | null;
+  entite_beneficiaire_nom: string | null;
+  entite_responsable_risques_nom: string | null;
+  est_fvc: boolean;
+  est_redd: boolean;
+  nno_requise: boolean;
+  nno_validee: boolean;
+  programme: string | null;
+  code_partenaire: string | null;
+  partenaire_execution: string | null;
+  bailleur_principal: string | null;
+  montant_engage: string;
+  montant_approuve: string;
+  montant_decaisse: string;
+  date_debut: string | null;
+  date_fin_prevue: string | null;
+  annee_declaration: number | null;
+}
+export interface SuiviHisto {
+  id: string;
+  annee: number;
+  trimestre: string;
+  statut: string;
+  decaissement_periode: string;
+  decaissement_cumule: string;
+  avancement_pct: string;
+  co2_evite_tco2: string | null;
+  beneficiaires_directs: number | null;
+}
+
 // Jeu de données complet (scopé RBAC) pour le calcul réactif des KPIs/graphiques (briefing §6).
 export interface DatasetProjet {
   id: string;
@@ -136,6 +187,8 @@ export const projetsApi = {
   kpi: () => api.get<{ kpi: Kpi }>('/projets/kpi').then((r) => r.data.kpi),
   graphiques: () => api.get<Graphiques>('/projets/graphiques').then((r) => r.data),
   dataset: () => api.get<Dataset>('/projets/dataset').then((r) => r.data),
+  fiche: (id: string) =>
+    api.get<{ projet: ProjetDetail; suivis: SuiviHisto[] }>(`/projets/${id}`).then((r) => r.data),
   reference: () => api.get<DonneesReference>('/reference').then((r) => r.data),
   creer: (p: NouveauProjet) => api.post<{ projet: ProjetListe }>('/projets', p).then((r) => r.data.projet),
   transition: (id: string, action: ActionWorkflow, commentaire?: string) =>

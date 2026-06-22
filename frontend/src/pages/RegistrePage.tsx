@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   projetsApi,
   type ProjetListe,
@@ -59,6 +60,7 @@ const COLS_PROJETS = [
 
 export function RegistrePage() {
   const { can } = useAuth();
+  const nav = useNavigate();
   const [vue, setVue] = useState<Vue>('projets');
   const [projets, setProjets] = useState<ProjetListe[]>([]);
   const [entites, setEntites] = useState<Entite[]>([]);
@@ -165,7 +167,11 @@ export function RegistrePage() {
               return (
                 <tr key={p.id}>
                   <td style={S.td}><span style={S.pid}>{p.id_national ?? '—'}</span></td>
-                  <td style={S.td}>{p.nom}</td>
+                  <td style={S.td}>
+                    <button style={S.lienNom} onClick={() => nav(`/projets/${p.id}`)} title="Voir la fiche détaillée">
+                      {p.nom}
+                    </button>
+                  </td>
                   <td style={S.td}>{p.secteur}</td>
                   <td style={S.td}>{p.province}</td>
                   <td style={S.td}>{p.bailleur ?? '—'}</td>
@@ -333,6 +339,18 @@ const S: Record<string, React.CSSProperties> = {
     background: '#EBF5FB',
     padding: '2px 5px',
     borderRadius: 4,
+  },
+  lienNom: {
+    background: 'transparent',
+    border: 'none',
+    color: '#1A5276',
+    cursor: 'pointer',
+    fontWeight: 600,
+    fontSize: 12,
+    textAlign: 'left',
+    padding: 0,
+    textDecoration: 'underline',
+    fontFamily: 'inherit',
   },
   code: {
     fontSize: 10,
