@@ -8,7 +8,7 @@ import {
 } from '../api/suivi';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
-import { WorkflowSteps, StatutBadge, ETAPES_SUIVI } from '../components/WorkflowSteps';
+import { WorkflowSteps, StatutBadge, STATUT_LABELS, ETAPES_SUIVI } from '../components/WorkflowSteps';
 
 const TRIMESTRES = ['T1', 'T2', 'T3', 'T4'] as const;
 const fmt = (v: string | number | null) => (v == null ? '—' : Number(v).toLocaleString('fr-FR'));
@@ -44,12 +44,18 @@ function actionsDisponibles(statut: string, can: CanSuivi): ActionDispo[] {
   return a;
 }
 
+const STATUTS_SUIVI = ['brouillon', 'soumis_point_focal', 'soumis_dso', 'valide_dso', 'rejete', 'archive'];
+
 export function SuiviPage() {
   const { can } = useAuth();
   const toast = useToast();
   const [suivis, setSuivis] = useState<SuiviRapport[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState<string | null>(null);
+  const [fTrim, setFTrim] = useState('');
+  const [fAnnee, setFAnnee] = useState('');
+  const [fStatut, setFStatut] = useState('');
+  const [fProjet, setFProjet] = useState('');
 
   const charger = useCallback(() => {
     suiviApi
@@ -90,7 +96,18 @@ export function SuiviPage() {
   }
 
   const canV: CanSuivi = (p) => can(p);
-  const colonneActions = suivis.some((s) => actionsDisponibles(s.statut, canV).length);
+
+  const anneesDispo = [...new Set(suivis.map((s) => s.annee))].sort();
+  const projetsDispo = [...new Map(suivis.map((s) => [s.projet_id, s.projet_nom])).entries()];
+  const suivisFiltres = suivis.filter((s) =>
+    (!fTrim || s.trimestre === fTrim) &&
+    (!fAnnee || String(s.annee) === fAnnee) &&
+    (!fStatut || s.statut === fStatut) &&
+    (!fProjet || s.projet_id === fProjet),
+  );
+  const filtreActif = !!(fTrim || fAnnee || fStatut || fProjet);
+  const resetFiltres = () => { setFTrim(''); setFAnnee(''); setFStatut(''); setFProjet(''); };
+  const colonneActions = suivisFiltres.some((s) => actionsDisponibles(s.statut, canV).length);
 
   return (
     <>
@@ -103,7 +120,27 @@ export function SuiviPage() {
       {can('suivi:create') && <FormulaireSaisie onCree={charger} />}
 
       <div style={S.card}>
-        <div style={S.cardTitle}>Rapports de suivi · {suivis.length}</div>
+        <div style={S.cardTitle}>Rapports de suivi · {suivisFiltres.length}{filtreActif ? ` / ${suivis.length}` : ''}</div>
+        {/* Filtres (§5) */}
+        <div style={S.filtres}>
+          <select style={S.fSelect} value={fTrim} onChange={(e) => setFTrim(e.target.value)}>
+            <option value="">Trimestre</option>
+            {['T1', 'T2', 'T3', 'T4'].map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+          <select style={S.fSelect} value={fAnnee} onChange={(e) => setFAnnee(e.target.value)}>
+            <option value="">Année</option>
+            {anneesDispo.map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
+          <select style={S.fSelect} value={fStatut} onChange={(e) => setFStatut(e.target.value)}>
+            <option value="">Statut</option>
+            {STATUTS_SUIVI.map((s) => <option key={s} value={s}>{STATUT_LABELS[s] ?? s}</option>)}
+          </select>
+          <select style={{ ...S.fSelect, maxWidth: 220 }} value={fProjet} onChange={(e) => setFProjet(e.target.value)}>
+            <option value="">Tous les projets</option>
+            {projetsDispo.map(([id, nom]) => <option key={id} value={id}>{nom}</option>)}
+          </select>
+          {filtreActif && <button style={S.resetBtn} onClick={resetFiltres}>Réinitialiser ×</button>}
+        </div>
         {erreur && <div style={S.error}>{erreur}</div>}
         <table style={S.table}>
           <thead>
@@ -115,7 +152,7 @@ export function SuiviPage() {
             </tr>
           </thead>
           <tbody>
-            {suivis.map((s) => {
+            {suivisFiltres.map((s) => {
               const actions = actionsDisponibles(s.statut, canV);
               return (
                 <tr key={s.id}>
@@ -149,9 +186,9 @@ export function SuiviPage() {
                 </tr>
               );
             })}
-            {suivis.length === 0 && (
+            {suivisFiltres.length === 0 && (
               <tr>
-                <td style={S.td} colSpan={9}>Aucun rapport de suivi visible.</td>
+                <td style={S.td} colSpan={9}>{suivis.length === 0 ? 'Aucun rapport de suivi visible.' : 'Aucun rapport ne correspond aux filtres.'}</td>
               </tr>
             )}
           </tbody>
@@ -300,6 +337,9 @@ const S: Record<string, React.CSSProperties> = {
   },
   card: { background: '#fff', border: '1px solid #e0e0e0', borderRadius: 12, padding: '1.125rem', marginBottom: '.75rem', overflowX: 'auto' },
   cardTitle: { fontSize: 13, fontWeight: 600, color: '#555', marginBottom: 12 },
+  filtres: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 },
+  fSelect: { padding: '6px 9px', borderRadius: 8, border: '1px solid #ddd', fontSize: 12, fontFamily: 'inherit', background: '#fff' },
+  resetBtn: { padding: '6px 12px', borderRadius: 16, border: '1px solid #1A5276', background: '#fff', color: '#1A5276', fontSize: 11, cursor: 'pointer' },
   secTitle: { fontSize: 12, fontWeight: 600, color: '#1A5276', margin: '6px 0 10px', paddingBottom: 5, borderBottom: '2px solid #AED6F1' },
   grid: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: 10 },
   grid3: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 },

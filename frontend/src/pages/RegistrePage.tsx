@@ -14,6 +14,14 @@ import { WorkflowSteps, StatutBadge } from '../components/WorkflowSteps';
 type Entite = DonneesReference['institutions'][number];
 type Vue = 'projets' | 'membres' | 'accreditees';
 
+interface FiltresRegistre {
+  recherche: string; secteur: string; province: string; bailleur: string;
+  statut: string; pipeline: string; typeAction: string; annee: string;
+}
+const FILTRES_REG_VIDES: FiltresRegistre = {
+  recherche: '', secteur: '', province: '', bailleur: '', statut: '', pipeline: '', typeAction: '', annee: '',
+};
+
 interface ActionDispo {
   action: ActionWorkflow;
   label: string;
@@ -59,6 +67,24 @@ const COLS_PROJETS = [
   "Partenaire d'exéc.", 'Programme', 'Code part.', 'NNO', 'Statut projet', 'Progression', 'Registre',
 ];
 
+// En-têtes triables → clé de tri (clic sur l'en-tête).
+const TRI_COLS: Record<string, keyof ProjetListe | undefined> = {
+  'ID national': 'id_national', Projet: 'nom', Secteur: 'secteur', Province: 'province',
+  Bailleur: 'bailleur', Registre: 'statut_registre',
+};
+
+// Liste déroulante de filtre générique.
+function FSelect({ val, onCh, ph, options, labels }: {
+  val: string; onCh: (v: string) => void; ph: string; options: string[]; labels?: Record<string, string>;
+}) {
+  return (
+    <select style={S.fSelect} value={val} onChange={(e) => onCh(e.target.value)}>
+      <option value="">{ph}</option>
+      {options.map((o) => <option key={o} value={o}>{labels?.[o] ?? o}</option>)}
+    </select>
+  );
+}
+
 export function RegistrePage() {
   const { can } = useAuth();
   const nav = useNavigate();
@@ -68,6 +94,9 @@ export function RegistrePage() {
   const [entites, setEntites] = useState<Entite[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState<string | null>(null);
+  const [filtres, setFiltres] = useState<FiltresRegistre>(FILTRES_REG_VIDES);
+  const [tri, setTri] = useState<{ col: keyof ProjetListe; dir: 1 | -1 }>({ col: 'id_national', dir: 1 });
+  const fset = <K extends keyof FiltresRegistre>(k: K, v: FiltresRegistre[K]) => setFiltres((f) => ({ ...f, [k]: v }));
 
   const charger = useCallback(() => {
     projetsApi.liste().then((d) => setProjets(d.projets)).catch(() => setErreur('Impossible de charger le registre.'));
@@ -139,6 +168,58 @@ export function RegistrePage() {
   }
 
   const canValider = (p: 'projet:validate:tech' | 'projet:validate:nat') => can(p);
+
+  // Options de filtres déduites des données (déjà scopées RBAC côté serveur).
+  const opt = (sel: (p: ProjetListe) => string | null | undefined) =>
+    [...new Set(projets.map(sel).filter(Boolean))].sort() as string[];
+
+  // Filtrage cumulable (intersection) + recherche (nom, ID national, bailleur).
+  const projetsFiltres = projets.filter((p) => {
+    const f = filtres;
+    if (f.secteur && p.secteur !== f.secteur) return false;
+    if (f.province && p.province !== f.province) return false;
+    if (f.bailleur && p.bailleur !== f.bailleur) return false;
+    if (f.statut && p.statut_registre !== f.statut) return false;
+    if (f.pipeline && p.pipeline !== f.pipeline) return false;
+    if (f.typeAction && p.type_action !== f.typeAction) return false;
+    if (f.annee && String(p.annee_declaration) !== f.annee) return false;
+    if (f.recherche) {
+      const q = f.recherche.toLowerCase();
+      const cible = `${p.nom} ${p.id_national ?? ''} ${p.bailleur ?? ''}`.toLowerCase();
+      if (!cible.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const projetsTries = [...projetsFiltres].sort((a, b) => {
+    const va = a[tri.col], vb = b[tri.col];
+    if (va == null) return 1;
+    if (vb == null) return -1;
+    return (va < vb ? -1 : va > vb ? 1 : 0) * tri.dir;
+  });
+
+  const trier = (col: keyof ProjetListe) =>
+    setTri((t) => ({ col, dir: t.col === col && t.dir === 1 ? -1 : 1 }));
+
+  const filtreActif = Object.values(filtres).some((v) => v !== '');
+  const peutExporter = can('admin:dashboard'); // Admin + DSO (briefing §5)
+
+  function exporterCsv() {
+    const cols: [string, keyof ProjetListe][] = [
+      ['ID national', 'id_national'], ['Projet', 'nom'], ['Secteur', 'secteur'], ['Province', 'province'],
+      ['Bailleur', 'bailleur'], ['Pipeline', 'pipeline'], ['Type action', 'type_action'],
+      ['Statut registre', 'statut_registre'], ['Engagé', 'montant_engage'], ['Décaissé', 'montant_decaisse'],
+    ];
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lignes = [cols.map((c) => c[0]).join(';'), ...projetsTries.map((p) => cols.map((c) => esc(p[c[1]])).join(';'))];
+    const blob = new Blob(['﻿' + lignes.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'agadev-registre.csv';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
   const colonneActions =
     can('nno:manage') ||
     can('projet:delete') ||
@@ -171,17 +252,41 @@ export function RegistrePage() {
       {erreur && <div style={S.error}>{erreur}</div>}
 
       {vue === 'projets' && (
+        <>
+          {/* Barre de filtres (§5) — filtrage cumulable, recalcul instantané */}
+          <div style={S.filtres}>
+            <input style={{ ...S.fInput, flex: 1, minWidth: 160 }} placeholder="🔎 Nom, ID national, bailleur…"
+              value={filtres.recherche} onChange={(e) => fset('recherche', e.target.value)} />
+            <FSelect val={filtres.secteur} onCh={(v) => fset('secteur', v)} ph="Secteur" options={opt((p) => p.secteur)} />
+            <FSelect val={filtres.province} onCh={(v) => fset('province', v)} ph="Province" options={opt((p) => p.province)} />
+            <FSelect val={filtres.bailleur} onCh={(v) => fset('bailleur', v)} ph="Bailleur" options={opt((p) => p.bailleur)} />
+            <FSelect val={filtres.typeAction} onCh={(v) => fset('typeAction', v)} ph="Type d'action" options={opt((p) => p.type_action)} />
+            <FSelect val={filtres.annee} onCh={(v) => fset('annee', v)} ph="Année" options={opt((p) => p.annee_declaration != null ? String(p.annee_declaration) : null)} />
+            <FSelect val={filtres.statut} onCh={(v) => fset('statut', v)} ph="Statut"
+              options={['Brouillon', 'Validé tech.', 'En attente NNO', 'Validé nat.', 'Actif']} />
+            <FSelect val={filtres.pipeline} onCh={(v) => fset('pipeline', v)} ph="Pipeline"
+              options={['actif_finance', 'amont_non_finance']} labels={{ actif_finance: 'Actif', amont_non_finance: 'Amont' }} />
+            {filtreActif && <button style={S.resetBtn} onClick={() => setFiltres(FILTRES_REG_VIDES)}>Réinitialiser ×</button>}
+            {peutExporter && <button style={S.exportBtn} onClick={exporterCsv}>Exporter CSV/Excel</button>}
+          </div>
+          <div style={S.compteur}>{projetsTries.length} projet(s){filtreActif ? ' (filtré)' : ''}</div>
+
         <table style={S.table}>
           <thead>
             <tr>
-              {COLS_PROJETS.map((h) => (
-                <th key={h} style={S.th}>{h}</th>
-              ))}
+              {COLS_PROJETS.map((h) => {
+                const sc = TRI_COLS[h];
+                return (
+                  <th key={h} style={{ ...S.th, ...(sc ? { cursor: 'pointer' } : {}) }} onClick={sc ? () => trier(sc) : undefined}>
+                    {h}{sc && tri.col === sc ? (tri.dir === 1 ? ' ▲' : ' ▼') : ''}
+                  </th>
+                );
+              })}
               {colonneActions && <th style={S.th}>Actions</th>}
             </tr>
           </thead>
           <tbody>
-            {projets.map((p) => {
+            {projetsTries.map((p) => {
               const actions = actionsDisponibles(p.statut_registre, canValider);
               return (
                 <tr key={p.id}>
@@ -249,15 +354,16 @@ export function RegistrePage() {
                 </tr>
               );
             })}
-            {projets.length === 0 && (
+            {projetsTries.length === 0 && (
               <tr>
                 <td style={S.td} colSpan={COLS_PROJETS.length + (colonneActions ? 1 : 0)}>
-                  Aucun projet visible pour ce profil.
+                  {projets.length === 0 ? 'Aucun projet visible pour ce profil.' : 'Aucun projet ne correspond aux filtres.'}
                 </td>
               </tr>
             )}
           </tbody>
         </table>
+        </>
       )}
 
       {(vue === 'membres' || vue === 'accreditees') && (
@@ -311,6 +417,12 @@ const S: Record<string, React.CSSProperties> = {
     overflowX: 'auto',
   },
   tabs: { display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' },
+  filtres: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 },
+  fInput: { padding: '6px 9px', borderRadius: 8, border: '1px solid #ddd', fontSize: 12, fontFamily: 'inherit' },
+  fSelect: { padding: '6px 9px', borderRadius: 8, border: '1px solid #ddd', fontSize: 12, fontFamily: 'inherit', background: '#fff' },
+  resetBtn: { padding: '6px 12px', borderRadius: 16, border: '1px solid #1A5276', background: '#fff', color: '#1A5276', fontSize: 11, cursor: 'pointer' },
+  exportBtn: { padding: '6px 12px', borderRadius: 8, border: 'none', background: '#1E8449', color: '#fff', fontSize: 11, fontWeight: 600, cursor: 'pointer', marginLeft: 'auto' },
+  compteur: { fontSize: 11, color: '#888', marginBottom: 8 },
   tab: {
     padding: '6px 12px',
     borderRadius: 8,

@@ -73,6 +73,7 @@ projetsRouter.get('/', authenticate, requirePermission('registre:read'), async (
   // NB : nno_fichier_pdf et date_nno sont volontairement EXCLUS du registre (usage interne DSO).
   const sql = `
     SELECT p.id, p.id_national, p.nom, p.pipeline, p.statut_projet, p.statut_registre,
+           p.type_action, p.annee_declaration,
            s.nom AS secteur, b.code AS bailleur, l.province,
            p.montant_engage, p.montant_decaisse,
            p.bailleur_principal, p.partenaire_execution, p.programme, p.code_partenaire,

@@ -7,6 +7,8 @@ export interface ProjetListe {
   pipeline: string;
   statut_projet: string;
   statut_registre: string;
+  type_action: string | null;
+  annee_declaration: number | null;
   secteur: string;
   bailleur: string | null;
   province: string;
