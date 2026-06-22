@@ -8,6 +8,7 @@ import {
 } from '../api/projets';
 import { adminApi } from '../api/admin';
 import { useAuth } from '../auth/AuthContext';
+import { useToast } from '../components/Toast';
 import { WorkflowSteps, StatutBadge } from '../components/WorkflowSteps';
 
 type Entite = DonneesReference['institutions'][number];
@@ -61,6 +62,7 @@ const COLS_PROJETS = [
 export function RegistrePage() {
   const { can } = useAuth();
   const nav = useNavigate();
+  const toast = useToast();
   const [vue, setVue] = useState<Vue>('projets');
   const [projets, setProjets] = useState<ProjetListe[]>([]);
   const [entites, setEntites] = useState<Entite[]>([]);
@@ -79,10 +81,13 @@ export function RegistrePage() {
     setEnCours(p.id + action);
     try {
       await projetsApi.transition(p.id, action);
+      toast.succes(`Action « ${action} » appliquée à « ${p.nom} ».`);
       charger();
     } catch (e) {
       const err = e as { response?: { data?: { error?: string } } };
-      setErreur(err.response?.data?.error ?? 'Action refusée.');
+      const msg = err.response?.data?.error ?? 'Action refusée.';
+      setErreur(msg);
+      toast.erreur(msg);
     } finally {
       setEnCours(null);
     }
@@ -100,22 +105,36 @@ export function RegistrePage() {
   }
   async function validerNno(p: ProjetListe, valide: boolean) {
     setErreur(null);
+    if (!valide) {
+      const r = await toast.confirmer({ titre: 'Rejeter la NNO', message: `Retirer la validation de la lettre NNO de « ${p.nom} » ?`, danger: true, labelConfirmer: 'Rejeter' });
+      if (!r.ok) return;
+    }
     try {
       await adminApi.validerNno(p.id, valide);
+      toast.succes(valide ? 'NNO validée.' : 'NNO rejetée.');
       charger();
     } catch {
-      setErreur('Échec de la validation NNO.');
+      toast.erreur('Échec de la validation NNO.');
     }
   }
   async function supprimer(p: ProjetListe) {
-    const motif = window.prompt('Motif de suppression (traçabilité — obligatoire) :');
-    if (!motif) return;
+    const r = await toast.confirmer({
+      titre: 'Supprimer le projet',
+      message: `Cette action supprimera définitivement « ${p.nom} ». Un motif est requis pour la traçabilité.`,
+      danger: true,
+      champMotif: true,
+      labelConfirmer: 'Supprimer',
+    });
+    if (!r.ok || !r.motif) return;
     setErreur(null);
     try {
-      await adminApi.supprimerProjet(p.id, motif);
+      await adminApi.supprimerProjet(p.id, r.motif);
+      toast.succes(`Projet « ${p.nom} » supprimé.`);
       charger();
     } catch (e) {
-      setErreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Suppression impossible.');
+      const msg = (e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Suppression impossible.';
+      setErreur(msg);
+      toast.erreur(msg);
     }
   }
 

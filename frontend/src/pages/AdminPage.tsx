@@ -10,6 +10,7 @@ import {
   type RefTable,
 } from '../api/admin';
 import { useAuth } from '../auth/AuthContext';
+import { useToast } from '../components/Toast';
 import { ROLE_LABELS, type Role } from '../auth/types';
 
 const ROLES: Role[] = ['admin', 'dg', 'dso', 'point_focal', 'referent', 'charge_suivi', 'bailleur'];
@@ -120,6 +121,7 @@ function Dashboard() {
 const USER_VIDE: NouvelUtilisateur = { nom: '', prenom: '', email: '', role: 'referent', fonction: '', motDePasse: '' };
 
 function Users({ moiId }: { moiId: string }) {
+  const toast = useToast();
   const [users, setUsers] = useState<Utilisateur[]>([]);
   const [form, setForm] = useState<NouvelUtilisateur>(USER_VIDE);
   const [ouvert, setOuvert] = useState(false);
@@ -148,9 +150,10 @@ function Users({ moiId }: { moiId: string }) {
     catch { setMsg({ t: 'err', m: 'Échec (6 caractères min).' }); }
   }
   async function suppr(u: Utilisateur) {
-    if (!window.confirm(`Supprimer le compte ${u.email} ?`)) return;
-    try { await adminApi.supprimerUser(u.id); charger(); }
-    catch (e) { setMsg({ t: 'err', m: (e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Échec.' }); }
+    const r = await toast.confirmer({ titre: 'Supprimer le compte', message: `Supprimer définitivement le compte ${u.email} ?`, danger: true, labelConfirmer: 'Supprimer' });
+    if (!r.ok) return;
+    try { await adminApi.supprimerUser(u.id); toast.succes('Compte supprimé.'); charger(); }
+    catch (e) { toast.erreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Échec.'); }
   }
 
   return (
@@ -218,6 +221,7 @@ const REF_TABLES: { cle: RefTable; label: string }[] = [
 ];
 
 function Referentiels() {
+  const toast = useToast();
   const [table, setTable] = useState<RefTable>('bailleurs');
   const [items, setItems] = useState<RefItem[]>([]);
   const [nom, setNom] = useState('');
@@ -235,9 +239,14 @@ function Referentiels() {
   }
   async function toggle(it: RefItem) { await adminApi.refMaj(table, it.id, { actif: !it.actif }).catch(() => {}); charger(); }
   async function suppr(it: RefItem) {
-    if (!window.confirm(`Supprimer « ${it.nom} » ?`)) return;
-    try { await adminApi.refSuppr(table, it.id); charger(); }
-    catch (e) { setMsg((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Échec.'); }
+    const r = await toast.confirmer({
+      titre: 'Supprimer le référentiel',
+      message: `Supprimer « ${it.nom} » ? S'il est utilisé par des projets, désactivez-le plutôt que de le supprimer.`,
+      danger: true, labelConfirmer: 'Supprimer',
+    });
+    if (!r.ok) return;
+    try { await adminApi.refSuppr(table, it.id); toast.succes('Référentiel supprimé.'); charger(); }
+    catch (e) { toast.erreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Référentiel utilisé : désactivez-le plutôt.'); }
   }
 
   return (

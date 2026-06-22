@@ -7,6 +7,7 @@ import {
   type NouvelleEntite,
 } from '../api/entites';
 import { useAuth } from '../auth/AuthContext';
+import { useToast } from '../components/Toast';
 
 const VIDE: NouvelleEntite = {
   nom: '',
@@ -26,6 +27,7 @@ const VIDE: NouvelleEntite = {
 
 export function EntitesPage() {
   const { can } = useAuth();
+  const toast = useToast();
   const [entites, setEntites] = useState<EntiteListe[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [form, setForm] = useState<NouvelleEntite>(VIDE);
@@ -55,6 +57,7 @@ export function EntitesPage() {
     try {
       const { id } = await entitesApi.creer(form);
       if (logo) await entitesApi.uploadLogo(id, logo);
+      toast.succes(`Entité « ${form.nom} » créée.`);
       setSucces(`Entité « ${form.nom} » créée (en attente de validation DSO).`);
       setForm(VIDE);
       setLogo(null);
@@ -72,20 +75,28 @@ export function EntitesPage() {
     setErreur(null);
     try {
       await entitesApi.validation(ent.id, { [champ]: valeur });
+      toast.succes(`Statut « ${champ === 'membre' ? 'membre AGADEV/AND' : 'accréditée'} » mis à jour.`);
       charger();
     } catch {
-      setErreur('Échec de la validation.');
+      toast.erreur('Échec de la validation.');
     }
   }
 
   async function supprimer(ent: EntiteListe) {
+    const r = await toast.confirmer({
+      titre: "Supprimer l'entité",
+      message: `Supprimer « ${ent.nom} » ? Impossible si elle est référencée par un projet.`,
+      danger: true, labelConfirmer: 'Supprimer',
+    });
+    if (!r.ok) return;
     setErreur(null);
     try {
       await entitesApi.supprimer(ent.id);
+      toast.succes('Entité supprimée.');
       charger();
     } catch (e) {
       const err = e as { response?: { data?: { error?: string } } };
-      setErreur(err.response?.data?.error ?? 'Suppression impossible.');
+      toast.erreur(err.response?.data?.error ?? 'Suppression impossible (entité référencée).');
     }
   }
 

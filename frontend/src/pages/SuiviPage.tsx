@@ -7,6 +7,7 @@ import {
   type NouveauSuivi,
 } from '../api/suivi';
 import { useAuth } from '../auth/AuthContext';
+import { useToast } from '../components/Toast';
 import { WorkflowSteps, StatutBadge, ETAPES_SUIVI } from '../components/WorkflowSteps';
 
 const TRIMESTRES = ['T1', 'T2', 'T3', 'T4'] as const;
@@ -45,6 +46,7 @@ function actionsDisponibles(statut: string, can: CanSuivi): ActionDispo[] {
 
 export function SuiviPage() {
   const { can } = useAuth();
+  const toast = useToast();
   const [suivis, setSuivis] = useState<SuiviRapport[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState<string | null>(null);
@@ -59,13 +61,29 @@ export function SuiviPage() {
 
   async function agir(s: SuiviRapport, action: ActionSuivi) {
     setErreur(null);
+    let commentaire: string | undefined;
+    if (action === 'rejeter') {
+      const r = await toast.confirmer({
+        titre: 'Rejeter le rapport',
+        message: `Renvoyer le rapport ${s.trimestre} ${s.annee} de « ${s.projet_nom} » à son auteur ?`,
+        danger: true,
+        champMotif: true,
+        motifLabel: 'Motif du rejet (transmis à l’auteur)',
+        labelConfirmer: 'Rejeter',
+      });
+      if (!r.ok) return;
+      commentaire = r.motif;
+    }
     setEnCours(s.id + action);
     try {
-      await suiviApi.transition(s.id, action);
+      await suiviApi.transition(s.id, action, commentaire);
+      toast.succes('Rapport mis à jour.');
       charger();
     } catch (e) {
       const err = e as { response?: { data?: { error?: string } } };
-      setErreur(err.response?.data?.error ?? 'Action refusée.');
+      const msg = err.response?.data?.error ?? 'Action refusée.';
+      setErreur(msg);
+      toast.erreur(msg);
     } finally {
       setEnCours(null);
     }

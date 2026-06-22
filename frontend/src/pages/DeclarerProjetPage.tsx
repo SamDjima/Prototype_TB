@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { projetsApi, type DonneesReference, type NouveauProjet } from '../api/projets';
+import { useToast } from '../components/Toast';
 import { formatMontant } from '../lib/format';
 
 const STATUTS_PROJET = ['Idée', 'Concept note', 'En recherche', 'Approuvé', 'En cours', 'Clôturé'];
@@ -18,6 +19,7 @@ const FORM_VIDE: NouveauProjet = {
 
 export function DeclarerProjetPage() {
   const navigate = useNavigate();
+  const toast = useToast();
   const [ref, setRef] = useState<DonneesReference | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [succes, setSucces] = useState<string | null>(null);
@@ -131,11 +133,14 @@ export function DeclarerProjetPage() {
         bailleur_id: form.pipeline === 'actif_finance' ? form.bailleur_id : null,
       });
       localStorage.removeItem(CLE_BROUILLON);
+      toast.succes(`Projet « ${projet.nom} » créé au statut Brouillon.`);
       setSucces(`Projet « ${projet.nom} » créé au statut Brouillon. Redirection vers le registre…`);
       setTimeout(() => navigate('/registre'), 1400);
     } catch (e2) {
       const err = e2 as { response?: { data?: { error?: string } } };
-      setErreur(err.response?.data?.error ?? 'Échec de la création.');
+      const msg = err.response?.data?.error ?? 'Échec de la création.';
+      setErreur(msg);
+      toast.erreur(msg);
     } finally {
       setEnvoi(false);
     }
