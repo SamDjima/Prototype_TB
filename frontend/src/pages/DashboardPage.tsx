@@ -679,7 +679,7 @@ function ExportBoutons({ ctx }: { ctx: Ctx }) {
     URL.revokeObjectURL(a.href);
   };
   return (
-    <div style={{ display: 'flex', gap: 6 }}>
+    <div className="no-print" style={{ display: 'flex', gap: 6 }}>
       <button style={S.exportBtn} onClick={exporterCsv}>Exporter Excel/CSV</button>
       <button style={S.exportBtn} onClick={() => window.print()}>Exporter PDF</button>
     </div>
@@ -760,7 +760,7 @@ function LienBouton({ children, onClick }: { children: React.ReactNode; onClick:
 }
 function ChartCard({ titre, large, children }: { titre: string; large?: boolean; children: React.ReactNode }) {
   return (
-    <div style={{ ...S.chartCard, gridColumn: large ? '1 / -1' : undefined }}>
+    <div className="chart-card" style={{ ...S.chartCard, gridColumn: large ? '1 / -1' : undefined }}>
       <div style={S.chartTitle}>{titre}</div>
       <div style={{ height: 240 }}>{children}</div>
     </div>

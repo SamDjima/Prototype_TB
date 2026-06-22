@@ -274,10 +274,11 @@ export function RegistrePage() {
         <table style={S.table}>
           <thead>
             <tr>
-              {COLS_PROJETS.map((h) => {
+              {COLS_PROJETS.map((h, i) => {
                 const sc = TRI_COLS[h];
+                const stick = i === 0 ? S.stickTh0 : i === 1 ? S.stickTh1 : null;
                 return (
-                  <th key={h} style={{ ...S.th, ...(sc ? { cursor: 'pointer' } : {}) }} onClick={sc ? () => trier(sc) : undefined}>
+                  <th key={h} style={{ ...S.th, ...(sc ? { cursor: 'pointer' } : {}), ...(stick ?? {}) }} onClick={sc ? () => trier(sc) : undefined}>
                     {h}{sc && tri.col === sc ? (tri.dir === 1 ? ' ▲' : ' ▼') : ''}
                   </th>
                 );
@@ -290,8 +291,8 @@ export function RegistrePage() {
               const actions = actionsDisponibles(p.statut_registre, canValider);
               return (
                 <tr key={p.id}>
-                  <td style={S.td}><span style={S.pid}>{p.id_national ?? '—'}</span></td>
-                  <td style={S.td}>
+                  <td style={{ ...S.td, ...S.stickTd0 }}><span style={S.pid}>{p.id_national ?? '—'}</span></td>
+                  <td style={{ ...S.td, ...S.stickTd1 }}>
                     <button style={S.lienNom} onClick={() => nav(`/projets/${p.id}`)} title="Voir la fiche détaillée">
                       {p.nom}
                     </button>
@@ -423,6 +424,11 @@ const S: Record<string, React.CSSProperties> = {
   resetBtn: { padding: '6px 12px', borderRadius: 16, border: '1px solid #1A5276', background: '#fff', color: '#1A5276', fontSize: 11, cursor: 'pointer' },
   exportBtn: { padding: '6px 12px', borderRadius: 8, border: 'none', background: '#1E8449', color: '#fff', fontSize: 11, fontWeight: 600, cursor: 'pointer', marginLeft: 'auto' },
   compteur: { fontSize: 11, color: '#888', marginBottom: 8 },
+  // Colonnes fixes (sticky) au scroll horizontal : ID national + Projet (§5).
+  stickTd0: { position: 'sticky', left: 0, zIndex: 2, background: '#fff', minWidth: 96, boxShadow: '2px 0 0 #f0f0f0' },
+  stickTd1: { position: 'sticky', left: 96, zIndex: 2, background: '#fff', minWidth: 170, boxShadow: '2px 0 0 #f0f0f0' },
+  stickTh0: { position: 'sticky', left: 0, zIndex: 4, minWidth: 96 },
+  stickTh1: { position: 'sticky', left: 96, zIndex: 4, minWidth: 170 },
   tab: {
     padding: '6px 12px',
     borderRadius: 8,

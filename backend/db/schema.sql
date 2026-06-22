@@ -104,7 +104,8 @@ CREATE TYPE action_historique AS ENUM (
 );
 
 CREATE TYPE type_notification AS ENUM (
-  'ECHEANCE_SUIVI'   -- rappel d'échéance de saisie trimestrielle (J-30/J-25/J-15)
+  'ECHEANCE_SUIVI',     -- rappel d'échéance de saisie trimestrielle (J-30/J-25/J-15)
+  'VALIDATION_REQUISE'  -- rapport en attente de révision (Point focal) ou de validation (DSO)
 );
 
 -- Classification AGADEV des entités (évolution de type_institution).

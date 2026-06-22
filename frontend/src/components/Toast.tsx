@@ -69,7 +69,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
 
       {/* Pile de toasts */}
-      <div style={S.pile}>
+      <div className="no-print" style={S.pile}>
         {toasts.map((t) => (
           <div key={t.id} style={{ ...S.toast, ...COULEUR[t.type] }}>
             <span style={{ fontWeight: 700 }}>{ICONE[t.type]}</span>

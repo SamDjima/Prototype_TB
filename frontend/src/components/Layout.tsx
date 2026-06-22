@@ -49,7 +49,7 @@ export function Layout() {
   return (
     <div style={{ display: 'flex', minHeight: '100vh', background: '#F4F6F8' }}>
       {/* Sidebar verticale fixe */}
-      <aside style={{ ...S.sidebar, width: L }}>
+      <aside className="app-sidebar" style={{ ...S.sidebar, width: L }}>
         <div>
           {/* En-tête : logo + bascule */}
           <div style={S.brand}>
@@ -120,7 +120,7 @@ export function Layout() {
       </aside>
 
       {/* Zone de contenu principale (scroll vertical) */}
-      <main style={{ flex: 1, minWidth: 0, padding: '1.25rem', overflowY: 'auto', height: '100vh' }}>
+      <main className="app-main" style={{ flex: 1, minWidth: 0, padding: '1.25rem', overflowY: 'auto', height: '100vh' }}>
         <div style={{ maxWidth: 1180, margin: '0 auto' }}>
           <Outlet />
           <div style={{ textAlign: 'center', fontSize: 11, color: '#aaa', marginTop: 20 }}>

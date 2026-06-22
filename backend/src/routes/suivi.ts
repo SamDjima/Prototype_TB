@@ -4,6 +4,7 @@ import { pool, query } from '../db.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
 import { hasPermission } from '../rbac.js';
 import { journaliser } from '../audit.js';
+import { executerMoteurNotifications } from '../notifications.js';
 import {
   verifierTransitionSuivi,
   calculerFenetreSuivi,
@@ -245,6 +246,8 @@ suiviRouter.post('/:id/transition', authenticate, async (req, res) => {
     });
 
     await client.query('COMMIT');
+    // Recalcule les notifications de validation (PF/DSO) sans bloquer la réponse.
+    void executerMoteurNotifications().catch(() => {});
     res.json({ suivi: { id: suivi.id, statut: nouveau } });
   } catch (err) {
     await client.query('ROLLBACK');

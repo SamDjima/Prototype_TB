@@ -1,10 +1,11 @@
 // =============================================================================
 // Moteur de notifications — Workflow 2 (suivi trimestriel)
-// Rappels d'échéance in-app aux jalons J-30 / J-25 / J-15 avant la date_limite.
+//  1. Rappels d'échéance J-30 / J-25 / J-15 avant date_limite (chargé de suivi + référent).
+//  2. Notifications de validation en attente (briefing §P4) :
+//     « soumis_point_focal » → points focaux de l'entité ; « soumis_dso » → profils DSO.
 //
-// Idempotent : chaque jalon n'est émis qu'une fois par rapport (flags
-// notif_jXX_envoyee) et qu'une fois par destinataire (contrainte
-// uq_notif_suivi_dest_jalon + ON CONFLICT DO NOTHING).
+// Idempotent : jalons d'échéance via flags notif_jXX_envoyee + ON CONFLICT ;
+// notifications de validation via garde NOT EXISTS (et nettoyage des rapports déjà traités).
 // =============================================================================
 import { pool } from './db.js';
 import { JALONS_NOTIFICATION, type Jalon } from './workflow.js';
@@ -120,6 +121,50 @@ export async function executerMoteurNotifications(): Promise<number> {
         );
       }
     }
+
+    // --- Notifications de validation en attente (briefing §P4 : actives pour tous) -----
+    // Nettoyage : retire les notifications de validation devenues caduques (rapport validé/rejeté).
+    await client.query(
+      `DELETE FROM notifications
+        WHERE type = 'VALIDATION_REQUISE'
+          AND suivi_id IN (SELECT id FROM suivi_trimestriel WHERE statut NOT IN ('soumis_point_focal','soumis_dso'))`,
+    );
+
+    // Rapports « soumis_point_focal » → points focaux de l'entité porteuse du projet.
+    const pf = await client.query(
+      `INSERT INTO notifications (destinataire_id, type, titre, message, lien, suivi_id, projet_id)
+       SELECT u.id, 'VALIDATION_REQUISE',
+              'Rapport à réviser — ' || st.trimestre || ' ' || st.annee,
+              'Le rapport ' || st.trimestre || ' ' || st.annee || ' du projet « ' || p.nom ||
+                ' » attend votre révision (Point focal).',
+              '/suivi', st.id, p.id
+         FROM suivi_trimestriel st
+         JOIN projets p      ON p.id = st.projet_id
+         JOIN utilisateurs u ON u.role = 'point_focal' AND u.actif AND u.institution_id = p.institution_id
+        WHERE st.statut = 'soumis_point_focal'
+          AND NOT EXISTS (
+            SELECT 1 FROM notifications n
+             WHERE n.suivi_id = st.id AND n.destinataire_id = u.id AND n.type = 'VALIDATION_REQUISE')`,
+    );
+    creees += pf.rowCount ?? 0;
+
+    // Rapports « soumis_dso » → tous les profils DSO.
+    const dso = await client.query(
+      `INSERT INTO notifications (destinataire_id, type, titre, message, lien, suivi_id, projet_id)
+       SELECT u.id, 'VALIDATION_REQUISE',
+              'Rapport à valider (DSO) — ' || st.trimestre || ' ' || st.annee,
+              'Le rapport ' || st.trimestre || ' ' || st.annee || ' du projet « ' || p.nom ||
+                ' » attend la validation DSO.',
+              '/suivi', st.id, p.id
+         FROM suivi_trimestriel st
+         JOIN projets p      ON p.id = st.projet_id
+         JOIN utilisateurs u ON u.role = 'dso' AND u.actif
+        WHERE st.statut = 'soumis_dso'
+          AND NOT EXISTS (
+            SELECT 1 FROM notifications n
+             WHERE n.suivi_id = st.id AND n.destinataire_id = u.id AND n.type = 'VALIDATION_REQUISE')`,
+    );
+    creees += dso.rowCount ?? 0;
 
     await client.query('COMMIT');
     return creees;
