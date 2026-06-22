@@ -1,47 +1,47 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { projetsApi, type DonneesReference, type NouveauProjet } from '../api/projets';
+import { formatMontant } from '../lib/format';
 
 const STATUTS_PROJET = ['Idée', 'Concept note', 'En recherche', 'Approuvé', 'En cours', 'Clôturé'];
 const TYPES_ACTION = ['Adaptation', 'Atténuation', 'Transversal'];
+const ETAPES = ['Identification', 'Financement', 'Entités', 'Résumé'];
+const CLE_BROUILLON = 'agadev:brouillon-projet';
+
+const FORM_VIDE: NouveauProjet = {
+  nom: '', description: '', pipeline: 'amont_non_finance', statut_projet: 'Idée', type_action: 'Adaptation',
+  secteur_id: 0, bailleur_id: null, localisation_id: 0, institution_id: '',
+  est_fvc: false, est_redd: false, montant_engage: 0, montant_approuve: 0, montant_decaisse: 0,
+  programme: '', code_partenaire: '', partenaire_execution: '', bailleur_principal: '',
+  entite_execution_id: null, entite_supervision_id: null, entite_beneficiaire_id: null, entite_responsable_risques_id: null,
+};
 
 export function DeclarerProjetPage() {
   const navigate = useNavigate();
   const [ref, setRef] = useState<DonneesReference | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [succes, setSucces] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
-
-  const [form, setForm] = useState<NouveauProjet>({
-    nom: '',
-    description: '',
-    pipeline: 'amont_non_finance',
-    statut_projet: 'Idée',
-    type_action: 'Adaptation',
-    secteur_id: 0,
-    bailleur_id: null,
-    localisation_id: 0,
-    institution_id: '',
-    est_fvc: false,
-    est_redd: false,
-    montant_engage: 0,
-    montant_approuve: 0,
-    montant_decaisse: 0,
-    programme: '',
-    code_partenaire: '',
-    partenaire_execution: '',
-    bailleur_principal: '',
-    entite_execution_id: null,
-    entite_supervision_id: null,
-    entite_beneficiaire_id: null,
-    entite_responsable_risques_id: null,
-  });
+  const [etape, setEtape] = useState(0);
+  const [erreurs, setErreurs] = useState<Set<keyof NouveauProjet>>(new Set());
+  const [form, setForm] = useState<NouveauProjet>(FORM_VIDE);
+  const hautRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     projetsApi
       .reference()
       .then((r) => {
         setRef(r);
+        // Restaure un brouillon local s'il existe, sinon initialise les listes déroulantes.
+        const brouillon = localStorage.getItem(CLE_BROUILLON);
+        if (brouillon) {
+          try {
+            setForm({ ...FORM_VIDE, ...(JSON.parse(brouillon) as NouveauProjet) });
+            setInfo('Brouillon précédent restauré.');
+            return;
+          } catch { /* ignore */ }
+        }
         setForm((f) => ({
           ...f,
           secteur_id: r.secteurs[0]?.id ?? 0,
@@ -52,20 +52,85 @@ export function DeclarerProjetPage() {
       .catch(() => setErreur('Impossible de charger les données de référence.'));
   }, []);
 
+  // Sauvegarde automatique du brouillon toutes les 30 secondes (§P2).
+  const formRef = useRef(form);
+  formRef.current = form;
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (formRef.current.nom) localStorage.setItem(CLE_BROUILLON, JSON.stringify(formRef.current));
+    }, 30_000);
+    return () => clearInterval(t);
+  }, []);
+
   function set<K extends keyof NouveauProjet>(k: K, v: NouveauProjet[K]) {
     setForm((f) => ({ ...f, [k]: v }));
+    setErreurs((e) => { const n = new Set(e); n.delete(k); return n; });
   }
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
+  // Validation inline par étape (briefing Bug #3).
+  function champsManquants(e: number): Set<keyof NouveauProjet> {
+    const m = new Set<keyof NouveauProjet>();
+    if (e === 0) {
+      if (!form.nom || form.nom.trim().length < 3) m.add('nom');
+      if (!form.secteur_id) m.add('secteur_id');
+      if (!form.localisation_id) m.add('localisation_id');
+      if (!form.institution_id) m.add('institution_id');
+    }
+    if (e === 1 && form.pipeline === 'actif_finance') {
+      if (!form.bailleur_id) m.add('bailleur_id');
+    }
+    return m;
+  }
+
+  function montantsIncoherents(): boolean {
+    if (form.pipeline !== 'actif_finance') return false;
+    const { montant_engage: en = 0, montant_approuve: ap = 0, montant_decaisse: de = 0 } = form;
+    return !(de <= ap && ap <= en);
+  }
+
+  function allerVers(cible: number) {
+    setErreur(null);
+    // On valide chaque étape franchie en avançant.
+    if (cible > etape) {
+      const m = champsManquants(etape);
+      if (m.size) {
+        setErreurs(m);
+        setErreur('Veuillez compléter les champs obligatoires (en rouge).');
+        hautRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      if (etape === 1 && montantsIncoherents()) {
+        setErreur('Les montants doivent vérifier : décaissé ≤ approuvé ≤ engagé.');
+        hautRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+    }
+    setEtape(Math.max(0, Math.min(ETAPES.length - 1, cible)));
+    hautRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function enregistrerBrouillon() {
+    localStorage.setItem(CLE_BROUILLON, JSON.stringify(form));
+    setInfo('Brouillon enregistré localement.');
+    setTimeout(() => setInfo(null), 2500);
+  }
+
+  async function creer() {
     setErreur(null);
     setSucces(null);
+    // Validation finale de toutes les étapes.
+    for (let e = 0; e <= 1; e++) {
+      const m = champsManquants(e);
+      if (m.size) { setErreurs(m); setEtape(e); setErreur('Champs obligatoires manquants.'); return; }
+    }
+    if (montantsIncoherents()) { setEtape(1); setErreur('Montants incohérents.'); return; }
     setEnvoi(true);
     try {
       const projet = await projetsApi.creer({
         ...form,
         bailleur_id: form.pipeline === 'actif_finance' ? form.bailleur_id : null,
       });
+      localStorage.removeItem(CLE_BROUILLON);
       setSucces(`Projet « ${projet.nom} » créé au statut Brouillon. Redirection vers le registre…`);
       setTimeout(() => navigate('/registre'), 1400);
     } catch (e2) {
@@ -80,240 +145,239 @@ export function DeclarerProjetPage() {
     return <div style={{ color: '#888', padding: '1rem' }}>{erreur ?? 'Chargement du formulaire…'}</div>;
   }
 
-  // Message NNO si un bailleur GCF/FVC est sélectionné (bailleur principal ou bailleur financeur).
   const estGcfFvc = (code?: string | null) => code === 'FVC' || code === 'GCF';
   const bprincipal = ref.bailleurs.find((b) => b.nom === form.bailleur_principal);
   const bfinanceur = ref.bailleurs.find((b) => b.id === form.bailleur_id);
   const messageNno = estGcfFvc(bprincipal?.code) || estGcfFvc(bfinanceur?.code);
+  const err = (k: keyof NouveauProjet) => erreurs.has(k);
+  const champStyle = (k: keyof NouveauProjet) => ({ ...S.input, ...(err(k) ? S.inputErr : {}) });
+
+  const nomSecteur = ref.secteurs.find((s) => s.id === form.secteur_id)?.nom ?? '—';
+  const nomProvince = ref.provinces.find((p) => p.id === form.localisation_id)?.province ?? '—';
+  const nomInst = ref.institutions.find((i) => i.id === form.institution_id)?.nom ?? '—';
+  const nomEntite = (id: string | null | undefined) => ref.institutions.find((i) => i.id === id)?.nom ?? '—';
 
   return (
-    <div style={S.card}>
+    <div style={S.card} ref={hautRef}>
       <div style={S.notice}>
-        <strong>Workflow 1 — Déclaration projet</strong> · Brouillon → Validé tech. → Validé nat. → Actif.
-        Le projet est créé au statut <strong>Brouillon</strong> ; sa validation suit dans le registre.
+        <strong>Workflow 1 — Déclaration projet</strong> · Le projet est créé au statut{' '}
+        <strong>Brouillon</strong> ; sa validation (technique puis nationale) suit dans le registre.
       </div>
 
-      <form onSubmit={handleSubmit}>
-        <div style={S.secTitle}>Identification du projet</div>
+      {/* Barre de progression */}
+      <div style={S.stepper}>
+        {ETAPES.map((lbl, i) => {
+          const done = i < etape;
+          const active = i === etape;
+          return (
+            <div key={lbl} style={{ display: 'flex', alignItems: 'center', flex: 1 }}>
+              <button onClick={() => allerVers(i)} style={S.stepBtn} title={lbl}>
+                <span style={{ ...S.stepNum, background: done ? '#1E8449' : active ? '#1A5276' : '#e0e0e0', color: done || active ? '#fff' : '#999' }}>
+                  {done ? '✓' : i + 1}
+                </span>
+                <span style={{ fontSize: 12, fontWeight: active ? 700 : 500, color: active ? '#1A5276' : '#888' }}>{lbl}</span>
+              </button>
+              {i < ETAPES.length - 1 && <div style={{ flex: 1, height: 2, background: i < etape ? '#1E8449' : '#e0e0e0', margin: '0 6px' }} />}
+            </div>
+          );
+        })}
+      </div>
+
+      {info && <div style={S.infoBox}>{info}</div>}
+      {erreur && <div style={S.error}>{erreur}</div>}
+      {succes && <div style={S.success}>{succes}</div>}
+
+      {/* ÉTAPE 1 — Identification */}
+      {etape === 0 && (
         <div style={S.grid}>
           <Field label="Nom du projet" req full>
-            <input
-              style={S.input}
-              value={form.nom}
-              onChange={(e) => set('nom', e.target.value)}
-              placeholder="Ex : REDD+ Ogooué-Maritime"
-              required
-              minLength={3}
-            />
+            <input style={champStyle('nom')} value={form.nom} onChange={(e) => set('nom', e.target.value)} placeholder="Ex : REDD+ Ogooué-Maritime" />
           </Field>
-
           <Field label="Pipeline" req>
             <select style={S.input} value={form.pipeline} onChange={(e) => set('pipeline', e.target.value as NouveauProjet['pipeline'])}>
               <option value="amont_non_finance">Pipeline amont (non financé)</option>
               <option value="actif_finance">Pipeline actif (financé)</option>
             </select>
           </Field>
-
           <Field label="Statut projet" req>
             <select style={S.input} value={form.statut_projet} onChange={(e) => set('statut_projet', e.target.value)}>
               {STATUTS_PROJET.map((s) => <option key={s}>{s}</option>)}
             </select>
           </Field>
-
           <Field label="Secteur" req>
-            <select style={S.input} value={form.secteur_id} onChange={(e) => set('secteur_id', Number(e.target.value))}>
+            <select style={champStyle('secteur_id')} value={form.secteur_id} onChange={(e) => set('secteur_id', Number(e.target.value))}>
               {ref.secteurs.map((s) => <option key={s.id} value={s.id}>{s.nom}</option>)}
             </select>
           </Field>
-
           <Field label="Type d'action" req>
             <select style={S.input} value={form.type_action ?? ''} onChange={(e) => set('type_action', e.target.value)}>
               {TYPES_ACTION.map((t) => <option key={t}>{t}</option>)}
             </select>
           </Field>
-
           <Field label="Province" req>
-            <select style={S.input} value={form.localisation_id} onChange={(e) => set('localisation_id', Number(e.target.value))}>
+            <select style={champStyle('localisation_id')} value={form.localisation_id} onChange={(e) => set('localisation_id', Number(e.target.value))}>
               {ref.provinces.map((p) => <option key={p.id} value={p.id}>{p.province}</option>)}
             </select>
           </Field>
-
           <Field label="Institution déclarante" req>
-            <select style={S.input} value={form.institution_id} onChange={(e) => set('institution_id', e.target.value)}>
+            <select style={champStyle('institution_id')} value={form.institution_id} onChange={(e) => set('institution_id', e.target.value)}>
               {ref.institutions.map((i) => <option key={i.id} value={i.id}>{i.nom}</option>)}
             </select>
           </Field>
-
-          {form.pipeline === 'actif_finance' && (
-            <Field label="Bailleur" req>
-              <select
-                style={S.input}
-                value={form.bailleur_id ?? ''}
-                onChange={(e) => set('bailleur_id', e.target.value ? Number(e.target.value) : null)}
-                required
-              >
-                <option value="">— Sélectionner —</option>
-                {ref.bailleurs.map((b) => <option key={b.id} value={b.id}>{b.nom}</option>)}
-              </select>
-            </Field>
-          )}
-
           <Field label="Description" full>
-            <textarea
-              style={{ ...S.input, height: 70, resize: 'vertical' }}
-              value={form.description}
-              onChange={(e) => set('description', e.target.value)}
-              placeholder="Objectifs, zone d'intervention, bénéficiaires…"
-            />
+            <textarea style={{ ...S.input, height: 70, resize: 'vertical' }} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="Objectifs, zone d'intervention, bénéficiaires…" />
           </Field>
         </div>
+      )}
 
-        <div style={S.secTitle}>Partenariat & financement climatique</div>
-        <div style={S.grid}>
-          <Field label="Programme">
-            <input
-              style={S.input}
-              value={form.programme ?? ''}
-              onChange={(e) => set('programme', e.target.value)}
-              placeholder="Ex : Programme National REDD+ (texte libre)"
-            />
-          </Field>
-          <Field label="Code partenaire">
-            <input
-              style={S.input}
-              value={form.code_partenaire ?? ''}
-              onChange={(e) => set('code_partenaire', e.target.value)}
-              placeholder="Ex : GCP/GAB/017/GCR (facultatif)"
-            />
-          </Field>
-          <ChampAutre
-            label="Partenaire d'exécution"
-            options={ref.partenaires.map((p) => p.nom)}
-            value={form.partenaire_execution ?? ''}
-            onChange={(v) => set('partenaire_execution', v)}
-          />
-          <ChampAutre
-            label="Bailleur principal"
-            options={ref.bailleurs.map((b) => b.nom)}
-            value={form.bailleur_principal ?? ''}
-            onChange={(v) => set('bailleur_principal', v)}
-          />
-        </div>
-        {messageNno && (
-          <div style={S.nnoNotice}>
-            ⚠ Bailleur <strong>GCF/FVC</strong> sélectionné : une <strong>lettre de non-objection (NNO)</strong>{' '}
-            sera requise pour la validation nationale.
+      {/* ÉTAPE 2 — Financement & partenariat */}
+      {etape === 1 && (
+        <>
+          <div style={S.grid}>
+            {form.pipeline === 'actif_finance' ? (
+              <Field label="Bailleur" req>
+                <select style={champStyle('bailleur_id')} value={form.bailleur_id ?? ''} onChange={(e) => set('bailleur_id', e.target.value ? Number(e.target.value) : null)}>
+                  <option value="">— Sélectionner —</option>
+                  {ref.bailleurs.map((b) => <option key={b.id} value={b.id}>{b.nom}</option>)}
+                </select>
+              </Field>
+            ) : (
+              <div style={{ gridColumn: '1 / -1', fontSize: 12, color: '#888' }}>
+                Pipeline amont (non financé) : les montants et le bailleur ne sont pas requis à ce stade.
+              </div>
+            )}
+            <Field label="Programme">
+              <input style={S.input} value={form.programme ?? ''} onChange={(e) => set('programme', e.target.value)} placeholder="Ex : Programme National REDD+" />
+            </Field>
+            <Field label="Code partenaire">
+              <input style={S.input} value={form.code_partenaire ?? ''} onChange={(e) => set('code_partenaire', e.target.value)} placeholder="Ex : GCP/GAB/017/GCR (facultatif)" />
+            </Field>
+            <ChampAutre label="Partenaire d'exécution" options={ref.partenaires.map((p) => p.nom)} value={form.partenaire_execution ?? ''} onChange={(v) => set('partenaire_execution', v)} />
+            <ChampAutre label="Bailleur principal" options={ref.bailleurs.map((b) => b.nom)} value={form.bailleur_principal ?? ''} onChange={(v) => set('bailleur_principal', v)} />
           </div>
-        )}
+          {messageNno && (
+            <div style={S.nnoNotice}>
+              ⚠ Bailleur <strong>GCF/FVC</strong> sélectionné : une <strong>lettre de non-objection (NNO)</strong> sera requise pour la validation nationale.
+            </div>
+          )}
+          {form.pipeline === 'actif_finance' && (
+            <>
+              <div style={S.secTitle}>Montants (USD)</div>
+              <div style={S.grid3}>
+                <Field label="Montant engagé"><input type="number" min={0} style={S.input} value={form.montant_engage} onChange={(e) => set('montant_engage', Number(e.target.value))} /></Field>
+                <Field label="Montant approuvé"><input type="number" min={0} style={S.input} value={form.montant_approuve} onChange={(e) => set('montant_approuve', Number(e.target.value))} /></Field>
+                <Field label="Montant décaissé"><input type="number" min={0} style={S.input} value={form.montant_decaisse} onChange={(e) => set('montant_decaisse', Number(e.target.value))} /></Field>
+              </div>
+              <div style={{ display: 'flex', gap: 16, marginBottom: 12 }}>
+                <label style={S.check}><input type="checkbox" checked={form.est_fvc} onChange={(e) => set('est_fvc', e.target.checked)} /> Projet FVC</label>
+                <label style={S.check}><input type="checkbox" checked={form.est_redd} onChange={(e) => set('est_redd', e.target.checked)} /> Initiative REDD+</label>
+              </div>
+            </>
+          )}
+        </>
+      )}
 
-        <div style={S.secTitle}>Rôles des entités</div>
+      {/* ÉTAPE 3 — Rôles des entités */}
+      {etape === 2 && (
         <div style={S.grid}>
           {(
             [
-              ['entite_execution_id', 'Qui exécute'],
+              ['entite_execution_id', 'Qui exécute le projet'],
               ['entite_supervision_id', 'Qui supervise'],
               ['entite_beneficiaire_id', 'Qui reçoit les fonds'],
               ['entite_responsable_risques_id', 'Qui porte les risques'],
             ] as const
           ).map(([k, lbl]) => (
             <Field key={k} label={lbl}>
-              <select
-                style={S.input}
-                value={(form[k] as string | null) ?? ''}
-                onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value || null }))}
-              >
+              <select style={S.input} value={(form[k] as string | null) ?? ''} onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value || null }))}>
                 <option value="">— Aucune —</option>
-                {ref.institutions.map((i) => (
-                  <option key={i.id} value={i.id}>{i.nom}</option>
-                ))}
+                {ref.institutions.map((i) => <option key={i.id} value={i.id}>{i.nom}</option>)}
               </select>
             </Field>
           ))}
         </div>
+      )}
 
-        {form.pipeline === 'actif_finance' && (
-          <>
-            <div style={S.secTitle}>Financement (USD)</div>
-            <div style={S.grid3}>
-              <Field label="Montant engagé">
-                <input type="number" min={0} style={S.input} value={form.montant_engage} onChange={(e) => set('montant_engage', Number(e.target.value))} />
-              </Field>
-              <Field label="Montant approuvé">
-                <input type="number" min={0} style={S.input} value={form.montant_approuve} onChange={(e) => set('montant_approuve', Number(e.target.value))} />
-              </Field>
-              <Field label="Montant décaissé">
-                <input type="number" min={0} style={S.input} value={form.montant_decaisse} onChange={(e) => set('montant_decaisse', Number(e.target.value))} />
-              </Field>
-            </div>
-            <div style={{ display: 'flex', gap: 16, marginBottom: 12 }}>
-              <label style={S.check}><input type="checkbox" checked={form.est_fvc} onChange={(e) => set('est_fvc', e.target.checked)} /> Projet FVC</label>
-              <label style={S.check}><input type="checkbox" checked={form.est_redd} onChange={(e) => set('est_redd', e.target.checked)} /> Initiative REDD+</label>
-            </div>
-          </>
-        )}
-
-        {erreur && <div style={S.error}>{erreur}</div>}
-        {succes && <div style={S.success}>{succes}</div>}
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
-          <button type="submit" style={S.submit} disabled={envoi}>
-            {envoi ? 'Envoi…' : 'Soumettre — statut Brouillon'}
-          </button>
+      {/* ÉTAPE 4 — Résumé */}
+      {etape === 3 && (
+        <div style={S.resume}>
+          <Recap titre="Identification" lignes={[
+            ['Nom', form.nom || '—'],
+            ['Pipeline', form.pipeline === 'actif_finance' ? 'Actif (financé)' : 'Amont (non financé)'],
+            ['Statut projet', form.statut_projet],
+            ['Secteur', nomSecteur],
+            ["Type d'action", form.type_action ?? '—'],
+            ['Province', nomProvince],
+            ['Institution déclarante', nomInst],
+          ]} />
+          <Recap titre="Financement & partenariat" lignes={[
+            ['Bailleur', bfinanceur?.nom ?? '—'],
+            ['Bailleur principal', form.bailleur_principal || '—'],
+            ["Partenaire d'exécution", form.partenaire_execution || '—'],
+            ['Programme', form.programme || '—'],
+            ['Code partenaire', form.code_partenaire || '—'],
+            ['Engagé', formatMontant(form.montant_engage ?? 0)],
+            ['Approuvé', formatMontant(form.montant_approuve ?? 0)],
+            ['Décaissé', formatMontant(form.montant_decaisse ?? 0)],
+            ['Marqueurs', [form.est_fvc && 'FVC', form.est_redd && 'REDD+'].filter(Boolean).join(' · ') || '—'],
+          ]} />
+          <Recap titre="Rôles des entités" lignes={[
+            ['Exécution', nomEntite(form.entite_execution_id)],
+            ['Supervision', nomEntite(form.entite_supervision_id)],
+            ['Bénéficiaire', nomEntite(form.entite_beneficiaire_id)],
+            ['Responsable risques', nomEntite(form.entite_responsable_risques_id)],
+          ]} />
+          {messageNno && <div style={S.nnoNotice}>⚠ Bailleur GCF/FVC : une lettre de non-objection (NNO) sera requise à la validation nationale.</div>}
         </div>
-      </form>
+      )}
+
+      {/* Navigation */}
+      <div style={S.nav}>
+        <button style={S.brouillonBtn} onClick={enregistrerBrouillon} type="button">Enregistrer le brouillon</button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          {etape > 0 && <button style={S.secondaire} onClick={() => allerVers(etape - 1)} type="button">← Précédent</button>}
+          {etape < ETAPES.length - 1 && <button style={S.submit} onClick={() => allerVers(etape + 1)} type="button">Suivant →</button>}
+          {etape === ETAPES.length - 1 && (
+            <button style={S.submit} onClick={creer} disabled={envoi} type="button">
+              {envoi ? 'Création…' : 'Créer le projet (Brouillon)'}
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
 
-// Liste déroulante avec option « Autre (préciser) » + champ texte libre.
-function ChampAutre({
-  label,
-  req,
-  full,
-  options,
-  value,
-  onChange,
-  placeholder,
-}: {
-  label: string;
-  req?: boolean;
-  full?: boolean;
-  options: string[];
-  value: string;
-  onChange: (v: string) => void;
-  placeholder?: string;
+function Recap({ titre, lignes }: { titre: string; lignes: [string, string][] }) {
+  return (
+    <div style={S.recapCard}>
+      <div style={S.recapTitre}>{titre}</div>
+      {lignes.map(([k, v]) => (
+        <div key={k} style={S.recapLigne}>
+          <span style={{ color: '#888' }}>{k}</span>
+          <span style={{ fontWeight: 500, color: '#333', textAlign: 'right' }}>{v}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ChampAutre({ label, req, full, options, value, onChange, placeholder }: {
+  label: string; req?: boolean; full?: boolean; options: string[]; value: string; onChange: (v: string) => void; placeholder?: string;
 }) {
   const [autre, setAutre] = useState(false);
   const enAutre = autre || (value !== '' && !options.includes(value));
   return (
     <Field label={label} req={req} full={full}>
-      <select
-        style={S.input}
-        value={enAutre ? '__autre__' : value}
-        onChange={(e) => {
-          if (e.target.value === '__autre__') {
-            setAutre(true);
-            onChange('');
-          } else {
-            setAutre(false);
-            onChange(e.target.value);
-          }
-        }}
-      >
+      <select style={S.input} value={enAutre ? '__autre__' : value} onChange={(e) => {
+        if (e.target.value === '__autre__') { setAutre(true); onChange(''); }
+        else { setAutre(false); onChange(e.target.value); }
+      }}>
         <option value="">— Sélectionner —</option>
-        {options.map((o) => (
-          <option key={o} value={o}>{o}</option>
-        ))}
+        {options.map((o) => <option key={o} value={o}>{o}</option>)}
         <option value="__autre__">Autre (préciser)</option>
       </select>
-      {enAutre && (
-        <input
-          style={{ ...S.input, marginTop: 4 }}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder ?? 'Préciser…'}
-        />
-      )}
+      {enAutre && <input style={{ ...S.input, marginTop: 4 }} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder ?? 'Préciser…'} />}
     </Field>
   );
 }
@@ -331,30 +395,26 @@ function Field({ label, req, full, children }: { label: string; req?: boolean; f
 
 const S: Record<string, React.CSSProperties> = {
   card: { background: '#fff', border: '1px solid #e0e0e0', borderRadius: 12, padding: '1.125rem' },
-  notice: {
-    background: '#FEF9E7',
-    border: '1px solid #F9E79F',
-    color: '#7D6608',
-    borderRadius: 10,
-    padding: '10px 14px',
-    fontSize: 12,
-    marginBottom: 16,
-    lineHeight: 1.5,
-  },
-  secTitle: {
-    fontSize: 13,
-    fontWeight: 600,
-    color: '#1A5276',
-    marginBottom: 10,
-    paddingBottom: 6,
-    borderBottom: '2px solid #AED6F1',
-  },
+  notice: { background: '#FEF9E7', border: '1px solid #F9E79F', color: '#7D6608', borderRadius: 10, padding: '10px 14px', fontSize: 12, marginBottom: 16, lineHeight: 1.5 },
+  stepper: { display: 'flex', alignItems: 'center', marginBottom: 18 },
+  stepBtn: { display: 'flex', alignItems: 'center', gap: 8, background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 },
+  stepNum: { width: 26, height: 26, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700 },
+  secTitle: { fontSize: 13, fontWeight: 600, color: '#1A5276', marginBottom: 10, paddingBottom: 6, borderBottom: '2px solid #AED6F1' },
   grid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 },
   grid3: { display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 12 },
   input: { padding: '7px 10px', borderRadius: 8, border: '1px solid #ddd', fontSize: 12, fontFamily: 'inherit', width: '100%' },
+  inputErr: { border: '1.5px solid #E74C3C', background: '#FDEDEC' },
   check: { fontSize: 12, color: '#555', display: 'flex', alignItems: 'center', gap: 6 },
-  error: { padding: '8px 12px', background: '#FDEDEC', border: '1px solid #F1948A', color: '#922B21', borderRadius: 8, fontSize: 12, marginTop: 12 },
-  success: { padding: '8px 12px', background: '#EAFAF1', border: '1px solid #A9DFBF', color: '#1E8449', borderRadius: 8, fontSize: 12, marginTop: 12 },
+  error: { padding: '8px 12px', background: '#FDEDEC', border: '1px solid #F1948A', color: '#922B21', borderRadius: 8, fontSize: 12, marginBottom: 12 },
+  success: { padding: '8px 12px', background: '#EAFAF1', border: '1px solid #A9DFBF', color: '#1E8449', borderRadius: 8, fontSize: 12, marginBottom: 12 },
+  infoBox: { padding: '8px 12px', background: '#EBF5FB', border: '1px solid #AED6F1', color: '#1A5276', borderRadius: 8, fontSize: 12, marginBottom: 12 },
   nnoNotice: { padding: '8px 12px', background: '#FDEBD0', border: '1px solid #F5CBA7', color: '#B9770E', borderRadius: 8, fontSize: 12, marginBottom: 16 },
+  resume: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 8 },
+  recapCard: { background: '#F9FBFD', border: '1px solid #e0e0e0', borderRadius: 10, padding: '12px 14px' },
+  recapTitre: { fontSize: 12, fontWeight: 700, color: '#1A5276', marginBottom: 8 },
+  recapLigne: { display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12, padding: '3px 0', borderBottom: '1px solid #eef2f5' },
+  nav: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 18, paddingTop: 14, borderTop: '1px solid #eee' },
   submit: { padding: '9px 20px', borderRadius: 8, border: 'none', background: '#1A5276', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' },
+  secondaire: { padding: '9px 18px', borderRadius: 8, border: '1px solid #1A5276', background: '#fff', color: '#1A5276', fontSize: 13, fontWeight: 600, cursor: 'pointer' },
+  brouillonBtn: { padding: '9px 16px', borderRadius: 8, border: '1px dashed #888', background: '#fff', color: '#555', fontSize: 12, fontWeight: 600, cursor: 'pointer' },
 };
