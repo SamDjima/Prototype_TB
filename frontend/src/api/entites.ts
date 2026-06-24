@@ -50,6 +50,8 @@ export const entitesApi = {
     api.get<{ entite: Record<string, unknown> }>(`/entites/${id}`).then((r) => r.data.entite),
   creer: (e: NouvelleEntite) =>
     api.post<{ entite: { id: string } }>('/entites', e).then((r) => r.data.entite),
+  modifier: (id: string, e: NouvelleEntite) =>
+    api.put<{ entite: { id: string; statut: string }; revalidationRequise?: boolean }>(`/entites/${id}`, e).then((r) => r.data),
   uploadLogo: (id: string, file: File) => {
     const fd = new FormData();
     fd.append('logo', file);

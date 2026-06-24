@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  projetsApi,
-  type ProjetListe,
-  type ActionWorkflow,
-  type DonneesReference,
-} from '../api/projets';
-import { adminApi } from '../api/admin';
+import { projetsApi, type ProjetListe, type DonneesReference } from '../api/projets';
 import { useAuth } from '../auth/AuthContext';
-import { useToast } from '../components/Toast';
-import { WorkflowSteps, StatutBadge } from '../components/WorkflowSteps';
+import { StatutBadge } from '../components/WorkflowSteps';
+import { ActionsIcones } from '../components/ActionsIcones';
+import { Jauge, tauxDecaissement } from '../components/Jauge';
+import { formatMontant } from '../lib/format';
 
 type Entite = DonneesReference['institutions'][number];
 type Vue = 'projets' | 'membres' | 'accreditees';
@@ -22,39 +18,6 @@ const FILTRES_REG_VIDES: FiltresRegistre = {
   recherche: '', secteur: '', province: '', bailleur: '', statut: '', pipeline: '', typeAction: '', annee: '',
 };
 
-interface ActionDispo {
-  action: ActionWorkflow;
-  label: string;
-  couleur: string;
-}
-
-// Détermine les actions de workflow disponibles pour une ligne, selon statut + permissions.
-function actionsDisponibles(
-  statut: string,
-  can: (p: 'projet:validate:tech' | 'projet:validate:nat') => boolean,
-): ActionDispo[] {
-  const a: ActionDispo[] = [];
-  if (statut === 'Brouillon' && can('projet:validate:tech')) {
-    a.push({ action: 'valider-tech', label: 'Valider tech.', couleur: '#1A5276' });
-  }
-  if (statut === 'Validé tech.' && can('projet:validate:nat')) {
-    a.push({ action: 'valider-nat', label: 'Valider nat. + ID', couleur: '#6C3483' });
-  }
-  if (statut === 'En attente NNO' && can('projet:validate:nat')) {
-    a.push({ action: 'valider-nat', label: 'Valider (NNO fournie)', couleur: '#6C3483' });
-  }
-  if (statut === 'Validé nat.' && can('projet:validate:nat')) {
-    a.push({ action: 'publier', label: 'Publier', couleur: '#1E8449' });
-  }
-  if (
-    (statut === 'Validé tech.' || statut === 'En attente NNO' || statut === 'Validé nat.') &&
-    (can('projet:validate:tech') || can('projet:validate:nat'))
-  ) {
-    a.push({ action: 'rejeter', label: 'Rejeter', couleur: '#922B21' });
-  }
-  return a;
-}
-
 // Icône NNO : ✓ verte si validée, ⚠ orange si requise non validée, — si non requise.
 function NnoIcon({ requise, validee }: { requise: boolean; validee: boolean }) {
   if (!requise) return <span title="NNO non requise" style={{ color: '#bbb' }}>—</span>;
@@ -63,14 +26,14 @@ function NnoIcon({ requise, validee }: { requise: boolean; validee: boolean }) {
 }
 
 const COLS_PROJETS = [
-  'ID national', 'Projet', 'Secteur', 'Province', 'Bailleur', 'Bailleur principal',
+  'ID national', 'Projet', 'Secteur', 'Province', 'Bailleur', 'Montant approuvé',
   "Partenaire d'exéc.", 'Programme', 'Code part.', 'NNO', 'Statut projet', 'Progression', 'Registre',
 ];
 
 // En-têtes triables → clé de tri (clic sur l'en-tête).
 const TRI_COLS: Record<string, keyof ProjetListe | undefined> = {
   'ID national': 'id_national', Projet: 'nom', Secteur: 'secteur', Province: 'province',
-  Bailleur: 'bailleur', Registre: 'statut_registre',
+  Bailleur: 'bailleur', 'Montant approuvé': 'montant_approuve', Registre: 'statut_registre',
 };
 
 // Liste déroulante de filtre générique.
@@ -88,12 +51,10 @@ function FSelect({ val, onCh, ph, options, labels }: {
 export function RegistrePage() {
   const { can } = useAuth();
   const nav = useNavigate();
-  const toast = useToast();
   const [vue, setVue] = useState<Vue>('projets');
   const [projets, setProjets] = useState<ProjetListe[]>([]);
   const [entites, setEntites] = useState<Entite[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [enCours, setEnCours] = useState<string | null>(null);
   const [filtres, setFiltres] = useState<FiltresRegistre>(FILTRES_REG_VIDES);
   const [tri, setTri] = useState<{ col: keyof ProjetListe; dir: 1 | -1 }>({ col: 'id_national', dir: 1 });
   const fset = <K extends keyof FiltresRegistre>(k: K, v: FiltresRegistre[K]) => setFiltres((f) => ({ ...f, [k]: v }));
@@ -105,69 +66,10 @@ export function RegistrePage() {
 
   useEffect(() => charger(), [charger]);
 
-  async function agir(p: ProjetListe, action: ActionWorkflow) {
-    setErreur(null);
-    setEnCours(p.id + action);
-    try {
-      await projetsApi.transition(p.id, action);
-      toast.succes(`Action « ${action} » appliquée à « ${p.nom} ».`);
-      charger();
-    } catch (e) {
-      const err = e as { response?: { data?: { error?: string } } };
-      const msg = err.response?.data?.error ?? 'Action refusée.';
-      setErreur(msg);
-      toast.erreur(msg);
-    } finally {
-      setEnCours(null);
-    }
-  }
-
-  async function uploadNno(p: ProjetListe, file?: File | null) {
-    if (!file) return;
-    setErreur(null);
-    try {
-      await adminApi.uploadNno(p.id, file);
-      charger();
-    } catch (e) {
-      setErreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Échec de l’upload NNO.');
-    }
-  }
-  async function validerNno(p: ProjetListe, valide: boolean) {
-    setErreur(null);
-    if (!valide) {
-      const r = await toast.confirmer({ titre: 'Rejeter la NNO', message: `Retirer la validation de la lettre NNO de « ${p.nom} » ?`, danger: true, labelConfirmer: 'Rejeter' });
-      if (!r.ok) return;
-    }
-    try {
-      await adminApi.validerNno(p.id, valide);
-      toast.succes(valide ? 'NNO validée.' : 'NNO rejetée.');
-      charger();
-    } catch {
-      toast.erreur('Échec de la validation NNO.');
-    }
-  }
-  async function supprimer(p: ProjetListe) {
-    const r = await toast.confirmer({
-      titre: 'Supprimer le projet',
-      message: `Cette action supprimera définitivement « ${p.nom} ». Un motif est requis pour la traçabilité.`,
-      danger: true,
-      champMotif: true,
-      labelConfirmer: 'Supprimer',
-    });
-    if (!r.ok || !r.motif) return;
-    setErreur(null);
-    try {
-      await adminApi.supprimerProjet(p.id, r.motif);
-      toast.succes(`Projet « ${p.nom} » supprimé.`);
-      charger();
-    } catch (e) {
-      const msg = (e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Suppression impossible.';
-      setErreur(msg);
-      toast.erreur(msg);
-    }
-  }
-
-  const canValider = (p: 'projet:validate:tech' | 'projet:validate:nat') => can(p);
+  // Les actions (validation, NNO, suppression) sont désormais sur la fiche projet (Mod 6).
+  // Le crayon ✏️ n'apparaît que si l'utilisateur dispose d'au moins une action.
+  const peutModifier =
+    can('projet:validate:tech') || can('projet:validate:nat') || can('nno:manage') || can('projet:delete');
 
   // Options de filtres déduites des données (déjà scopées RBAC côté serveur).
   const opt = (sel: (p: ProjetListe) => string | null | undefined) =>
@@ -208,7 +110,8 @@ export function RegistrePage() {
     const cols: [string, keyof ProjetListe][] = [
       ['ID national', 'id_national'], ['Projet', 'nom'], ['Secteur', 'secteur'], ['Province', 'province'],
       ['Bailleur', 'bailleur'], ['Pipeline', 'pipeline'], ['Type action', 'type_action'],
-      ['Statut registre', 'statut_registre'], ['Engagé', 'montant_engage'], ['Décaissé', 'montant_decaisse'],
+      ['Statut registre', 'statut_registre'], ['Engagé', 'montant_engage'],
+      ['Approuvé', 'montant_approuve'], ['Décaissé', 'montant_decaisse'],
     ];
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const lignes = [cols.map((c) => c[0]).join(';'), ...projetsTries.map((p) => cols.map((c) => esc(p[c[1]])).join(';'))];
@@ -220,10 +123,8 @@ export function RegistrePage() {
     URL.revokeObjectURL(a.href);
   }
 
-  const colonneActions =
-    can('nno:manage') ||
-    can('projet:delete') ||
-    projets.some((p) => actionsDisponibles(p.statut_registre, canValider).length);
+  // La colonne « Actions » (icônes 👁️/✏️) est toujours présente : 👁️ ouvre la fiche.
+  const colonneActions = true;
 
   const membres = entites.filter((e) => e.statut_membre_agadev);
   const accreditees = entites.filter((e) => e.statut_accreditee);
@@ -287,9 +188,7 @@ export function RegistrePage() {
             </tr>
           </thead>
           <tbody>
-            {projetsTries.map((p) => {
-              const actions = actionsDisponibles(p.statut_registre, canValider);
-              return (
+            {projetsTries.map((p) => (
                 <tr key={p.id}>
                   <td style={{ ...S.td, ...S.stickTd0 }}><span style={S.pid}>{p.id_national ?? '—'}</span></td>
                   <td style={{ ...S.td, ...S.stickTd1 }}>
@@ -300,7 +199,7 @@ export function RegistrePage() {
                   <td style={S.td}>{p.secteur}</td>
                   <td style={S.td}>{p.province}</td>
                   <td style={S.td}>{p.bailleur ?? '—'}</td>
-                  <td style={S.td}>{p.bailleur_principal ?? '—'}</td>
+                  <td style={S.td}>{formatMontant(p.montant_approuve, true)}</td>
                   <td style={S.td}>{p.partenaire_execution ?? '—'}</td>
                   <td style={S.td}>{p.programme ?? '—'}</td>
                   <td style={S.td}>
@@ -310,51 +209,17 @@ export function RegistrePage() {
                     <NnoIcon requise={p.nno_requise} validee={p.nno_validee} />
                   </td>
                   <td style={S.td}><StatutBadge statut={p.statut_projet} /></td>
-                  <td style={S.td}><WorkflowSteps statut={p.statut_registre} /></td>
+                  <td style={S.td}><Jauge pct={tauxDecaissement(p.montant_decaisse, p.montant_approuve)} /></td>
                   <td style={S.td}><StatutBadge statut={p.statut_registre} /></td>
-                  {colonneActions && (
-                    <td style={S.td}>
-                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                        {actions.map((act) => (
-                          <button
-                            key={act.action}
-                            disabled={enCours === p.id + act.action}
-                            onClick={() => agir(p, act.action)}
-                            style={{ ...S.actionBtn, background: act.couleur }}
-                          >
-                            {enCours === p.id + act.action ? '…' : act.label}
-                          </button>
-                        ))}
-                        {can('nno:manage') && p.nno_requise && (
-                          <>
-                            <label style={{ ...S.actionBtn, background: '#5D6D7E', display: 'inline-block' }}>
-                              NNO PDF
-                              <input
-                                type="file"
-                                accept="application/pdf"
-                                style={{ display: 'none' }}
-                                onChange={(e) => uploadNno(p, e.target.files?.[0])}
-                              />
-                            </label>
-                            <button
-                              style={{ ...S.actionBtn, background: p.nno_validee ? '#922B21' : '#1E8449' }}
-                              onClick={() => validerNno(p, !p.nno_validee)}
-                            >
-                              {p.nno_validee ? 'Rejeter NNO' : 'Valider NNO'}
-                            </button>
-                          </>
-                        )}
-                        {can('projet:delete') && (
-                          <button style={{ ...S.actionBtn, background: '#922B21' }} onClick={() => supprimer(p)}>
-                            Supprimer
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  )}
+                  <td style={S.td}>
+                    <ActionsIcones
+                      onVoir={() => nav(`/projets/${p.id}`)}
+                      onModifier={() => nav(`/projets/${p.id}?action=1`)}
+                      peutModifier={peutModifier}
+                    />
+                  </td>
                 </tr>
-              );
-            })}
+            ))}
             {projetsTries.length === 0 && (
               <tr>
                 <td style={S.td} colSpan={COLS_PROJETS.length + (colonneActions ? 1 : 0)}>

@@ -1,11 +1,10 @@
-// Miroir de backend/src/rbac.ts (briefing Phase 2 v3.0, §2B).
+// Miroir de backend/src/rbac.ts — 6 rôles (« charge_suivi » supprimé).
 export type Role =
   | 'admin'
   | 'dg'
   | 'dso'
   | 'point_focal'
   | 'referent'
-  | 'charge_suivi'
   | 'bailleur';
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -13,7 +12,6 @@ export const ROLE_LABELS: Record<Role, string> = {
   dg: 'Directeur Général',
   dso: 'DSO · Cellule AGADEV',
   point_focal: 'Point Focal Climat',
-  charge_suivi: 'Chargé de suivi',
   referent: 'Référent projet',
   bailleur: 'Bailleur FVC',
 };

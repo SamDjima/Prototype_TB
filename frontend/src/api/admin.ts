@@ -73,6 +73,16 @@ export interface RefItem {
 
 export type RefTable = 'bailleurs' | 'secteurs' | 'programmes' | 'partenaires_execution';
 
+export interface Province {
+  id: number;
+  province: string;
+  code: string;
+  chef_lieu: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  couleur?: string | null;
+}
+
 export const adminApi = {
   stats: () => api.get<{ stats: AdminStats }>('/admin/stats').then((r) => r.data.stats),
   alertes: () => api.get<{ alertes: Alerte[]; count: number }>('/admin/alertes').then((r) => r.data.alertes),
@@ -96,6 +106,12 @@ export const adminApi = {
   refMaj: (t: RefTable, id: number, body: Partial<RefItem>) =>
     api.put(`/referentiels/${t}/${id}`, body).then((r) => r.data),
   refSuppr: (t: RefTable, id: number) => api.delete(`/referentiels/${t}/${id}`).then((r) => r.data),
+
+  // Provinces / zones géographiques (Mod 23)
+  provList: () => api.get<{ items: Province[] }>('/referentiels/provinces').then((r) => r.data.items),
+  provCreer: (body: Partial<Province>) => api.post('/referentiels/provinces', body).then((r) => r.data),
+  provMaj: (id: number, body: Partial<Province>) => api.put(`/referentiels/provinces/${id}`, body).then((r) => r.data),
+  provSuppr: (id: number) => api.delete(`/referentiels/provinces/${id}`).then((r) => r.data),
 
   // Registre / NNO (gestion)
   supprimerProjet: (id: string, commentaire: string) =>

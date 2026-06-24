@@ -8,6 +8,7 @@ import {
 } from '../api/entites';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
+import { ActionsIcones } from '../components/ActionsIcones';
 
 const VIDE: NouvelleEntite = {
   nom: '',
@@ -38,7 +39,12 @@ export function EntitesPage() {
 
   const peutCreer = can('entite:create');
   const peutValider = can('entite:validate');
-  const peutGerer = can('entite:manage') || can('entite:edit:own');
+  const peutSupprimer = can('entite:manage'); // PF ne peut pas supprimer (Mod 21)
+  const peutModifier = peutValider || peutSupprimer;
+  const [fCat, setFCat] = useState('');
+  const [fMembre, setFMembre] = useState('');   // '', 'oui', 'non'
+  const [fBailleur, setFBailleur] = useState(''); // '', 'oui' (catégorie Bailleur de fonds)
+  const [sel, setSel] = useState<string | null>(null); // entité dont le panneau d'actions est ouvert
 
   const charger = useCallback(() => {
     entitesApi.liste().then(setEntites).catch(() => setErreur('Impossible de charger les entités.'));
@@ -100,15 +106,43 @@ export function EntitesPage() {
     }
   }
 
+  const categories = [...new Set(entites.map((e) => e.categorie ?? e.type).filter(Boolean))].sort() as string[];
+  const entitesFiltres = entites.filter((e) => {
+    if (fCat && (e.categorie ?? e.type) !== fCat) return false;
+    if (fMembre === 'oui' && !e.statut_membre_agadev) return false;
+    if (fMembre === 'non' && e.statut_membre_agadev) return false;
+    if (fBailleur === 'oui' && (e.categorie ?? '') !== 'Bailleur de fonds') return false;
+    return true;
+  });
+  const filtreActif = !!(fCat || fMembre || fBailleur);
+
   return (
     <div style={S.card}>
       <div style={S.head}>
-        <div style={S.cardTitle}>Entités · {entites.length}</div>
+        <div style={S.cardTitle}>Entités · {entitesFiltres.length}{filtreActif ? ` / ${entites.length}` : ''}</div>
         {peutCreer && (
           <button style={S.primary} onClick={() => setFormOuvert((o) => !o)}>
             {formOuvert ? 'Fermer' : '+ Nouvelle entité'}
           </button>
         )}
+      </div>
+
+      {/* Filtres (Mod 20) — accessibles à tous les profils du module */}
+      <div style={S.filtres}>
+        <select style={S.fSelect} value={fCat} onChange={(e) => setFCat(e.target.value)}>
+          <option value="">Catégorie (toutes)</option>
+          {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+        <select style={S.fSelect} value={fMembre} onChange={(e) => setFMembre(e.target.value)}>
+          <option value="">Membre AGADEV/AND (tous)</option>
+          <option value="oui">Membre</option>
+          <option value="non">Non membre</option>
+        </select>
+        <select style={S.fSelect} value={fBailleur} onChange={(e) => setFBailleur(e.target.value)}>
+          <option value="">Bailleur (tous)</option>
+          <option value="oui">Bailleurs de fonds</option>
+        </select>
+        {filtreActif && <button style={S.resetBtn} onClick={() => { setFCat(''); setFMembre(''); setFBailleur(''); }}>Réinitialiser ×</button>}
       </div>
 
       {erreur && <div style={S.error}>{erreur}</div>}
@@ -165,56 +199,83 @@ export function EntitesPage() {
       <table style={S.table}>
         <thead>
           <tr>
-            {['Logo', 'Entité', 'Catégorie', 'Membre AGADEV/AND', 'Accréditée', 'Validation'].map((h) => (
+            {['Logo', 'Entité', 'Catégorie', 'Membre AGADEV/AND', 'Accréditée', 'Actions'].map((h) => (
               <th key={h} style={S.th}>{h}</th>
             ))}
-            {peutGerer && <th style={S.th}></th>}
           </tr>
         </thead>
         <tbody>
-          {entites.map((e) => (
-            <tr key={e.id}>
-              <td style={S.td}>
-                {e.logo_url ? (
-                  <img src={`${API_ORIGINE}${e.logo_url}`} alt="" style={{ width: 28, height: 28, objectFit: 'contain', borderRadius: 4 }} />
-                ) : (
-                  <span style={{ color: '#ccc' }}>—</span>
-                )}
-              </td>
-              <td style={S.td}>
-                <div style={{ fontWeight: 600 }}>{e.nom}</div>
-                {e.ministere_tutelle && <div style={{ fontSize: 10, color: '#888' }}>{e.ministere_tutelle}</div>}
-              </td>
-              <td style={S.td}>{e.categorie ?? e.type}</td>
-              <td style={S.td}><Pastille on={e.statut_membre_agadev} /></td>
-              <td style={S.td}><Pastille on={e.statut_accreditee} /></td>
-              <td style={S.td}>
-                {peutValider ? (
-                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                    <button style={btn(e.statut_membre_agadev)} onClick={() => valider(e, 'membre', !e.statut_membre_agadev)}>
-                      {e.statut_membre_agadev ? 'Retirer membre' : 'Valider membre'}
-                    </button>
-                    <button style={btn(e.statut_accreditee)} onClick={() => valider(e, 'accreditee', !e.statut_accreditee)}>
-                      {e.statut_accreditee ? 'Retirer accréd.' : 'Accréditer'}
-                    </button>
-                  </div>
-                ) : (
-                  <span style={{ color: '#bbb', fontSize: 11 }}>—</span>
-                )}
-              </td>
-              {peutGerer && (
-                <td style={S.td}>
-                  <button style={S.danger} onClick={() => supprimer(e)}>Supprimer</button>
-                </td>
-              )}
-            </tr>
+          {entitesFiltres.map((e) => (
+            <FragmentEntite key={e.id} e={e}
+              ouvert={sel === e.id}
+              peutValider={peutValider}
+              peutSupprimer={peutSupprimer}
+              peutModifier={peutModifier}
+              onVoir={() => setSel(sel === e.id ? null : e.id)}
+              onModifier={() => setSel(sel === e.id ? null : e.id)}
+              onValider={(champ, val) => valider(e, champ, val)}
+              onSupprimer={() => supprimer(e)}
+            />
           ))}
-          {entites.length === 0 && (
-            <tr><td style={S.td} colSpan={peutGerer ? 7 : 6}>Aucune entité.</td></tr>
+          {entitesFiltres.length === 0 && (
+            <tr><td style={S.td} colSpan={6}>{entites.length === 0 ? 'Aucune entité.' : 'Aucune entité ne correspond aux filtres.'}</td></tr>
           )}
         </tbody>
       </table>
     </div>
+  );
+}
+
+// Ligne d'entité + panneau d'actions repliable (👁️/✏️, Mod 21).
+function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutModifier, onVoir, onModifier, onValider, onSupprimer }: {
+  e: EntiteListe; ouvert: boolean; peutValider: boolean; peutSupprimer: boolean; peutModifier: boolean;
+  onVoir: () => void; onModifier: () => void; onValider: (c: 'membre' | 'accreditee', v: boolean) => void; onSupprimer: () => void;
+}) {
+  return (
+    <>
+      <tr>
+        <td style={S.td}>
+          {e.logo_url ? <img src={`${API_ORIGINE}${e.logo_url}`} alt="" style={{ width: 28, height: 28, objectFit: 'contain', borderRadius: 4 }} /> : <span style={{ color: '#ccc' }}>—</span>}
+        </td>
+        <td style={S.td}>
+          <div style={{ fontWeight: 600 }}>{e.nom}</div>
+          {e.ministere_tutelle && <div style={{ fontSize: 10, color: '#888' }}>{e.ministere_tutelle}</div>}
+        </td>
+        <td style={S.td}>{e.categorie ?? e.type}</td>
+        <td style={S.td}><Pastille on={e.statut_membre_agadev} /></td>
+        <td style={S.td}><Pastille on={e.statut_accreditee} /></td>
+        <td style={S.td}>
+          <ActionsIcones onVoir={onVoir} onModifier={onModifier} peutModifier={peutModifier} titreVoir="Voir l'entité" titreModifier="Valider / gérer" />
+        </td>
+      </tr>
+      {ouvert && (
+        <tr>
+          <td colSpan={6} style={{ ...S.td, background: '#F9FBFD' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 12, marginBottom: peutModifier ? 10 : 0 }}>
+              <div><strong>Statut :</strong> {e.statut ?? '—'}</div>
+              <div><strong>Catégorie :</strong> {e.categorie ?? e.type}</div>
+              <div><strong>Membre AGADEV/AND :</strong> {e.statut_membre_agadev ? 'Oui' : 'Non'}</div>
+              <div><strong>Accréditée :</strong> {e.statut_accreditee ? 'Oui' : 'Non'}</div>
+            </div>
+            {(peutValider || peutSupprimer) && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {peutValider && (
+                  <>
+                    <button style={btn(e.statut_membre_agadev)} onClick={() => onValider('membre', !e.statut_membre_agadev)}>
+                      {e.statut_membre_agadev ? 'Retirer membre' : 'Valider membre'}
+                    </button>
+                    <button style={btn(e.statut_accreditee)} onClick={() => onValider('accreditee', !e.statut_accreditee)}>
+                      {e.statut_accreditee ? 'Retirer accréd.' : 'Accréditer'}
+                    </button>
+                  </>
+                )}
+                {peutSupprimer && <button style={S.danger} onClick={onSupprimer}>Supprimer</button>}
+              </div>
+            )}
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 
@@ -252,6 +313,9 @@ const S: Record<string, React.CSSProperties> = {
   card: { background: '#fff', border: '1px solid #e0e0e0', borderRadius: 12, padding: '.875rem 1.125rem', overflowX: 'auto' },
   head: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   cardTitle: { fontSize: 13, fontWeight: 600, color: '#555' },
+  filtres: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 },
+  fSelect: { padding: '6px 9px', borderRadius: 8, border: '1px solid #ddd', fontSize: 12, fontFamily: 'inherit', background: '#fff' },
+  resetBtn: { padding: '6px 12px', borderRadius: 16, border: '1px solid #1A5276', background: '#fff', color: '#1A5276', fontSize: 11, cursor: 'pointer' },
   form: { border: '1px solid #eee', borderRadius: 10, padding: '12px 14px', marginBottom: 16, background: '#fafbfc' },
   secTitle: { fontSize: 12, fontWeight: 600, color: '#1A5276', margin: '6px 0 8px', paddingBottom: 4, borderBottom: '2px solid #AED6F1' },
   grid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 8 },

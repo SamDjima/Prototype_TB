@@ -1,23 +1,88 @@
-import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { projetsApi, type ProjetDetail, type SuiviHisto } from '../api/projets';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { projetsApi, type ProjetDetail, type SuiviHisto, type ActionWorkflow } from '../api/projets';
+import { adminApi } from '../api/admin';
+import { useAuth } from '../auth/AuthContext';
+import { useToast } from '../components/Toast';
 import { WorkflowSteps, StatutBadge, STATUT_LABELS, ETAPES_PROJET } from '../components/WorkflowSteps';
+import { Jauge, tauxDecaissement } from '../components/Jauge';
 import { formatMontant, formatNombre } from '../lib/format';
+
+interface ActionDispo { action: ActionWorkflow; label: string; couleur: string; }
+function actionsDisponibles(statut: string, can: (p: 'projet:validate:tech' | 'projet:validate:nat') => boolean): ActionDispo[] {
+  const a: ActionDispo[] = [];
+  if (statut === 'Brouillon' && can('projet:validate:tech')) a.push({ action: 'valider-tech', label: 'Valider tech.', couleur: '#1A5276' });
+  if (statut === 'Validé tech.' && can('projet:validate:nat')) a.push({ action: 'valider-nat', label: 'Valider nat. + ID', couleur: '#6C3483' });
+  if (statut === 'En attente NNO' && can('projet:validate:nat')) a.push({ action: 'valider-nat', label: 'Valider (NNO fournie)', couleur: '#6C3483' });
+  if (statut === 'Validé nat.' && can('projet:validate:nat')) a.push({ action: 'publier', label: 'Publier', couleur: '#1E8449' });
+  if ((statut === 'Validé tech.' || statut === 'En attente NNO' || statut === 'Validé nat.') && (can('projet:validate:tech') || can('projet:validate:nat')))
+    a.push({ action: 'rejeter', label: 'Rejeter', couleur: '#922B21' });
+  return a;
+}
 
 export function FicheProjetPage() {
   const { id } = useParams<{ id: string }>();
+  const [params] = useSearchParams();
   const nav = useNavigate();
+  const { can } = useAuth();
+  const toast = useToast();
   const [projet, setProjet] = useState<ProjetDetail | null>(null);
   const [suivis, setSuivis] = useState<SuiviHisto[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [enCours, setEnCours] = useState(false);
+  const actionsRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  const charger = useCallback(() => {
     if (!id) return;
-    projetsApi
-      .fiche(id)
+    projetsApi.fiche(id)
       .then((d) => { setProjet(d.projet); setSuivis(d.suivis); })
       .catch((e) => setErreur(e?.response?.data?.error ?? 'Projet introuvable.'));
   }, [id]);
+  useEffect(() => charger(), [charger]);
+
+  // Le crayon (✏️) ouvre la fiche avec ?action=1 → on défile vers le panneau d'actions.
+  useEffect(() => {
+    if (projet && params.get('action')) actionsRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [projet, params]);
+
+  async function agir(action: ActionWorkflow) {
+    if (!id) return;
+    let commentaire: string | undefined;
+    if (action === 'rejeter') {
+      const r = await toast.confirmer({ titre: 'Rejeter le projet', message: `Renvoyer « ${projet?.nom} » au brouillon ?`, danger: true, champMotif: true, motifLabel: 'Motif du rejet', labelConfirmer: 'Rejeter' });
+      if (!r.ok) return;
+      commentaire = r.motif;
+    }
+    setEnCours(true);
+    try {
+      await projetsApi.transition(id, action, commentaire);
+      toast.succes('Projet mis à jour.');
+      charger();
+    } catch (e) {
+      toast.erreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Action refusée.');
+    } finally { setEnCours(false); }
+  }
+  async function uploadNno(file?: File | null) {
+    if (!file || !id) return;
+    try { await adminApi.uploadNno(id, file); toast.succes('Lettre NNO téléversée.'); charger(); }
+    catch (e) { toast.erreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Échec de l’upload NNO.'); }
+  }
+  async function validerNno(valide: boolean) {
+    if (!id) return;
+    if (!valide) {
+      const r = await toast.confirmer({ titre: 'Rejeter la NNO', message: 'Retirer la validation de la lettre NNO ?', danger: true, labelConfirmer: 'Rejeter' });
+      if (!r.ok) return;
+    }
+    try { await adminApi.validerNno(id, valide); toast.succes(valide ? 'NNO validée.' : 'NNO rejetée.'); charger(); }
+    catch { toast.erreur('Échec de la validation NNO.'); }
+  }
+  async function supprimer() {
+    if (!id) return;
+    const r = await toast.confirmer({ titre: 'Supprimer le projet', message: `Supprimer définitivement « ${projet?.nom} » ?`, danger: true, champMotif: true, labelConfirmer: 'Supprimer' });
+    if (!r.ok || !r.motif) return;
+    try { await adminApi.supprimerProjet(id, r.motif); toast.succes('Projet supprimé.'); nav('/registre'); }
+    catch (e) { toast.erreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Suppression impossible.'); }
+  }
 
   if (erreur) {
     return (
@@ -29,16 +94,16 @@ export function FicheProjetPage() {
   }
   if (!projet) return <div style={{ color: '#888', padding: '1rem' }}>Chargement de la fiche…</div>;
 
-  const engage = Number(projet.montant_engage);
-  const decaisse = Number(projet.montant_decaisse);
-  const taux = engage > 0 ? Math.round((decaisse / engage) * 100) : 0;
-  const nom = (p?: string | null, n?: string | null) => [p, n].filter(Boolean).join(' ') || '—';
+  const taux = tauxDecaissement(projet.montant_decaisse, projet.montant_approuve);
+  const actions = actionsDisponibles(projet.statut_registre, (p) => can(p));
+  const peutNno = can('nno:manage') && projet.nno_requise;
+  const peutSuppr = can('projet:delete');
+  const aDesActions = actions.length > 0 || peutNno || peutSuppr;
 
   return (
     <>
       <button style={S.retour} onClick={() => nav('/registre')}>← Retour au registre</button>
 
-      {/* En-tête */}
       <div style={S.entete}>
         <div>
           <div style={{ fontSize: 11, color: '#888' }}>{projet.id_national ?? 'Sans identifiant national'}</div>
@@ -50,11 +115,7 @@ export function FicheProjetPage() {
             <span style={S.chip}>{projet.pipeline === 'actif_finance' ? 'Actif (financé)' : 'Amont (non financé)'}</span>
             {projet.est_fvc && <span style={{ ...S.chip, background: '#F4ECF7', color: '#6C3483' }}>FVC</span>}
             {projet.est_redd && <span style={{ ...S.chip, background: '#FDEDEC', color: '#922B21' }}>REDD+</span>}
-            {projet.nno_requise && (
-              <span style={{ ...S.chip, background: '#FDEBD0', color: '#B9770E' }}>
-                NNO {projet.nno_validee ? '✓ validée' : 'requise'}
-              </span>
-            )}
+            {projet.nno_requise && <span style={{ ...S.chip, background: '#FDEBD0', color: '#B9770E' }}>NNO {projet.nno_validee ? '✓ validée' : 'requise'}</span>}
           </div>
         </div>
         <div style={{ minWidth: 220 }}>
@@ -66,39 +127,31 @@ export function FicheProjetPage() {
       {projet.description && <div style={S.desc}>{projet.description}</div>}
 
       <div style={S.cols}>
-        {/* Identification */}
         <div style={S.card}>
           <div style={S.titre}>Identification</div>
           <Ligne k="ID national" v={projet.id_national ?? '—'} />
-          <Ligne k="Bailleur" v={projet.bailleur_nom ?? projet.bailleur_principal ?? '—'} />
+          <Ligne k="Bailleur" v={projet.bailleur_nom ?? '—'} />
           <Ligne k="Institution déclarante" v={projet.institution_nom} />
-          <Ligne k="Référent" v={nom(projet.referent_prenom, projet.referent_nom)} />
-          <Ligne k="Chargé de suivi" v={nom(projet.cs_prenom, projet.cs_nom)} />
+          <Ligne k="Bénéficiaire" v={projet.beneficiaire ?? '—'} />
           <Ligne k="Type d'action" v={projet.type_action ?? '—'} />
           <Ligne k="Programme" v={projet.programme ?? '—'} />
           <Ligne k="Partenaire d'exécution" v={projet.partenaire_execution ?? '—'} />
           <Ligne k="Code partenaire" v={projet.code_partenaire ?? '—'} />
         </div>
 
-        {/* Financement */}
         <div style={S.card}>
           <div style={S.titre}>Financement</div>
           <Ligne k="Engagé" v={formatMontant(projet.montant_engage)} />
           <Ligne k="Approuvé" v={formatMontant(projet.montant_approuve)} />
           <Ligne k="Décaissé" v={formatMontant(projet.montant_decaisse)} />
-          <Ligne k="Taux de décaissement" v={`${taux}%`} />
-          <div style={{ margin: '8px 0' }}>
-            <div style={S.barreFond}><div style={{ ...S.barre, width: `${Math.min(100, taux)}%` }} /></div>
-          </div>
-          <div style={S.titre}>Rôles des entités</div>
-          <Ligne k="Exécution" v={projet.entite_execution_nom ?? '—'} />
-          <Ligne k="Supervision" v={projet.entite_supervision_nom ?? '—'} />
-          <Ligne k="Bénéficiaire" v={projet.entite_beneficiaire_nom ?? '—'} />
-          <Ligne k="Responsable risques" v={projet.entite_responsable_risques_nom ?? '—'} />
+          <div style={{ margin: '8px 0' }}><Jauge pct={taux} large /></div>
+          <div style={S.titre}>Référent projet</div>
+          <Ligne k="Nom" v={projet.referent_nom ?? '—'} />
+          <Ligne k="Contact" v={projet.referent_tel ?? '—'} />
+          <Ligne k="Email" v={projet.referent_email ?? '—'} />
         </div>
       </div>
 
-      {/* Historique de suivi */}
       <div style={S.card}>
         <div style={S.titre}>Historique du suivi trimestriel · {suivis.length}</div>
         <table style={S.table}>
@@ -119,6 +172,32 @@ export function FicheProjetPage() {
           </tbody>
         </table>
       </div>
+
+      {/* Panneau d'actions contextuel (Mod 6) — selon profil et statut */}
+      {aDesActions && (
+        <div style={{ ...S.card, borderColor: '#AED6F1' }} ref={actionsRef}>
+          <div style={S.titre}>Actions disponibles</div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            {actions.map((act) => (
+              <button key={act.action} disabled={enCours} onClick={() => agir(act.action)} style={{ ...S.actionBtn, background: act.couleur }}>
+                {act.label}
+              </button>
+            ))}
+            {peutNno && (
+              <>
+                <label style={{ ...S.actionBtn, background: '#5D6D7E' }}>
+                  Téléverser NNO (PDF)
+                  <input type="file" accept="application/pdf" style={{ display: 'none' }} onChange={(e) => uploadNno(e.target.files?.[0])} />
+                </label>
+                <button style={{ ...S.actionBtn, background: projet.nno_validee ? '#922B21' : '#1E8449' }} onClick={() => validerNno(!projet.nno_validee)}>
+                  {projet.nno_validee ? 'Rejeter NNO' : 'Valider NNO'}
+                </button>
+              </>
+            )}
+            {peutSuppr && <button style={{ ...S.actionBtn, background: '#922B21' }} onClick={supprimer}>Supprimer</button>}
+          </div>
+        </div>
+      )}
     </>
   );
 }
@@ -138,14 +217,13 @@ const S: Record<string, React.CSSProperties> = {
   chip: { fontSize: 10, padding: '2px 9px', borderRadius: 12, fontWeight: 600, background: '#EBF5FB', color: '#1A5276' },
   desc: { background: '#fff', border: '1px solid #e0e0e0', borderRadius: 10, padding: '10px 14px', fontSize: 13, color: '#555', marginBottom: '.6rem', lineHeight: 1.5 },
   cols: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: '.6rem' },
-  card: { background: '#fff', border: '1px solid #e0e0e0', borderRadius: 12, padding: '1rem 1.2rem' },
+  card: { background: '#fff', border: '1px solid #e0e0e0', borderRadius: 12, padding: '1rem 1.2rem', marginBottom: '.6rem' },
   titre: { fontSize: 12, fontWeight: 700, color: '#1A5276', margin: '4px 0 8px', paddingBottom: 5, borderBottom: '2px solid #AED6F1' },
   ligne: { display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12, padding: '4px 0', borderBottom: '1px solid #f2f5f7' },
-  barreFond: { background: '#eee', borderRadius: 6, height: 10, overflow: 'hidden' },
-  barre: { height: '100%', background: '#1E8449' },
   table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
   th: { padding: '8px 9px', textAlign: 'left', fontWeight: 600, color: '#666', borderBottom: '1px solid #e0e0e0', background: '#f9f9f9', fontSize: 11, whiteSpace: 'nowrap' },
   td: { padding: '8px 9px', borderBottom: '1px solid #f0f0f0' },
   miniBadge: { fontSize: 10, padding: '2px 8px', borderRadius: 12, fontWeight: 600, background: '#F2F3F4', color: '#5D6D7E', whiteSpace: 'nowrap' },
+  actionBtn: { fontSize: 12, padding: '7px 14px', borderRadius: 8, border: 'none', color: '#fff', cursor: 'pointer', fontWeight: 600, display: 'inline-block' },
   error: { padding: '10px 14px', background: '#FDEDEC', border: '1px solid #F1948A', color: '#922B21', borderRadius: 8, fontSize: 13, marginBottom: 10 },
 };

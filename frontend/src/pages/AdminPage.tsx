@@ -1,29 +1,30 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   adminApi,
-  type AdminStats,
   type Alerte,
   type AuditEntree,
   type Utilisateur,
   type NouvelUtilisateur,
   type RefItem,
   type RefTable,
+  type Province,
 } from '../api/admin';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { ROLE_LABELS, type Role } from '../auth/types';
 
-const ROLES: Role[] = ['admin', 'dg', 'dso', 'point_focal', 'referent', 'charge_suivi', 'bailleur'];
-type Onglet = 'dashboard' | 'users' | 'referentiels';
+const ROLES: Role[] = ['admin', 'dg', 'dso', 'point_focal', 'referent', 'bailleur'];
+type Onglet = 'audit' | 'users' | 'referentiels' | 'provinces';
 
 export function AdminPage() {
   const { can, user } = useAuth();
-  const [onglet, setOnglet] = useState<Onglet>('dashboard');
+  const [onglet, setOnglet] = useState<Onglet>('audit');
 
   const onglets: { cle: Onglet; label: string; visible: boolean }[] = [
-    { cle: 'dashboard', label: 'Tableau de bord', visible: can('admin:dashboard') },
+    { cle: 'audit', label: 'Journal d’audit', visible: can('admin:dashboard') },
     { cle: 'users', label: 'Utilisateurs', visible: can('admin:users') },
     { cle: 'referentiels', label: 'Référentiels', visible: can('referentiel:manage') },
+    { cle: 'provinces', label: 'Zones géographiques / Provinces', visible: can('referentiel:manage') },
   ];
   const visibles = onglets.filter((o) => o.visible);
   const actif = visibles.some((o) => o.cle === onglet) ? onglet : visibles[0]?.cle;
@@ -37,45 +38,26 @@ export function AdminPage() {
           </button>
         ))}
       </div>
-      {actif === 'dashboard' && <Dashboard />}
+      {actif === 'audit' && <JournalAudit />}
       {actif === 'users' && <Users moiId={user?.id ?? ''} />}
       {actif === 'referentiels' && <Referentiels />}
+      {actif === 'provinces' && <Provinces />}
     </div>
   );
 }
 
-// ---------------------------------------------------------------- Dashboard
-function Dashboard() {
-  const [stats, setStats] = useState<AdminStats | null>(null);
+// ---------------------------------------------------------- Journal d'audit (Mod 1/13)
+function JournalAudit() {
   const [alertes, setAlertes] = useState<Alerte[]>([]);
   const [audit, setAudit] = useState<AuditEntree[]>([]);
 
   useEffect(() => {
-    adminApi.stats().then(setStats).catch(() => {});
     adminApi.alertes().then(setAlertes).catch(() => {});
-    adminApi.audit(40).then(setAudit).catch(() => {});
+    adminApi.audit(50).then(setAudit).catch(() => {});
   }, []);
-
-  const cartes: [string, number | undefined, string][] = [
-    ['Utilisateurs actifs', stats?.utilisateurs_actifs, '#1A5276'],
-    ['Projets actifs', stats?.projets_actifs, '#1E8449'],
-    ['Projets en attente', stats?.projets_en_attente, '#B9770E'],
-    ['En attente NNO', stats?.projets_attente_nno, '#E67E22'],
-    ['NNO à fournir', stats?.nno_en_attente, '#922B21'],
-    ['Entités non membres', stats?.entites_non_membres, '#6C3483'],
-  ];
 
   return (
     <>
-      <div style={S.cards}>
-        {cartes.map(([label, val, c]) => (
-          <div key={label} style={{ ...S.kpi, borderTop: `3px solid ${c}` }}>
-            <div style={{ ...S.kpiVal, color: c }}>{val ?? '—'}</div>
-            <div style={S.kpiLabel}>{label}</div>
-          </div>
-        ))}
-      </div>
-
       <div style={S.card}>
         <div style={S.cardTitle}>⚠ Alertes — projets actifs sans suivi récent ({alertes.length})</div>
         <table style={S.table}>
@@ -283,6 +265,66 @@ function Referentiels() {
             </tr>
           ))}
           {items.length === 0 && <tr><td style={S.td} colSpan={6}>Aucune entrée.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------- Provinces / zones géo. (Mod 23)
+function Provinces() {
+  const toast = useToast();
+  const [items, setItems] = useState<Province[]>([]);
+  const [form, setForm] = useState({ province: '', code: '', chef_lieu: '' });
+  const [editId, setEditId] = useState<number | null>(null);
+
+  const charger = useCallback(() => { adminApi.provList().then(setItems).catch(() => {}); }, []);
+  useEffect(() => charger(), [charger]);
+
+  function reset() { setForm({ province: '', code: '', chef_lieu: '' }); setEditId(null); }
+  async function soumettre(e: FormEvent) {
+    e.preventDefault();
+    if (!form.province || !form.code || !form.chef_lieu) { toast.erreur('Province, code et chef-lieu sont requis.'); return; }
+    try {
+      if (editId) { await adminApi.provMaj(editId, form); toast.succes('Province modifiée.'); }
+      else { await adminApi.provCreer(form); toast.succes('Province ajoutée.'); }
+      reset(); charger();
+    } catch (e2) { toast.erreur((e2 as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Échec.'); }
+  }
+  async function supprimer(p: Province) {
+    const r = await toast.confirmer({ titre: 'Supprimer la province', message: `Supprimer « ${p.province} » ? Impossible si des projets y sont rattachés.`, danger: true, labelConfirmer: 'Supprimer' });
+    if (!r.ok) return;
+    try { await adminApi.provSuppr(p.id); toast.succes('Province supprimée.'); charger(); }
+    catch (e) { toast.erreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Province référencée : suppression impossible.'); }
+  }
+
+  return (
+    <div style={S.card}>
+      <div style={S.cardTitle}>Provinces · {items.length} <span style={{ fontWeight: 400, color: '#888' }}>— alimentent le sélecteur « Province » de la déclaration</span></div>
+      <form onSubmit={soumettre} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 12 }}>
+        <input style={S.input} placeholder="Province" value={form.province} onChange={(e) => setForm({ ...form, province: e.target.value })} />
+        <input style={{ ...S.input, maxWidth: 90 }} placeholder="Code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
+        <input style={S.input} placeholder="Chef-lieu" value={form.chef_lieu} onChange={(e) => setForm({ ...form, chef_lieu: e.target.value })} />
+        <button type="submit" style={S.primary}>{editId ? 'Modifier' : 'Ajouter'}</button>
+        {editId && <button type="button" style={S.mini} onClick={reset}>Annuler</button>}
+      </form>
+      <table style={S.table}>
+        <thead><tr>{['Province', 'Code', 'Chef-lieu', 'Actions'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+        <tbody>
+          {items.map((p) => (
+            <tr key={p.id}>
+              <td style={S.td}>{p.province}</td>
+              <td style={S.td}>{p.code}</td>
+              <td style={S.td}>{p.chef_lieu}</td>
+              <td style={S.td}>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button style={S.mini} onClick={() => { setForm({ province: p.province, code: p.code, chef_lieu: p.chef_lieu }); setEditId(p.id); }}>Modifier</button>
+                  <button style={S.miniDanger} onClick={() => supprimer(p)}>Supprimer</button>
+                </div>
+              </td>
+            </tr>
+          ))}
+          {items.length === 0 && <tr><td style={S.td} colSpan={4}>Aucune province.</td></tr>}
         </tbody>
       </table>
     </div>

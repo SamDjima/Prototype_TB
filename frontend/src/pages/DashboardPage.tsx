@@ -16,6 +16,8 @@ import { adminApi, type AuditEntree, type AdminStats } from '../api/admin';
 import { useAuth } from '../auth/AuthContext';
 import { ROLE_LABELS, type Role } from '../auth/types';
 import { STATUT_LABELS } from '../components/WorkflowSteps';
+import { ActionsIcones } from '../components/ActionsIcones';
+import { Jauge, tauxDecaissement } from '../components/Jauge';
 import { formatMontant, formatNombre } from '../lib/format';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Tooltip, Legend);
@@ -174,7 +176,6 @@ export function DashboardPage() {
           {role === 'dso' && <DsoDash ctx={ctx} />}
           {role === 'dg' && <DgDash ctx={ctx} />}
           {role === 'point_focal' && <PfDash ctx={ctx} />}
-          {role === 'charge_suivi' && <CsDash ctx={ctx} />}
           {role === 'referent' && <ReferentDash ctx={ctx} />}
           {role === 'bailleur' && <BailleurDash ctx={ctx} />}
         </>
@@ -241,8 +242,9 @@ function AdminDash({ ctx }: { ctx: Ctx }) {
       <SectionTitre right={<ExportBoutons ctx={ctx} />}>Graphiques</SectionTitre>
       {k.nbProjets === 0 ? <Vide /> : <Graphiques k={k} perimetre={resumePerimetre(ctx)} />}
 
-      <SectionTitre right={<LienBouton onClick={() => nav('/admin')}>Voir le journal complet →</LienBouton>}>Activité récente</SectionTitre>
-      <JournalCompact audit={ctx.audit} />
+      <div style={{ fontSize: 11, color: '#888', marginTop: 8 }}>
+        Le journal d'audit est désormais dans <LienBouton onClick={() => nav('/admin')}>Administration → Journal d'audit</LienBouton>.
+      </div>
     </>
   );
 }
@@ -294,7 +296,14 @@ function DsoDash({ ctx }: { ctx: Ctx }) {
                     {pret ? 'Prêt à valider DSO' : 'En attente PF'}
                   </span>
                 </td>
-                <td style={S.td}>{pret ? <LienBouton onClick={() => nav('/suivi')}>Valider →</LienBouton> : <span style={{ color: '#aaa', fontSize: 11 }}>—</span>}</td>
+                <td style={S.td}>
+                  <ActionsIcones
+                    onVoir={() => nav(`/projets/${s.projet_id}`)}
+                    onModifier={() => nav('/suivi')}
+                    peutModifier={pret}
+                    titreModifier="Valider le rapport"
+                  />
+                </td>
               </tr>
             );
           })}
@@ -372,7 +381,7 @@ function PfDash({ ctx }: { ctx: Ctx }) {
               <tr key={p.id}>
                 <td style={S.td}>{p.nom}</td>
                 <td style={S.td}><span style={S.miniBadge}>{p.statut_registre}</span></td>
-                <td style={S.td}><Barre pct={d ? Number(d.avancement_pct) : 0} /></td>
+                <td style={S.td}><Jauge pct={tauxDecaissement(p.montant_decaisse, p.montant_approuve)} /></td>
                 <td style={S.td}>{d ? `${d.trimestre} ${d.annee}` : '—'}</td>
               </tr>
             );
@@ -387,105 +396,65 @@ function PfDash({ ctx }: { ctx: Ctx }) {
 }
 
 // =====================================================================
-// 4E — Chargé de suivi
+// 4G — Référent projet (initie désormais le suivi ; dashboard linéaire, Mod 18)
 // =====================================================================
-function CsDash({ ctx }: { ctx: Ctx }) {
-  const { data, nav, userId } = ctx;
-  const mesProjets = data.projets.filter((p) => p.charge_suivi_id === userId || p.pipeline === 'actif_finance');
-  const dernier = new Map(dernierParProjet(data.suivis).map((s) => [s.projet_id, s]));
+function ReferentDash({ ctx }: { ctx: Ctx }) {
+  const { data, nav } = ctx;
+  const mesProjets = data.projets; // déjà scopé RBAC (referent_id ou entité)
+  const actifs = mesProjets.filter((p) => p.pipeline === 'actif_finance');
   const limite = echeanceTrim(AN_COURANT, TRIM_COURANT);
   const joursRestants = Math.ceil((limite.getTime() - NOW.getTime()) / 86_400_000);
 
-  // Statut du rapport du trimestre courant par projet.
+  // Statut du rapport du trimestre courant par projet financé.
   const statutCourant = (pid: string): { label: string; couleur: string; retard: number } => {
     const s = data.suivis.find((x) => x.projet_id === pid && x.annee === AN_COURANT && x.trimestre === TRIM_COURANT);
     if (s && s.statut !== 'brouillon' && s.statut !== 'rejete') return { label: '✅ Soumis', couleur: '#1E8449', retard: 0 };
     const retard = Math.max(0, Math.ceil((NOW.getTime() - limite.getTime()) / 86_400_000));
     if (retard > 0) return { label: '🔴 En retard', couleur: '#922B21', retard };
-    return { label: '🟡 À remplir', couleur: '#B9770E', retard: 0 };
+    return { label: '🟡 À initier', couleur: '#B9770E', retard: 0 };
   };
-  const enRetard = mesProjets.map((p) => ({ p, st: statutCourant(p.id) })).filter((x) => x.st.retard > 0);
-  const soumis = mesProjets.filter((p) => statutCourant(p.id).label === '✅ Soumis').length;
+  const enRetard = actifs.map((p) => ({ p, st: statutCourant(p.id) })).filter((x) => x.st.retard > 0);
+  const soumis = actifs.filter((p) => statutCourant(p.id).label === '✅ Soumis').length;
 
   return (
     <>
       {enRetard.length > 0 && (
         <ZoneRouge titre="Alertes retard">
           {enRetard.map(({ p, st }) => (
-            <Tache key={p.id} label={`${p.nom} — ${TRIM_COURANT} ${AN_COURANT} · ${st.retard} j de retard`} action="Saisir maintenant →" onClick={() => nav('/suivi')} />
+            <Tache key={p.id} label={`${p.nom} — ${TRIM_COURANT} ${AN_COURANT} · ${st.retard} j de retard`} action="Initier le suivi →" onClick={() => nav('/suivi')} />
           ))}
         </ZoneRouge>
       )}
 
-      <SectionTitre>Mes projets assignés</SectionTitre>
+      <SectionTitre>Mes projets</SectionTitre>
       <table style={S.table}>
-        <thead><tr>{['Projet', 'Trimestre courant', 'Statut rapport', 'Action'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+        <thead><tr>{['ID national', 'Projet', 'Statut', 'Progression', 'Suivi trim.', ''].map((h, i) => <th key={i} style={S.th}>{h}</th>)}</tr></thead>
         <tbody>
           {mesProjets.map((p) => {
-            const st = statutCourant(p.id);
-            const d = dernier.get(p.id);
-            return (
-              <tr key={p.id}>
-                <td style={S.td}>{p.nom}<div style={{ fontSize: 10, color: '#888' }}>dernier : {d ? `${d.trimestre} ${d.annee}` : '—'}</div></td>
-                <td style={S.td}>{TRIM_COURANT} {AN_COURANT}</td>
-                <td style={S.td}><span style={{ ...S.miniBadge, color: st.couleur }}>{st.label}</span></td>
-                <td style={S.td}><LienBouton onClick={() => nav('/suivi')}>Saisir →</LienBouton></td>
-              </tr>
-            );
-          })}
-          {mesProjets.length === 0 && <tr><td style={S.td} colSpan={4}>Aucun projet assigné.</td></tr>}
-        </tbody>
-      </table>
-
-      <SectionTitre>Prochaine échéance</SectionTitre>
-      <div style={S.echeance}>
-        📅 {TRIM_COURANT} {AN_COURANT} — Clôture le {limite.toLocaleDateString('fr-FR')} ({joursRestants > 0 ? `dans ${joursRestants} jours` : 'échéance dépassée'})
-        <div style={{ marginTop: 8 }}><Barre pct={mesProjets.length ? Math.round((soumis / mesProjets.length) * 100) : 0} libelle={`${soumis} / ${mesProjets.length} rapports soumis`} /></div>
-      </div>
-    </>
-  );
-}
-
-// =====================================================================
-// 4G — Référent projet
-// =====================================================================
-function ReferentDash({ ctx }: { ctx: Ctx }) {
-  const { data, nav, userId } = ctx;
-  const designe = data.projets.filter((p) => p.referent_id === userId);
-  const designeIds = new Set(designe.map((p) => p.id));
-  const monEntite = data.projets.filter((p) => !designeIds.has(p.id));
-  const dernier = new Map(dernierParProjet(data.suivis).map((s) => [s.projet_id, s]));
-
-  const Tableau = ({ titre, projets }: { titre: string; projets: DatasetProjet[] }) => (
-    <>
-      <div style={S.sousTitre}>{titre}</div>
-      <table style={S.table}>
-        <thead><tr>{['ID national', 'Nom', 'Statut', 'Avancement'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
-        <tbody>
-          {projets.map((p) => {
-            const d = dernier.get(p.id);
+            const st = p.pipeline === 'actif_finance' ? statutCourant(p.id) : null;
             return (
               <tr key={p.id}>
                 <td style={S.td}>{p.id_national ?? '—'}</td>
                 <td style={S.td}>{p.nom}</td>
                 <td style={S.td}><span style={S.miniBadge}>{p.statut_registre}</span></td>
-                <td style={S.td}><Barre pct={d ? Number(d.avancement_pct) : 0} /></td>
+                <td style={S.td}><Jauge pct={tauxDecaissement(p.montant_decaisse, p.montant_approuve)} /></td>
+                <td style={S.td}>{st ? <span style={{ ...S.miniBadge, color: st.couleur }}>{st.label}</span> : <span style={{ color: '#aaa', fontSize: 11 }}>—</span>}</td>
+                <td style={S.td}>
+                  <ActionsIcones onVoir={() => nav(`/projets/${p.id}`)} onModifier={() => nav('/suivi')} titreModifier="Initier / saisir le suivi" />
+                </td>
               </tr>
             );
           })}
-          {projets.length === 0 && <tr><td style={S.td} colSpan={4}>Aucun projet.</td></tr>}
+          {mesProjets.length === 0 && <tr><td style={S.td} colSpan={6}>Aucun projet dans votre périmètre.</td></tr>}
         </tbody>
       </table>
-    </>
-  );
 
-  return (
-    <>
-      <SectionTitre>Mes projets</SectionTitre>
-      <Tableau titre="Projets de mon entité" projets={monEntite} />
-      <Tableau titre="Projets où je suis référent désigné" projets={designe} />
+      <SectionTitre>Prochaine échéance de suivi</SectionTitre>
+      <div style={S.echeance}>
+        📅 {TRIM_COURANT} {AN_COURANT} — Clôture le {limite.toLocaleDateString('fr-FR')} ({joursRestants > 0 ? `dans ${joursRestants} jours` : 'échéance dépassée'})
+        <div style={{ marginTop: 8 }}><Barre pct={actifs.length ? Math.round((soumis / actifs.length) * 100) : 0} libelle={`${soumis} / ${actifs.length} rapports soumis`} /></div>
+      </div>
       <Raccourcis nav={nav} />
-      <div style={{ fontSize: 11, color: '#888' }}>Vous n'avez pas accès au suivi des projets des autres entités.</div>
     </>
   );
 }
@@ -572,7 +541,7 @@ function Graphiques({ k, perimetre }: { k: KPIs; perimetre: string }) {
       <ChartCard titre="Par type d'action">
         <Doughnut data={{ labels: parType.map((d) => d.cle), datasets: [{ data: parType.map((d) => d.val), backgroundColor: ['#1E8449', '#1A5276', '#5D6D7E', '#D4AC0D'], borderWidth: 2, borderColor: '#fff' }] }} options={optDoughnut} />
       </ChartCard>
-      <ChartCard titre="Projets par province" large>
+      <ChartCard titre="Projets par province">
         <Bar data={{ labels: parProvince.map((d) => d.cle), datasets: [{ label: 'Projets', data: parProvince.map((d) => d.val), backgroundColor: parProvince.map((_, i) => PALETTE[i % PALETTE.length]) }] }} options={optBarH} />
       </ChartCard>
     </div>
@@ -682,21 +651,6 @@ function ExportBoutons({ ctx }: { ctx: Ctx }) {
     <div className="no-print" style={{ display: 'flex', gap: 6 }}>
       <button style={S.exportBtn} onClick={exporterCsv}>Exporter Excel/CSV</button>
       <button style={S.exportBtn} onClick={() => window.print()}>Exporter PDF</button>
-    </div>
-  );
-}
-
-function JournalCompact({ audit }: { audit: AuditEntree[] }) {
-  if (!audit.length) return <div style={{ fontSize: 12, color: '#888' }}>Aucune activité récente.</div>;
-  return (
-    <div style={S.card}>
-      {audit.slice(0, 5).map((a) => (
-        <div key={a.id} style={S.auditLigne}>
-          <span style={{ fontWeight: 600, color: '#1A5276' }}>{a.prenom ?? ''} {a.nom ?? 'Système'}</span>
-          <span style={{ color: '#555' }}> · {a.action} · {a.table_concernee}</span>
-          <span style={{ color: '#aaa', float: 'right' }}>{new Date(a.cree_le).toLocaleString('fr-FR')}</span>
-        </div>
-      ))}
     </div>
   );
 }

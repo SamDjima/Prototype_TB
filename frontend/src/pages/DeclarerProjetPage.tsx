@@ -6,15 +6,15 @@ import { formatMontant } from '../lib/format';
 
 const STATUTS_PROJET = ['Idée', 'Concept note', 'En recherche', 'Approuvé', 'En cours', 'Clôturé'];
 const TYPES_ACTION = ['Adaptation', 'Atténuation', 'Transversal'];
-const ETAPES = ['Identification', 'Financement', 'Entités', 'Résumé'];
+const ETAPES = ['Identification', 'Financement', 'Résumé']; // étape « Entités » supprimée (Mod 10)
 const CLE_BROUILLON = 'agadev:brouillon-projet';
 
 const FORM_VIDE: NouveauProjet = {
   nom: '', description: '', pipeline: 'amont_non_finance', statut_projet: 'Idée', type_action: 'Adaptation',
-  secteur_id: 0, bailleur_id: null, localisation_id: 0, institution_id: '',
+  secteur_id: 0, bailleur_id: null, localisation_id: 0, institution_id: '', beneficiaire: '',
   est_fvc: false, est_redd: false, montant_engage: 0, montant_approuve: 0, montant_decaisse: 0,
-  programme: '', code_partenaire: '', partenaire_execution: '', bailleur_principal: '',
-  entite_execution_id: null, entite_supervision_id: null, entite_beneficiaire_id: null, entite_responsable_risques_id: null,
+  programme: '', code_partenaire: '', partenaire_execution: '',
+  referent_nom: '', referent_tel: '', referent_email: '',
 };
 
 export function DeclarerProjetPage() {
@@ -22,7 +22,6 @@ export function DeclarerProjetPage() {
   const toast = useToast();
   const [ref, setRef] = useState<DonneesReference | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
-  const [succes, setSucces] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
   const [etape, setEtape] = useState(0);
@@ -35,7 +34,6 @@ export function DeclarerProjetPage() {
       .reference()
       .then((r) => {
         setRef(r);
-        // Restaure un brouillon local s'il existe, sinon initialise les listes déroulantes.
         const brouillon = localStorage.getItem(CLE_BROUILLON);
         if (brouillon) {
           try {
@@ -54,7 +52,6 @@ export function DeclarerProjetPage() {
       .catch(() => setErreur('Impossible de charger les données de référence.'));
   }, []);
 
-  // Sauvegarde automatique du brouillon toutes les 30 secondes (§P2).
   const formRef = useRef(form);
   formRef.current = form;
   useEffect(() => {
@@ -69,7 +66,6 @@ export function DeclarerProjetPage() {
     setErreurs((e) => { const n = new Set(e); n.delete(k); return n; });
   }
 
-  // Validation inline par étape (briefing Bug #3).
   function champsManquants(e: number): Set<keyof NouveauProjet> {
     const m = new Set<keyof NouveauProjet>();
     if (e === 0) {
@@ -78,8 +74,9 @@ export function DeclarerProjetPage() {
       if (!form.localisation_id) m.add('localisation_id');
       if (!form.institution_id) m.add('institution_id');
     }
-    if (e === 1 && form.pipeline === 'actif_finance') {
-      if (!form.bailleur_id) m.add('bailleur_id');
+    if (e === 1) {
+      if (!form.code_partenaire || form.code_partenaire.trim().length < 1) m.add('code_partenaire'); // Mod 8
+      if (form.pipeline === 'actif_finance' && !form.bailleur_id) m.add('bailleur_id');
     }
     return m;
   }
@@ -92,7 +89,6 @@ export function DeclarerProjetPage() {
 
   function allerVers(cible: number) {
     setErreur(null);
-    // On valide chaque étape franchie en avançant.
     if (cible > etape) {
       const m = champsManquants(etape);
       if (m.size) {
@@ -119,8 +115,6 @@ export function DeclarerProjetPage() {
 
   async function creer() {
     setErreur(null);
-    setSucces(null);
-    // Validation finale de toutes les étapes.
     for (let e = 0; e <= 1; e++) {
       const m = champsManquants(e);
       if (m.size) { setErreurs(m); setEtape(e); setErreur('Champs obligatoires manquants.'); return; }
@@ -134,8 +128,7 @@ export function DeclarerProjetPage() {
       });
       localStorage.removeItem(CLE_BROUILLON);
       toast.succes(`Projet « ${projet.nom} » créé au statut Brouillon.`);
-      setSucces(`Projet « ${projet.nom} » créé au statut Brouillon. Redirection vers le registre…`);
-      setTimeout(() => navigate('/registre'), 1400);
+      setSuccesEtRedirige(projet.nom);
     } catch (e2) {
       const err = e2 as { response?: { data?: { error?: string } } };
       const msg = err.response?.data?.error ?? 'Échec de la création.';
@@ -145,22 +138,25 @@ export function DeclarerProjetPage() {
       setEnvoi(false);
     }
   }
+  function setSuccesEtRedirige(nom: string) {
+    setInfo(`Projet « ${nom} » créé. Redirection vers le registre…`);
+    setTimeout(() => navigate('/registre'), 1200);
+  }
 
   if (!ref) {
     return <div style={{ color: '#888', padding: '1rem' }}>{erreur ?? 'Chargement du formulaire…'}</div>;
   }
 
   const estGcfFvc = (code?: string | null) => code === 'FVC' || code === 'GCF';
-  const bprincipal = ref.bailleurs.find((b) => b.nom === form.bailleur_principal);
   const bfinanceur = ref.bailleurs.find((b) => b.id === form.bailleur_id);
-  const messageNno = estGcfFvc(bprincipal?.code) || estGcfFvc(bfinanceur?.code);
+  const messageNno = estGcfFvc(bfinanceur?.code);
   const err = (k: keyof NouveauProjet) => erreurs.has(k);
   const champStyle = (k: keyof NouveauProjet) => ({ ...S.input, ...(err(k) ? S.inputErr : {}) });
+  const selMontant = (e: React.FocusEvent<HTMLInputElement>) => e.currentTarget.select(); // Mod 9
 
   const nomSecteur = ref.secteurs.find((s) => s.id === form.secteur_id)?.nom ?? '—';
   const nomProvince = ref.provinces.find((p) => p.id === form.localisation_id)?.province ?? '—';
   const nomInst = ref.institutions.find((i) => i.id === form.institution_id)?.nom ?? '—';
-  const nomEntite = (id: string | null | undefined) => ref.institutions.find((i) => i.id === id)?.nom ?? '—';
 
   return (
     <div style={S.card} ref={hautRef}>
@@ -169,7 +165,7 @@ export function DeclarerProjetPage() {
         <strong>Brouillon</strong> ; sa validation (technique puis nationale) suit dans le registre.
       </div>
 
-      {/* Barre de progression */}
+      {/* Barre de progression (3 étapes) */}
       <div style={S.stepper}>
         {ETAPES.map((lbl, i) => {
           const done = i < etape;
@@ -190,7 +186,6 @@ export function DeclarerProjetPage() {
 
       {info && <div style={S.infoBox}>{info}</div>}
       {erreur && <div style={S.error}>{erreur}</div>}
-      {succes && <div style={S.success}>{succes}</div>}
 
       {/* ÉTAPE 1 — Identification */}
       {etape === 0 && (
@@ -229,8 +224,11 @@ export function DeclarerProjetPage() {
               {ref.institutions.map((i) => <option key={i.id} value={i.id}>{i.nom}</option>)}
             </select>
           </Field>
+          <Field label="Bénéficiaire" full>
+            <input style={S.input} value={form.beneficiaire ?? ''} onChange={(e) => set('beneficiaire', e.target.value)} placeholder="Entité ou structure bénéficiaire du projet" />
+          </Field>
           <Field label="Description" full>
-            <textarea style={{ ...S.input, height: 70, resize: 'vertical' }} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="Objectifs, zone d'intervention, bénéficiaires…" />
+            <textarea style={{ ...S.input, height: 70, resize: 'vertical' }} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="Objectifs, zone d'intervention…" />
           </Field>
         </div>
       )}
@@ -254,12 +252,19 @@ export function DeclarerProjetPage() {
             <Field label="Programme">
               <input style={S.input} value={form.programme ?? ''} onChange={(e) => set('programme', e.target.value)} placeholder="Ex : Programme National REDD+" />
             </Field>
-            <Field label="Code partenaire">
-              <input style={S.input} value={form.code_partenaire ?? ''} onChange={(e) => set('code_partenaire', e.target.value)} placeholder="Ex : GCP/GAB/017/GCR (facultatif)" />
+            <Field label="Code partenaire" req>
+              <input style={champStyle('code_partenaire')} value={form.code_partenaire ?? ''} onChange={(e) => set('code_partenaire', e.target.value)} placeholder="Ex : GCP/GAB/017/GCR" />
             </Field>
             <ChampAutre label="Partenaire d'exécution" options={ref.partenaires.map((p) => p.nom)} value={form.partenaire_execution ?? ''} onChange={(v) => set('partenaire_execution', v)} />
-            <ChampAutre label="Bailleur principal" options={ref.bailleurs.map((b) => b.nom)} value={form.bailleur_principal ?? ''} onChange={(v) => set('bailleur_principal', v)} />
           </div>
+
+          <div style={S.secTitle}>Référent projet</div>
+          <div style={S.grid3}>
+            <Field label="Nom"><input style={S.input} value={form.referent_nom ?? ''} onChange={(e) => set('referent_nom', e.target.value)} placeholder="Nom et prénom" /></Field>
+            <Field label="Contact (téléphone)"><input style={S.input} value={form.referent_tel ?? ''} onChange={(e) => set('referent_tel', e.target.value)} placeholder="+241 …" /></Field>
+            <Field label="Email"><input style={S.input} value={form.referent_email ?? ''} onChange={(e) => set('referent_email', e.target.value)} placeholder="referent@…" /></Field>
+          </div>
+
           {messageNno && (
             <div style={S.nnoNotice}>
               ⚠ Bailleur <strong>GCF/FVC</strong> sélectionné : une <strong>lettre de non-objection (NNO)</strong> sera requise pour la validation nationale.
@@ -269,9 +274,9 @@ export function DeclarerProjetPage() {
             <>
               <div style={S.secTitle}>Montants (USD)</div>
               <div style={S.grid3}>
-                <Field label="Montant engagé"><input type="number" min={0} style={S.input} value={form.montant_engage} onChange={(e) => set('montant_engage', Number(e.target.value))} /></Field>
-                <Field label="Montant approuvé"><input type="number" min={0} style={S.input} value={form.montant_approuve} onChange={(e) => set('montant_approuve', Number(e.target.value))} /></Field>
-                <Field label="Montant décaissé"><input type="number" min={0} style={S.input} value={form.montant_decaisse} onChange={(e) => set('montant_decaisse', Number(e.target.value))} /></Field>
+                <Field label="Montant engagé"><input type="number" min={0} style={S.input} value={form.montant_engage} onFocus={selMontant} onChange={(e) => set('montant_engage', Number(e.target.value))} /></Field>
+                <Field label="Montant approuvé"><input type="number" min={0} style={S.input} value={form.montant_approuve} onFocus={selMontant} onChange={(e) => set('montant_approuve', Number(e.target.value))} /></Field>
+                <Field label="Montant décaissé"><input type="number" min={0} style={S.input} value={form.montant_decaisse} onFocus={selMontant} onChange={(e) => set('montant_decaisse', Number(e.target.value))} /></Field>
               </div>
               <div style={{ display: 'flex', gap: 16, marginBottom: 12 }}>
                 <label style={S.check}><input type="checkbox" checked={form.est_fvc} onChange={(e) => set('est_fvc', e.target.checked)} /> Projet FVC</label>
@@ -282,29 +287,8 @@ export function DeclarerProjetPage() {
         </>
       )}
 
-      {/* ÉTAPE 3 — Rôles des entités */}
+      {/* ÉTAPE 3 — Résumé */}
       {etape === 2 && (
-        <div style={S.grid}>
-          {(
-            [
-              ['entite_execution_id', 'Qui exécute le projet'],
-              ['entite_supervision_id', 'Qui supervise'],
-              ['entite_beneficiaire_id', 'Qui reçoit les fonds'],
-              ['entite_responsable_risques_id', 'Qui porte les risques'],
-            ] as const
-          ).map(([k, lbl]) => (
-            <Field key={k} label={lbl}>
-              <select style={S.input} value={(form[k] as string | null) ?? ''} onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value || null }))}>
-                <option value="">— Aucune —</option>
-                {ref.institutions.map((i) => <option key={i.id} value={i.id}>{i.nom}</option>)}
-              </select>
-            </Field>
-          ))}
-        </div>
-      )}
-
-      {/* ÉTAPE 4 — Résumé */}
-      {etape === 3 && (
         <div style={S.resume}>
           <Recap titre="Identification" lignes={[
             ['Nom', form.nom || '—'],
@@ -314,23 +298,22 @@ export function DeclarerProjetPage() {
             ["Type d'action", form.type_action ?? '—'],
             ['Province', nomProvince],
             ['Institution déclarante', nomInst],
+            ['Bénéficiaire', form.beneficiaire || '—'],
           ]} />
           <Recap titre="Financement & partenariat" lignes={[
             ['Bailleur', bfinanceur?.nom ?? '—'],
-            ['Bailleur principal', form.bailleur_principal || '—'],
-            ["Partenaire d'exécution", form.partenaire_execution || '—'],
             ['Programme', form.programme || '—'],
             ['Code partenaire', form.code_partenaire || '—'],
+            ["Partenaire d'exécution", form.partenaire_execution || '—'],
             ['Engagé', formatMontant(form.montant_engage ?? 0)],
             ['Approuvé', formatMontant(form.montant_approuve ?? 0)],
             ['Décaissé', formatMontant(form.montant_decaisse ?? 0)],
             ['Marqueurs', [form.est_fvc && 'FVC', form.est_redd && 'REDD+'].filter(Boolean).join(' · ') || '—'],
           ]} />
-          <Recap titre="Rôles des entités" lignes={[
-            ['Exécution', nomEntite(form.entite_execution_id)],
-            ['Supervision', nomEntite(form.entite_supervision_id)],
-            ['Bénéficiaire', nomEntite(form.entite_beneficiaire_id)],
-            ['Responsable risques', nomEntite(form.entite_responsable_risques_id)],
+          <Recap titre="Référent projet" lignes={[
+            ['Nom', form.referent_nom || '—'],
+            ['Contact', form.referent_tel || '—'],
+            ['Email', form.referent_email || '—'],
           ]} />
           {messageNno && <div style={S.nnoNotice}>⚠ Bailleur GCF/FVC : une lettre de non-objection (NNO) sera requise à la validation nationale.</div>}
         </div>
@@ -411,7 +394,6 @@ const S: Record<string, React.CSSProperties> = {
   inputErr: { border: '1.5px solid #E74C3C', background: '#FDEDEC' },
   check: { fontSize: 12, color: '#555', display: 'flex', alignItems: 'center', gap: 6 },
   error: { padding: '8px 12px', background: '#FDEDEC', border: '1px solid #F1948A', color: '#922B21', borderRadius: 8, fontSize: 12, marginBottom: 12 },
-  success: { padding: '8px 12px', background: '#EAFAF1', border: '1px solid #A9DFBF', color: '#1E8449', borderRadius: 8, fontSize: 12, marginBottom: 12 },
   infoBox: { padding: '8px 12px', background: '#EBF5FB', border: '1px solid #AED6F1', color: '#1A5276', borderRadius: 8, fontSize: 12, marginBottom: 12 },
   nnoNotice: { padding: '8px 12px', background: '#FDEBD0', border: '1px solid #F5CBA7', color: '#B9770E', borderRadius: 8, fontSize: 12, marginBottom: 16 },
   resume: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 8 },

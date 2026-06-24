@@ -13,8 +13,8 @@ export interface ProjetListe {
   bailleur: string | null;
   province: string;
   montant_engage: string;
+  montant_approuve: string;
   montant_decaisse: string;
-  bailleur_principal: string | null;
   partenaire_execution: string | null;
   programme: string | null;
   code_partenaire: string | null;
@@ -80,14 +80,14 @@ export interface ProjetDetail {
   province: string;
   chef_lieu: string;
   institution_nom: string;
-  referent_prenom: string | null;
+  // Compte référent rattaché (via referent_id) — affiché à titre indicatif.
+  referent_compte_prenom: string | null;
+  referent_compte_nom: string | null;
+  // Bloc « Référent projet » saisi à la déclaration (contact libre) + bénéficiaire.
   referent_nom: string | null;
-  cs_prenom: string | null;
-  cs_nom: string | null;
-  entite_execution_nom: string | null;
-  entite_supervision_nom: string | null;
-  entite_beneficiaire_nom: string | null;
-  entite_responsable_risques_nom: string | null;
+  referent_tel: string | null;
+  referent_email: string | null;
+  beneficiaire: string | null;
   est_fvc: boolean;
   est_redd: boolean;
   nno_requise: boolean;
@@ -95,7 +95,6 @@ export interface ProjetDetail {
   programme: string | null;
   code_partenaire: string | null;
   partenaire_execution: string | null;
-  bailleur_principal: string | null;
   montant_engage: string;
   montant_approuve: string;
   montant_decaisse: string;
@@ -134,7 +133,6 @@ export interface DatasetProjet {
   est_fvc: boolean;
   est_redd: boolean;
   referent_id: string | null;
-  charge_suivi_id: string | null;
   institution_id: string;
   secteur: string;
   secteur_couleur: string;
@@ -174,14 +172,14 @@ export interface NouveauProjet {
   montant_approuve?: number;
   montant_decaisse?: number;
   annee_declaration?: number;
+  beneficiaire?: string;
   programme?: string;
-  code_partenaire?: string;
+  code_partenaire: string; // obligatoire (Mod 8)
   partenaire_execution?: string;
-  bailleur_principal?: string;
-  entite_execution_id?: string | null;
-  entite_supervision_id?: string | null;
-  entite_beneficiaire_id?: string | null;
-  entite_responsable_risques_id?: string | null;
+  // Bloc « Référent projet » (Mod 7)
+  referent_nom?: string;
+  referent_tel?: string;
+  referent_email?: string;
 }
 
 export const projetsApi = {
