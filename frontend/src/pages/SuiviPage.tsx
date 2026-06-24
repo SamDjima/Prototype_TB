@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   suiviApi,
   type SuiviRapport,
@@ -8,7 +9,9 @@ import {
 } from '../api/suivi';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
-import { WorkflowSteps, StatutBadge, STATUT_LABELS, ETAPES_SUIVI } from '../components/WorkflowSteps';
+import { StatutBadge, STATUT_LABELS } from '../components/WorkflowSteps';
+import { ActionsIcones } from '../components/ActionsIcones';
+import { Jauge } from '../components/Jauge';
 
 const TRIMESTRES = ['T1', 'T2', 'T3', 'T4'] as const;
 const fmt = (v: string | number | null) => (v == null ? '—' : Number(v).toLocaleString('fr-FR'));
@@ -49,9 +52,11 @@ const STATUTS_SUIVI = ['brouillon', 'soumis_point_focal', 'soumis_dso', 'valide_
 export function SuiviPage() {
   const { can } = useAuth();
   const toast = useToast();
+  const nav = useNavigate();
   const [suivis, setSuivis] = useState<SuiviRapport[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(null); // rapport dont le panneau d'actions est ouvert
   const [fTrim, setFTrim] = useState('');
   const [fAnnee, setFAnnee] = useState('');
   const [fStatut, setFStatut] = useState('');
@@ -107,7 +112,7 @@ export function SuiviPage() {
   );
   const filtreActif = !!(fTrim || fAnnee || fStatut || fProjet);
   const resetFiltres = () => { setFTrim(''); setFAnnee(''); setFStatut(''); setFProjet(''); };
-  const colonneActions = suivisFiltres.some((s) => actionsDisponibles(s.statut, canV).length);
+  // Colonne Actions toujours présente : 👁️ ouvre la fiche projet ; ✏️ déplie les actions.
 
   return (
     <>
@@ -145,50 +150,61 @@ export function SuiviPage() {
         <table style={S.table}>
           <thead>
             <tr>
-              {['Projet', 'Période', 'Décaissé (période)', 'Cumulé', 'Avanc.', 'MRV CO₂', 'Progression', 'Statut'].map(
+              {['Projet', 'Période', 'Décaissé (période)', 'Cumulé', 'MRV CO₂', 'Progression', 'Statut', 'Actions'].map(
                 (h) => <th key={h} style={S.th}>{h}</th>,
               )}
-              {colonneActions && <th style={S.th}>Actions</th>}
             </tr>
           </thead>
           <tbody>
             {suivisFiltres.map((s) => {
               const actions = actionsDisponibles(s.statut, canV);
               return (
-                <tr key={s.id}>
-                  <td style={S.td}>
-                    <div>{s.projet_nom}</div>
-                    <div style={{ fontSize: 10, color: '#888' }}>{s.id_national ?? '—'}</div>
-                  </td>
-                  <td style={S.td}>{s.trimestre} {s.annee}</td>
-                  <td style={S.td}>${fmt(s.decaissement_periode)}</td>
-                  <td style={S.td}>${fmt(s.decaissement_cumule)}</td>
-                  <td style={S.td}>{Number(s.avancement_pct)}%</td>
-                  <td style={S.td}>{fmt(s.co2_evite_tco2)} t</td>
-                  <td style={S.td}><WorkflowSteps statut={s.statut} etapes={ETAPES_SUIVI} /></td>
-                  <td style={S.td}><StatutBadge statut={s.statut} /></td>
-                  {colonneActions && (
+                <Fragment key={s.id}>
+                  <tr>
                     <td style={S.td}>
-                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                        {actions.map((act) => (
-                          <button
-                            key={act.action}
-                            disabled={enCours === s.id + act.action}
-                            onClick={() => agir(s, act.action)}
-                            style={{ ...S.actionBtn, background: act.couleur }}
-                          >
-                            {enCours === s.id + act.action ? '…' : act.label}
-                          </button>
-                        ))}
-                      </div>
+                      <div>{s.projet_nom}</div>
+                      <div style={{ fontSize: 10, color: '#888' }}>{s.id_national ?? '—'}</div>
                     </td>
+                    <td style={S.td}>{s.trimestre} {s.annee}</td>
+                    <td style={S.td}>${fmt(s.decaissement_periode)}</td>
+                    <td style={S.td}>${fmt(s.decaissement_cumule)}</td>
+                    <td style={S.td}>{fmt(s.co2_evite_tco2)} t</td>
+                    <td style={S.td}><Jauge pct={Number(s.avancement_pct)} /></td>
+                    <td style={S.td}><StatutBadge statut={s.statut} /></td>
+                    <td style={S.td}>
+                      <ActionsIcones
+                        onVoir={() => nav(`/projets/${s.projet_id}`)}
+                        onModifier={() => setSel(sel === s.id ? null : s.id)}
+                        peutModifier={actions.length > 0}
+                        titreModifier="Actions de suivi"
+                      />
+                    </td>
+                  </tr>
+                  {sel === s.id && actions.length > 0 && (
+                    <tr>
+                      <td colSpan={8} style={{ ...S.td, background: '#F9FBFD' }}>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <span style={{ fontSize: 11, color: '#888' }}>Actions disponibles :</span>
+                          {actions.map((act) => (
+                            <button
+                              key={act.action}
+                              disabled={enCours === s.id + act.action}
+                              onClick={() => agir(s, act.action)}
+                              style={{ ...S.actionBtn, background: act.couleur }}
+                            >
+                              {enCours === s.id + act.action ? '…' : act.label}
+                            </button>
+                          ))}
+                        </div>
+                      </td>
+                    </tr>
                   )}
-                </tr>
+                </Fragment>
               );
             })}
             {suivisFiltres.length === 0 && (
               <tr>
-                <td style={S.td} colSpan={9}>{suivis.length === 0 ? 'Aucun rapport de suivi visible.' : 'Aucun rapport ne correspond aux filtres.'}</td>
+                <td style={S.td} colSpan={8}>{suivis.length === 0 ? 'Aucun rapport de suivi visible.' : 'Aucun rapport ne correspond aux filtres.'}</td>
               </tr>
             )}
           </tbody>
