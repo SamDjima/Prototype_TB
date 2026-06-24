@@ -135,7 +135,9 @@ entitesRouter.post('/', authenticate, requirePermission('entite:create'), async 
 });
 
 // PUT /api/entites/:id — modifier une entité.
-// Admin/DSO (entite:manage) : toute entité. PF/CS/Référent (entite:edit:own) : leur entité.
+// Admin/DSO (entite:manage) : toute entité, sans re-validation.
+// PF/Référent (entite:edit:own) : leur entité uniquement ; la modification repasse
+// l'entité en statut « En attente » pour revalidation DSO (Mod 19, version légère).
 entitesRouter.put('/:id', authenticate, async (req, res) => {
   const user = req.user!;
   const peutTout = hasPermission(user.role, 'entite:manage');
@@ -158,16 +160,18 @@ entitesRouter.put('/:id', authenticate, async (req, res) => {
     return;
   }
   const { cols, vals } = colonnesEntite(parsed.data);
+  // Édition par le titulaire (non DSO/Admin) → repasse en « En attente » de validation DSO.
+  const setSupp = peutTout ? '' : ", statut = 'En attente'";
   const set = cols.map((c, i) => `${c} = $${i + 1}`).join(', ');
   const rows = await query(
-    `UPDATE institutions SET ${set} WHERE id = $${cols.length + 1} RETURNING id, nom`,
+    `UPDATE institutions SET ${set}${setSupp} WHERE id = $${cols.length + 1} RETURNING id, nom, statut`,
     [...vals, req.params.id],
   );
   if (!rows[0]) {
     res.status(404).json({ error: 'Entité introuvable.' });
     return;
   }
-  res.json({ entite: rows[0] });
+  res.json({ entite: rows[0], revalidationRequise: !peutTout });
 });
 
 // DELETE /api/entites/:id — supprimer une entité (refusé si référencée par un projet).

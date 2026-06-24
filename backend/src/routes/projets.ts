@@ -39,8 +39,8 @@ interface ProjetRow {
   bailleur: string | null;
   province: string;
   montant_engage: string;
+  montant_approuve: string;
   montant_decaisse: string;
-  bailleur_principal: string | null;
   partenaire_execution: string | null;
   programme: string | null;
   code_partenaire: string | null;
@@ -60,7 +60,6 @@ function perimetreRbac(role: string, userId: string): { where: string; params: u
   } else if (hasPermission(role as never, 'registre:read:own')) {
     params.push(userId);
     where = `(p.referent_id = $${params.length}
-      OR p.charge_suivi_id = $${params.length}
       OR p.institution_id = (SELECT institution_id FROM utilisateurs WHERE id = $${params.length}))`;
   }
   return { where, params };
@@ -75,8 +74,8 @@ projetsRouter.get('/', authenticate, requirePermission('registre:read'), async (
     SELECT p.id, p.id_national, p.nom, p.pipeline, p.statut_projet, p.statut_registre,
            p.type_action, p.annee_declaration,
            s.nom AS secteur, b.code AS bailleur, l.province,
-           p.montant_engage, p.montant_decaisse,
-           p.bailleur_principal, p.partenaire_execution, p.programme, p.code_partenaire,
+           p.montant_engage, p.montant_approuve, p.montant_decaisse,
+           p.partenaire_execution, p.programme, p.code_partenaire,
            p.nno_requise, p.nno_validee
       FROM projets p
       JOIN secteurs s     ON s.id = p.secteur_id
@@ -143,7 +142,7 @@ projetsRouter.get('/dataset', authenticate, requirePermission('dashboard:read'),
     `SELECT p.id, p.id_national, p.nom, p.pipeline, p.statut_registre, p.statut_projet, p.type_action,
             p.secteur_id, p.bailleur_id, p.localisation_id, p.annee_declaration,
             p.montant_engage, p.montant_approuve, p.montant_decaisse, p.est_fvc, p.est_redd,
-            p.referent_id, p.charge_suivi_id, p.institution_id,
+            p.referent_id, p.institution_id,
             s.nom AS secteur, s.couleur AS secteur_couleur, b.code AS bailleur, l.province
        FROM projets p
        JOIN secteurs s     ON s.id = p.secteur_id
@@ -176,23 +175,13 @@ projetsRouter.get('/:id', authenticate, requirePermission('registre:read'), asyn
   const rows = await query(
     `SELECT p.*, s.nom AS secteur_nom, b.code AS bailleur_code, b.nom AS bailleur_nom,
             l.province, l.chef_lieu, i.nom AS institution_nom,
-            ur.prenom AS referent_prenom, ur.nom AS referent_nom,
-            uc.prenom AS cs_prenom, uc.nom AS cs_nom,
-            iex.nom  AS entite_execution_nom,
-            isu.nom  AS entite_supervision_nom,
-            ibe.nom  AS entite_beneficiaire_nom,
-            iri.nom  AS entite_responsable_risques_nom
+            ur.prenom AS referent_compte_prenom, ur.nom AS referent_compte_nom
        FROM projets p
        JOIN secteurs s      ON s.id = p.secteur_id
        JOIN localisation l  ON l.id = p.localisation_id
        JOIN institutions i  ON i.id = p.institution_id
        LEFT JOIN bailleurs b      ON b.id = p.bailleur_id
        LEFT JOIN utilisateurs ur  ON ur.id = p.referent_id
-       LEFT JOIN utilisateurs uc  ON uc.id = p.charge_suivi_id
-       LEFT JOIN institutions iex ON iex.id = p.entite_execution_id
-       LEFT JOIN institutions isu ON isu.id = p.entite_supervision_id
-       LEFT JOIN institutions ibe ON ibe.id = p.entite_beneficiaire_id
-       LEFT JOIN institutions iri ON iri.id = p.entite_responsable_risques_id
       WHERE p.id = $${idIdx}${where ? ' AND ' + where : ''}`,
     params,
   );
@@ -238,16 +227,16 @@ const creationSchema = z.object({
   montant_approuve: z.number().nonnegative().optional(),
   montant_decaisse: z.number().nonnegative().optional(),
   annee_declaration: z.number().int().min(2015).max(2100).optional(),
-  // Financement / partenariat (saisis par le porteur ; listes prédéfinies + « Autre »)
+  // Bénéficiaire (étape Identification, Mod 12).
+  beneficiaire: z.string().max(200).optional(),
+  // Financement / partenariat (listes prédéfinies + « Autre »). Code partenaire désormais obligatoire (Mod 8).
   programme: z.string().max(160).optional(),
-  code_partenaire: z.string().max(60).optional(),
+  code_partenaire: z.string().min(1).max(60),
   partenaire_execution: z.string().max(160).optional(),
-  bailleur_principal: z.string().max(160).optional(),
-  // Rôles d'entités « qui fait quoi »
-  entite_execution_id: z.string().uuid().nullable().optional(),
-  entite_supervision_id: z.string().uuid().nullable().optional(),
-  entite_beneficiaire_id: z.string().uuid().nullable().optional(),
-  entite_responsable_risques_id: z.string().uuid().nullable().optional(),
+  // Bloc « Référent projet » (Mod 7) — contact libre.
+  referent_nom: z.string().max(160).optional(),
+  referent_tel: z.string().max(40).optional(),
+  referent_email: z.string().max(160).optional(),
 });
 
 // POST /api/projets — déclare un nouveau projet au statut Brouillon.
@@ -287,21 +276,18 @@ projetsRouter.post('/', authenticate, requirePermission('projet:create'), async 
       `INSERT INTO projets
         (nom, description, pipeline, statut_projet, statut_registre, type_action,
          secteur_id, bailleur_id, localisation_id, institution_id, referent_id,
+         referent_nom, referent_tel, referent_email, beneficiaire,
          est_fvc, est_redd, montant_engage, montant_approuve, montant_decaisse, annee_declaration,
-         programme, code_partenaire, partenaire_execution, bailleur_principal, nno_requise,
-         entite_execution_id, entite_supervision_id, entite_beneficiaire_id, entite_responsable_risques_id)
-       VALUES ($1,$2,$3,$4,'Brouillon',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,
-               $17,$18,$19,$20,$21,$22,$23,$24,$25)
+         programme, code_partenaire, partenaire_execution, nno_requise)
+       VALUES ($1,$2,$3,$4,'Brouillon',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
        RETURNING id, nom, statut_registre`,
       [
         d.nom, d.description ?? null, d.pipeline, d.statut_projet, d.type_action ?? null,
         d.secteur_id, d.bailleur_id ?? null, d.localisation_id, d.institution_id, req.user!.id,
+        d.referent_nom ?? null, d.referent_tel ?? null, d.referent_email ?? null, d.beneficiaire ?? null,
         d.est_fvc ?? false, d.est_redd ?? false, engage, approuve, decaisse,
         d.annee_declaration ?? new Date().getFullYear(),
-        d.programme ?? null, d.code_partenaire ?? null, d.partenaire_execution ?? null,
-        d.bailleur_principal ?? null, nnoRequise,
-        d.entite_execution_id ?? null, d.entite_supervision_id ?? null,
-        d.entite_beneficiaire_id ?? null, d.entite_responsable_risques_id ?? null,
+        d.programme ?? null, d.code_partenaire, d.partenaire_execution ?? null, nnoRequise,
       ],
     );
     const projet = rows[0];

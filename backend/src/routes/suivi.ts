@@ -26,7 +26,7 @@ function perimetreSuivi(role: string, userId: string): { where: string; params: 
   } else if (hasPermission(role as never, 'registre:read:own')) {
     params.push(userId);
     const i = `$${params.length}`;
-    where = `(p.charge_suivi_id = ${i} OR p.referent_id = ${i}
+    where = `(p.referent_id = ${i}
       OR p.institution_id = (SELECT institution_id FROM utilisateurs WHERE id = ${i})
       OR st.saisi_par = ${i})`;
   }
@@ -60,8 +60,7 @@ suiviRouter.get('/projets-suivables', authenticate, requirePermission('suivi:cre
     `SELECT p.id, p.nom, p.id_national, p.montant_approuve, p.montant_decaisse
        FROM projets p
       WHERE p.pipeline = 'actif_finance'
-        AND (p.charge_suivi_id = $1
-             OR p.referent_id = $1
+        AND (p.referent_id = $1
              OR p.institution_id = (SELECT institution_id FROM utilisateurs WHERE id = $1))
       ORDER BY p.nom`,
     [user.id],
@@ -100,8 +99,7 @@ suiviRouter.post('/', authenticate, requirePermission('suivi:create'), async (re
     const acces = await client.query(
       `SELECT 1 FROM projets p
         WHERE p.id = $1 AND p.pipeline = 'actif_finance'
-          AND (p.charge_suivi_id = $2
-               OR p.referent_id = $2
+          AND (p.referent_id = $2
                OR p.institution_id = (SELECT institution_id FROM utilisateurs WHERE id = $2))`,
       [d.projet_id, req.user!.id],
     );

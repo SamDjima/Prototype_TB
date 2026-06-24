@@ -3,32 +3,23 @@
 // Matrice de référence : briefing Phase 2 v3.0, §2B (matrice complète et définitive).
 // =============================================================================
 
+// 6 rôles (le rôle « charge_suivi » a été supprimé : le Référent projet initie le suivi).
 export type Role =
   | 'admin'
   | 'dg'
   | 'dso'
   | 'point_focal'
   | 'referent'
-  | 'charge_suivi'
   | 'bailleur';
 
-export const ROLES: Role[] = [
-  'admin',
-  'dg',
-  'dso',
-  'point_focal',
-  'referent',
-  'charge_suivi',
-  'bailleur',
-];
+export const ROLES: Role[] = ['admin', 'dg', 'dso', 'point_focal', 'referent', 'bailleur'];
 
-// Libellés métier des rôles (briefing §7 — ROLE_LABELS).
+// Libellés métier des rôles.
 export const ROLE_LABELS: Record<Role, string> = {
   admin: 'Super Administrateur',
   dg: 'Directeur Général',
   dso: 'DSO · Cellule AGADEV',
   point_focal: 'Point Focal Climat',
-  charge_suivi: 'Chargé de suivi',
   referent: 'Référent projet',
   bailleur: 'Bailleur FVC',
 };
@@ -119,18 +110,8 @@ export const RBAC: Record<Role, RoleDefinition> = {
   },
   referent: {
     libelle: 'Référent projet',
-    description: 'Déclaration et suivi des projets de son entité et des projets rattachés.',
-    badge: 'Déclaration',
-    permissions: [
-      'dashboard:read', 'registre:read', 'registre:read:own',
-      'entite:edit:own',
-      'projet:create', 'suivi:create',
-    ],
-  },
-  charge_suivi: {
-    libelle: 'Chargé de suivi',
-    description: 'Déclaration et saisie des rapports trimestriels des projets de son entité.',
-    badge: 'Suivi',
+    description: 'Déclaration des projets de son entité et initiation du suivi trimestriel (→ Point focal → DSO).',
+    badge: 'Référent',
     permissions: [
       'dashboard:read', 'registre:read', 'registre:read:own',
       'entite:edit:own',

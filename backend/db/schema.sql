@@ -45,14 +45,14 @@ DROP TYPE IF EXISTS categorie_entite       CASCADE;
 -- TYPES ÉNUMÉRÉS
 -- =============================================================================
 
--- Les 7 profils RBAC du système
+-- Les 6 profils RBAC du système (le rôle « charge_suivi » a été supprimé :
+-- c'est désormais le Référent projet qui initie le suivi).
 CREATE TYPE role_utilisateur AS ENUM (
   'admin',         -- Super Admin (IT AGADEV) — accès complet
   'dg',            -- Directeur Général — lecture globale
   'dso',           -- DSO / Cellule AGADEV — validation nationale, publication, ID unique
-  'point_focal',   -- Point focal (ministère) — enregistrement + validation niveau PF
-  'referent',      -- Référent projet — enregistrement institution + déclaration projet
-  'charge_suivi',  -- Chargé de suivi — saisie trimestrielle
+  'point_focal',   -- Point focal (ministère) — validation niveau PF + déclaration/suivi
+  'referent',      -- Référent projet — déclaration ET initiation du suivi trimestriel
   'bailleur'       -- Bailleur — lecture seule de ses projets financés
 );
 
@@ -299,14 +299,16 @@ CREATE TABLE projets (
   localisation_id    INTEGER NOT NULL REFERENCES localisation(id) ON DELETE RESTRICT,
   institution_id     UUID    NOT NULL REFERENCES institutions(id) ON DELETE RESTRICT,
 
+  -- Le Référent projet initie le suivi (le rôle « chargé de suivi » a été supprimé).
   referent_id        UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
-  charge_suivi_id    UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
 
-  -- Rôles d'entités sur le projet (Phase 2f) — « qui fait quoi »
-  entite_execution_id           UUID REFERENCES institutions(id) ON DELETE SET NULL,  -- qui exécute
-  entite_supervision_id         UUID REFERENCES institutions(id) ON DELETE SET NULL,  -- qui supervise
-  entite_beneficiaire_id        UUID REFERENCES institutions(id) ON DELETE SET NULL,  -- qui reçoit les fonds
-  entite_responsable_risques_id UUID REFERENCES institutions(id) ON DELETE SET NULL,  -- qui porte les risques
+  -- Référent projet saisi à la déclaration (bloc « Référent », contact libre).
+  referent_nom       VARCHAR(160),
+  referent_tel       VARCHAR(40),
+  referent_email     VARCHAR(160),
+
+  -- Bénéficiaire du projet (entité ou structure ; saisi à l'étape Identification).
+  beneficiaire       VARCHAR(200),
 
   -- Marqueurs thématiques
   est_fvc            BOOLEAN NOT NULL DEFAULT FALSE,

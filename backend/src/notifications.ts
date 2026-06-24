@@ -13,7 +13,7 @@ import { JALONS_NOTIFICATION, type Jalon } from './workflow.js';
 interface RapportEcheance {
   id: string;
   saisi_par: string | null;
-  charge_suivi_id: string | null;
+  referent_id: string | null;
   projet_id: string;
   projet_nom: string;
   trimestre: string;
@@ -73,7 +73,7 @@ export async function executerMoteurNotifications(): Promise<number> {
               to_char(st.date_limite, 'YYYY-MM-DD') AS date_limite,
               (st.date_limite - CURRENT_DATE)        AS jours_restants,
               st.notif_j30_envoyee, st.notif_j25_envoyee, st.notif_j15_envoyee,
-              p.id AS projet_id, p.nom AS projet_nom, p.charge_suivi_id
+              p.id AS projet_id, p.nom AS projet_nom, p.referent_id
          FROM suivi_trimestriel st
          JOIN projets p ON p.id = st.projet_id
         WHERE st.statut = 'brouillon'
@@ -93,9 +93,9 @@ export async function executerMoteurNotifications(): Promise<number> {
         25: r.notif_j25_envoyee,
         15: r.notif_j15_envoyee,
       };
-      // Destinataires distincts et non nuls : chargé de saisie + chargé de suivi du projet.
+      // Destinataires distincts et non nuls : auteur de la saisie + référent du projet.
       const destinataires = [
-        ...new Set([r.saisi_par, r.charge_suivi_id].filter((x): x is string => Boolean(x))),
+        ...new Set([r.saisi_par, r.referent_id].filter((x): x is string => Boolean(x))),
       ];
 
       for (const jalon of JALONS_NOTIFICATION) {

@@ -168,12 +168,13 @@ export type StatutSuivi =
 
 export type ActionSuivi = 'soumettre' | 'valider-pf' | 'valider-dso' | 'rejeter' | 'archiver';
 
-// Statut cible lors de la soumission initiale, selon le rôle de l'auteur (briefing §3).
+// Statut cible lors de la soumission initiale, selon le rôle de l'auteur.
+// Nouveau circuit (rôle « chargé de suivi » supprimé) :
+//   Référent initie → soumis_point_focal → PF valide → soumis_dso → DSO valide.
+//   Le Point focal peut aussi initier directement au niveau DSO ; Admin/DSO de même.
 export function getNextStatus(role: Role): StatutSuivi | null {
-  if (role === 'charge_suivi') return 'soumis_point_focal';
+  if (role === 'referent') return 'soumis_point_focal';
   if (role === 'point_focal') return 'soumis_dso';
-  if (role === 'referent') return 'soumis_dso';
-  // Admin / DSO peuvent soumettre directement au niveau DSO.
   if (role === 'admin' || role === 'dso') return 'soumis_dso';
   return null;
 }
