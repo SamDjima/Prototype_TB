@@ -2,7 +2,7 @@ import { api } from './client';
 
 export interface ProjetListe {
   id: string;
-  id_national: string | null;
+  code_projet: string;
   nom: string;
   pipeline: string;
   statut_projet: string;
@@ -67,7 +67,7 @@ export type ActionWorkflow = 'valider-tech' | 'valider-nat' | 'publier' | 'rejet
 // Fiche projet détaillée (§P1).
 export interface ProjetDetail {
   id: string;
-  id_national: string | null;
+  code_projet: string;
   nom: string;
   description: string | null;
   pipeline: string;
@@ -117,7 +117,7 @@ export interface SuiviHisto {
 // Jeu de données complet (scopé RBAC) pour le calcul réactif des KPIs/graphiques (briefing §6).
 export interface DatasetProjet {
   id: string;
-  id_national: string | null;
+  code_projet: string;
   nom: string;
   pipeline: string;
   statut_registre: string;
@@ -157,6 +157,7 @@ export interface Dataset {
 }
 
 export interface NouveauProjet {
+  code_projet: string; // saisi à la création, unique
   nom: string;
   description?: string;
   pipeline: 'actif_finance' | 'amont_non_finance';
@@ -193,7 +194,7 @@ export const projetsApi = {
   creer: (p: NouveauProjet) => api.post<{ projet: ProjetListe }>('/projets', p).then((r) => r.data.projet),
   transition: (id: string, action: ActionWorkflow, commentaire?: string) =>
     api
-      .post<{ projet: { id: string; statut_registre: string; id_national: string | null } }>(
+      .post<{ projet: { id: string; statut_registre: string; code_projet: string } }>(
         `/projets/${id}/transition`,
         { action, commentaire },
       )

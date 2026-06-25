@@ -428,13 +428,13 @@ function ReferentDash({ ctx }: { ctx: Ctx }) {
 
       <SectionTitre>Mes projets</SectionTitre>
       <table style={S.table}>
-        <thead><tr>{['ID national', 'Projet', 'Statut', 'Progression', 'Suivi trim.', ''].map((h, i) => <th key={i} style={S.th}>{h}</th>)}</tr></thead>
+        <thead><tr>{['Code projet', 'Projet', 'Statut', 'Progression', 'Suivi trim.', ''].map((h, i) => <th key={i} style={S.th}>{h}</th>)}</tr></thead>
         <tbody>
           {mesProjets.map((p) => {
             const st = p.pipeline === 'actif_finance' ? statutCourant(p.id) : null;
             return (
               <tr key={p.id}>
-                <td style={S.td}>{p.id_national ?? '—'}</td>
+                <td style={S.td}>{p.code_projet}</td>
                 <td style={S.td}>{p.nom}</td>
                 <td style={S.td}><span style={S.miniBadge}>{p.statut_registre}</span></td>
                 <td style={S.td}><Jauge pct={tauxDecaissement(p.montant_decaisse, p.montant_approuve)} /></td>
@@ -469,7 +469,7 @@ function BailleurDash({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
-      <SectionTitre>Mes projets financés</SectionTitre>
+      <SectionTitre right={<button className="no-print" style={S.exportBtn} onClick={() => window.print()}>Télécharger rapport PDF</button>}>Mes projets financés</SectionTitre>
       <div style={S.cartes}>
         {k.projetsFiltres.map((p) => (
           <div key={p.id} style={S.carte}>
@@ -638,7 +638,7 @@ function Sel({ label, value, onChange, options }: { label: string; value: string
 
 function ExportBoutons({ ctx }: { ctx: Ctx }) {
   const exporterCsv = () => {
-    const cols = ['id_national', 'nom', 'secteur', 'bailleur', 'province', 'pipeline', 'statut_registre', 'montant_engage', 'montant_decaisse'];
+    const cols = ['code_projet', 'nom', 'secteur', 'bailleur', 'province', 'pipeline', 'statut_registre', 'montant_engage', 'montant_decaisse'];
     const lignes = [cols.join(';'), ...ctx.k.projetsFiltres.map((p) => cols.map((c) => `"${String((p as unknown as Record<string, unknown>)[c] ?? '').replace(/"/g, '""')}"`).join(';'))];
     const blob = new Blob(['﻿' + lignes.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');

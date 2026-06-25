@@ -40,11 +40,13 @@ export function EntitesPage() {
   const peutCreer = can('entite:create');
   const peutValider = can('entite:validate');
   const peutSupprimer = can('entite:manage'); // PF ne peut pas supprimer (Mod 21)
-  const peutModifier = peutValider || peutSupprimer;
+  const peutEditerInfos = can('entite:manage') || can('entite:edit:own'); // Mod 19
+  const peutModifier = peutValider || peutSupprimer || peutEditerInfos;
   const [fCat, setFCat] = useState('');
   const [fMembre, setFMembre] = useState('');   // '', 'oui', 'non'
   const [fBailleur, setFBailleur] = useState(''); // '', 'oui' (catégorie Bailleur de fonds)
   const [sel, setSel] = useState<string | null>(null); // entité dont le panneau d'actions est ouvert
+  const [editId, setEditId] = useState<string | null>(null); // entité en cours d'édition (Mod 19)
 
   const charger = useCallback(() => {
     entitesApi.liste().then(setEntites).catch(() => setErreur('Impossible de charger les entités.'));
@@ -55,23 +57,49 @@ export function EntitesPage() {
     setForm((f) => ({ ...f, [k]: v }));
   }
 
-  async function creer(e: FormEvent) {
+  function fermerForm() { setForm(VIDE); setLogo(null); setFormOuvert(false); setEditId(null); }
+
+  // Charge une entité dans le formulaire pour édition (Mod 19).
+  async function ouvrirEdition(ent: EntiteListe) {
+    try {
+      const e = await entitesApi.fiche(ent.id);
+      const s = (k: string) => (e[k] == null ? '' : String(e[k]));
+      setForm({
+        nom: s('nom'), categorie: s('categorie') || CATEGORIES_ENTITE[1], ministere_tutelle: s('ministere_tutelle'),
+        telephone: s('telephone'), adresse: s('adresse'),
+        referent_technique_nom: s('referent_technique_nom'), referent_technique_prenom: s('referent_technique_prenom'),
+        referent_technique_email: s('referent_technique_email'), referent_technique_tel: s('referent_technique_tel'),
+        point_focal_nom: s('point_focal_nom'), point_focal_prenom: s('point_focal_prenom'),
+        point_focal_email: s('point_focal_email'), point_focal_tel: s('point_focal_tel'),
+      });
+      setEditId(ent.id);
+      setFormOuvert(true);
+      setSel(null);
+    } catch { toast.erreur("Impossible de charger l'entité."); }
+  }
+
+  async function soumettre(e: FormEvent) {
     e.preventDefault();
     setErreur(null);
     setSucces(null);
     setEnvoi(true);
     try {
-      const { id } = await entitesApi.creer(form);
-      if (logo) await entitesApi.uploadLogo(id, logo);
-      toast.succes(`Entité « ${form.nom} » créée.`);
-      setSucces(`Entité « ${form.nom} » créée (en attente de validation DSO).`);
-      setForm(VIDE);
-      setLogo(null);
-      setFormOuvert(false);
+      if (editId) {
+        const r = await entitesApi.modifier(editId, form);
+        if (logo) await entitesApi.uploadLogo(editId, logo);
+        toast.succes(r.revalidationRequise ? 'Modification enregistrée — soumise à validation DSO.' : 'Entité mise à jour.');
+      } else {
+        const { id } = await entitesApi.creer(form);
+        if (logo) await entitesApi.uploadLogo(id, logo);
+        toast.succes(`Entité « ${form.nom} » créée.`);
+      }
+      fermerForm();
       charger();
     } catch (e2) {
       const err = e2 as { response?: { data?: { error?: string } } };
-      setErreur(err.response?.data?.error ?? "Échec de la création de l'entité.");
+      const msg = err.response?.data?.error ?? "Échec de l'enregistrement de l'entité.";
+      setErreur(msg);
+      toast.erreur(msg);
     } finally {
       setEnvoi(false);
     }
@@ -120,8 +148,8 @@ export function EntitesPage() {
     <div style={S.card}>
       <div style={S.head}>
         <div style={S.cardTitle}>Entités · {entitesFiltres.length}{filtreActif ? ` / ${entites.length}` : ''}</div>
-        {peutCreer && (
-          <button style={S.primary} onClick={() => setFormOuvert((o) => !o)}>
+        {peutCreer && !editId && (
+          <button style={S.primary} onClick={() => (formOuvert ? fermerForm() : setFormOuvert(true))}>
             {formOuvert ? 'Fermer' : '+ Nouvelle entité'}
           </button>
         )}
@@ -148,9 +176,12 @@ export function EntitesPage() {
       {erreur && <div style={S.error}>{erreur}</div>}
       {succes && <div style={S.success}>{succes}</div>}
 
-      {formOuvert && peutCreer && (
-        <form onSubmit={creer} style={S.form}>
-          <div style={S.secTitle}>Identification de l'entité</div>
+      {formOuvert && (peutCreer || editId) && (
+        <form onSubmit={soumettre} style={S.form}>
+          <div style={S.secTitle}>
+            {editId ? 'Modifier l’entité' : "Identification de l'entité"}
+            {editId && !peutValider && <span style={{ fontWeight: 400, color: '#888' }}> — la modification sera soumise à validation DSO</span>}
+          </div>
           <div style={S.grid}>
             <F label="Nom" req full>
               <input style={S.input} value={form.nom} onChange={(e) => set('nom', e.target.value)} required minLength={2} />
@@ -190,8 +221,11 @@ export function EntitesPage() {
           <div style={S.secTitle}>Logo (optionnel · PNG/JPG ≤ 2 Mo)</div>
           <input type="file" accept="image/png,image/jpeg" onChange={(e) => setLogo(e.target.files?.[0] ?? null)} style={{ fontSize: 12, marginBottom: 12 }} />
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <button type="submit" style={S.primary} disabled={envoi}>{envoi ? 'Envoi…' : "Créer l'entité"}</button>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" style={S.resetBtn} onClick={fermerForm}>Annuler</button>
+            <button type="submit" style={S.primary} disabled={envoi}>
+              {envoi ? 'Envoi…' : editId ? 'Enregistrer les modifications' : "Créer l'entité"}
+            </button>
           </div>
         </form>
       )}
@@ -210,11 +244,13 @@ export function EntitesPage() {
               ouvert={sel === e.id}
               peutValider={peutValider}
               peutSupprimer={peutSupprimer}
+              peutEditerInfos={peutEditerInfos}
               peutModifier={peutModifier}
               onVoir={() => setSel(sel === e.id ? null : e.id)}
               onModifier={() => setSel(sel === e.id ? null : e.id)}
               onValider={(champ, val) => valider(e, champ, val)}
               onSupprimer={() => supprimer(e)}
+              onEditer={() => ouvrirEdition(e)}
             />
           ))}
           {entitesFiltres.length === 0 && (
@@ -227,9 +263,9 @@ export function EntitesPage() {
 }
 
 // Ligne d'entité + panneau d'actions repliable (👁️/✏️, Mod 21).
-function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutModifier, onVoir, onModifier, onValider, onSupprimer }: {
-  e: EntiteListe; ouvert: boolean; peutValider: boolean; peutSupprimer: boolean; peutModifier: boolean;
-  onVoir: () => void; onModifier: () => void; onValider: (c: 'membre' | 'accreditee', v: boolean) => void; onSupprimer: () => void;
+function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos, peutModifier, onVoir, onModifier, onValider, onSupprimer, onEditer }: {
+  e: EntiteListe; ouvert: boolean; peutValider: boolean; peutSupprimer: boolean; peutEditerInfos: boolean; peutModifier: boolean;
+  onVoir: () => void; onModifier: () => void; onValider: (c: 'membre' | 'accreditee', v: boolean) => void; onSupprimer: () => void; onEditer: () => void;
 }) {
   return (
     <>
@@ -257,8 +293,9 @@ function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutModifier, o
               <div><strong>Membre AGADEV/AND :</strong> {e.statut_membre_agadev ? 'Oui' : 'Non'}</div>
               <div><strong>Accréditée :</strong> {e.statut_accreditee ? 'Oui' : 'Non'}</div>
             </div>
-            {(peutValider || peutSupprimer) && (
+            {peutModifier && (
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {peutEditerInfos && <button style={S.primary} onClick={onEditer}>Modifier les informations</button>}
                 {peutValider && (
                   <>
                     <button style={btn(e.statut_membre_agadev)} onClick={() => onValider('membre', !e.statut_membre_agadev)}>

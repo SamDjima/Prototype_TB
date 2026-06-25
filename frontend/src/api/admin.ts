@@ -12,7 +12,7 @@ export interface AdminStats {
 
 export interface Alerte {
   id: string;
-  id_national: string | null;
+  code_projet: string;
   nom: string;
   nb_suivis: number;
   dernier_suivi_le: string | null;

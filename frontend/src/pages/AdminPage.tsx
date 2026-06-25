@@ -61,11 +61,11 @@ function JournalAudit() {
       <div style={S.card}>
         <div style={S.cardTitle}>⚠ Alertes — projets actifs sans suivi récent ({alertes.length})</div>
         <table style={S.table}>
-          <thead><tr>{['ID national', 'Projet', 'Bailleur', 'Nb suivis', 'Dernier suivi'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+          <thead><tr>{['Code projet', 'Projet', 'Bailleur', 'Nb suivis', 'Dernier suivi'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
           <tbody>
             {alertes.map((a) => (
               <tr key={a.id}>
-                <td style={S.td}>{a.id_national ?? '—'}</td>
+                <td style={S.td}>{a.code_projet}</td>
                 <td style={S.td}>{a.nom}</td>
                 <td style={S.td}>{a.bailleur_nom ?? '—'}</td>
                 <td style={S.td}>{a.nb_suivis}</td>

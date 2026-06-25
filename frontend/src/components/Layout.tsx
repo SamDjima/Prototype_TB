@@ -98,10 +98,7 @@ export function Layout() {
         {/* Bas : notifications + utilisateur + déconnexion */}
         <div>
           <div style={S.sep} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 6px' }}>
-            <NotificationBell />
-            {!replie && <span style={{ fontSize: 11, color: 'rgba(255,255,255,.75)' }}>Notifications</span>}
-          </div>
+          <NotificationBell replie={replie} />
           <div style={S.user}>
             <div style={S.avatar}>{user.prenom?.[0] ?? '?'}{user.nom?.[0] ?? ''}</div>
             {!replie && (

@@ -26,13 +26,13 @@ function NnoIcon({ requise, validee }: { requise: boolean; validee: boolean }) {
 }
 
 const COLS_PROJETS = [
-  'ID national', 'Projet', 'Secteur', 'Province', 'Bailleur', 'Montant approuvé',
+  'Code projet', 'Projet', 'Secteur', 'Province', 'Bailleur', 'Montant approuvé',
   "Partenaire d'exéc.", 'Programme', 'Code part.', 'NNO', 'Statut projet', 'Progression', 'Registre',
 ];
 
 // En-têtes triables → clé de tri (clic sur l'en-tête).
 const TRI_COLS: Record<string, keyof ProjetListe | undefined> = {
-  'ID national': 'id_national', Projet: 'nom', Secteur: 'secteur', Province: 'province',
+  'Code projet': 'code_projet', Projet: 'nom', Secteur: 'secteur', Province: 'province',
   Bailleur: 'bailleur', 'Montant approuvé': 'montant_approuve', Registre: 'statut_registre',
 };
 
@@ -56,7 +56,7 @@ export function RegistrePage() {
   const [entites, setEntites] = useState<Entite[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [filtres, setFiltres] = useState<FiltresRegistre>(FILTRES_REG_VIDES);
-  const [tri, setTri] = useState<{ col: keyof ProjetListe; dir: 1 | -1 }>({ col: 'id_national', dir: 1 });
+  const [tri, setTri] = useState<{ col: keyof ProjetListe; dir: 1 | -1 }>({ col: 'code_projet', dir: 1 });
   const fset = <K extends keyof FiltresRegistre>(k: K, v: FiltresRegistre[K]) => setFiltres((f) => ({ ...f, [k]: v }));
 
   const charger = useCallback(() => {
@@ -87,7 +87,7 @@ export function RegistrePage() {
     if (f.annee && String(p.annee_declaration) !== f.annee) return false;
     if (f.recherche) {
       const q = f.recherche.toLowerCase();
-      const cible = `${p.nom} ${p.id_national ?? ''} ${p.bailleur ?? ''}`.toLowerCase();
+      const cible = `${p.nom} ${p.code_projet} ${p.bailleur ?? ''}`.toLowerCase();
       if (!cible.includes(q)) return false;
     }
     return true;
@@ -108,7 +108,7 @@ export function RegistrePage() {
 
   function exporterCsv() {
     const cols: [string, keyof ProjetListe][] = [
-      ['ID national', 'id_national'], ['Projet', 'nom'], ['Secteur', 'secteur'], ['Province', 'province'],
+      ['Code projet', 'code_projet'], ['Projet', 'nom'], ['Secteur', 'secteur'], ['Province', 'province'],
       ['Bailleur', 'bailleur'], ['Pipeline', 'pipeline'], ['Type action', 'type_action'],
       ['Statut registre', 'statut_registre'], ['Engagé', 'montant_engage'],
       ['Approuvé', 'montant_approuve'], ['Décaissé', 'montant_decaisse'],
@@ -190,7 +190,7 @@ export function RegistrePage() {
           <tbody>
             {projetsTries.map((p) => (
                 <tr key={p.id}>
-                  <td style={{ ...S.td, ...S.stickTd0 }}><span style={S.pid}>{p.id_national ?? '—'}</span></td>
+                  <td style={{ ...S.td, ...S.stickTd0 }}><span style={S.pid}>{p.code_projet}</span></td>
                   <td style={{ ...S.td, ...S.stickTd1 }}>
                     <button style={S.lienNom} onClick={() => nav(`/projets/${p.id}`)} title="Voir la fiche détaillée">
                       {p.nom}

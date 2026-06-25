@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend,
+  type ChartOptions,
+} from 'chart.js';
+import { Line } from 'react-chartjs-2';
 import { projetsApi, type ProjetDetail, type SuiviHisto, type ActionWorkflow } from '../api/projets';
 import { adminApi } from '../api/admin';
 import { useAuth } from '../auth/AuthContext';
@@ -7,6 +12,14 @@ import { useToast } from '../components/Toast';
 import { WorkflowSteps, StatutBadge, STATUT_LABELS, ETAPES_PROJET } from '../components/WorkflowSteps';
 import { Jauge, tauxDecaissement } from '../components/Jauge';
 import { formatMontant, formatNombre } from '../lib/format';
+
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
+const enM = (v: number | string) => Math.round((Number(v) / 1_000_000) * 10) / 10;
+const optCourbe: ChartOptions<'line'> = {
+  responsive: true, maintainAspectRatio: false,
+  plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+  scales: { y: { beginAtZero: true } },
+};
 
 interface ActionDispo { action: ActionWorkflow; label: string; couleur: string; }
 function actionsDisponibles(statut: string, can: (p: 'projet:validate:tech' | 'projet:validate:nat') => boolean): ActionDispo[] {
@@ -106,7 +119,7 @@ export function FicheProjetPage() {
 
       <div style={S.entete}>
         <div>
-          <div style={{ fontSize: 11, color: '#888' }}>{projet.id_national ?? 'Sans identifiant national'}</div>
+          <div style={{ fontSize: 11, color: '#888' }}>{projet.code_projet}</div>
           <h2 style={{ margin: '2px 0', fontSize: 18, color: '#1A5276' }}>{projet.nom}</h2>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
             <StatutBadge statut={projet.statut_registre} />
@@ -129,7 +142,7 @@ export function FicheProjetPage() {
       <div style={S.cols}>
         <div style={S.card}>
           <div style={S.titre}>Identification</div>
-          <Ligne k="ID national" v={projet.id_national ?? '—'} />
+          <Ligne k="Code projet" v={projet.code_projet} />
           <Ligne k="Bailleur" v={projet.bailleur_nom ?? '—'} />
           <Ligne k="Institution déclarante" v={projet.institution_nom} />
           <Ligne k="Bénéficiaire" v={projet.beneficiaire ?? '—'} />
@@ -151,6 +164,24 @@ export function FicheProjetPage() {
           <Ligne k="Email" v={projet.referent_email ?? '—'} />
         </div>
       </div>
+
+      {suivis.length > 0 && (
+        <div style={S.card}>
+          <div style={S.titre}>Évolution du décaissement trimestriel (M$)</div>
+          <div style={{ height: 240 }}>
+            <Line
+              data={{
+                labels: suivis.map((s) => `${s.trimestre} ${s.annee}`),
+                datasets: [
+                  { label: 'Décaissé (période)', data: suivis.map((s) => enM(s.decaissement_periode)), borderColor: '#1A5276', backgroundColor: '#1A5276', tension: 0.3 },
+                  { label: 'Décaissé (cumulé)', data: suivis.map((s) => enM(s.decaissement_cumule)), borderColor: '#1E8449', backgroundColor: '#1E8449', tension: 0.3 },
+                ],
+              }}
+              options={optCourbe}
+            />
+          </div>
+        </div>
+      )}
 
       <div style={S.card}>
         <div style={S.titre}>Historique du suivi trimestriel · {suivis.length}</div>

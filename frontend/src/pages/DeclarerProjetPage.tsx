@@ -10,7 +10,7 @@ const ETAPES = ['Identification', 'Financement', 'Résumé']; // étape « Entit
 const CLE_BROUILLON = 'agadev:brouillon-projet';
 
 const FORM_VIDE: NouveauProjet = {
-  nom: '', description: '', pipeline: 'amont_non_finance', statut_projet: 'Idée', type_action: 'Adaptation',
+  code_projet: '', nom: '', description: '', pipeline: 'amont_non_finance', statut_projet: 'Idée', type_action: 'Adaptation',
   secteur_id: 0, bailleur_id: null, localisation_id: 0, institution_id: '', beneficiaire: '',
   est_fvc: false, est_redd: false, montant_engage: 0, montant_approuve: 0, montant_decaisse: 0,
   programme: '', code_partenaire: '', partenaire_execution: '',
@@ -69,6 +69,7 @@ export function DeclarerProjetPage() {
   function champsManquants(e: number): Set<keyof NouveauProjet> {
     const m = new Set<keyof NouveauProjet>();
     if (e === 0) {
+      if (!form.code_projet || form.code_projet.trim().length < 2) m.add('code_projet');
       if (!form.nom || form.nom.trim().length < 3) m.add('nom');
       if (!form.secteur_id) m.add('secteur_id');
       if (!form.localisation_id) m.add('localisation_id');
@@ -190,7 +191,10 @@ export function DeclarerProjetPage() {
       {/* ÉTAPE 1 — Identification */}
       {etape === 0 && (
         <div style={S.grid}>
-          <Field label="Nom du projet" req full>
+          <Field label="Code projet" req>
+            <input style={champStyle('code_projet')} value={form.code_projet} onChange={(e) => set('code_projet', e.target.value)} placeholder="Ex : GAB-CLIM-2026-013" />
+          </Field>
+          <Field label="Nom du projet" req>
             <input style={champStyle('nom')} value={form.nom} onChange={(e) => set('nom', e.target.value)} placeholder="Ex : REDD+ Ogooué-Maritime" />
           </Field>
           <Field label="Pipeline" req>
@@ -291,6 +295,7 @@ export function DeclarerProjetPage() {
       {etape === 2 && (
         <div style={S.resume}>
           <Recap titre="Identification" lignes={[
+            ['Code projet', form.code_projet || '—'],
             ['Nom', form.nom || '—'],
             ['Pipeline', form.pipeline === 'actif_finance' ? 'Actif (financé)' : 'Amont (non financé)'],
             ['Statut projet', form.statut_projet],
