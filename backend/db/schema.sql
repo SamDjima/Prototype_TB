@@ -284,8 +284,9 @@ CREATE INDEX idx_utilisateurs_email_lower ON utilisateurs(lower(email));
 -- =============================================================================
 CREATE TABLE projets (
   id                 UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  -- ID national attribué par le DSO à la validation nationale (NULL tant qu'amont/brouillon)
-  id_national        VARCHAR(30) UNIQUE,                -- ex : GAB-CLIM-2024-001
+  -- Code projet : identifiant unique saisi à la création (présent dès le brouillon).
+  -- Remplace l'ancien « ID national » ; la validation DSO ne génère plus aucun code.
+  code_projet        VARCHAR(40) NOT NULL UNIQUE,        -- ex : GAB-CLIM-2024-001
   nom                VARCHAR(200) NOT NULL,
   description        TEXT,
 
@@ -487,21 +488,21 @@ CREATE INDEX idx_notif_destinataire ON notifications(destinataire_id, lu, cree_l
 CREATE INDEX idx_notif_suivi        ON notifications(suivi_id);
 
 -- =============================================================================
--- 11. CORRESPONDANCES_CODES  (table de correspondance ID national ↔ code bailleur)
---      Gérée par le DSO lors de la validation nationale.
+-- 11. CORRESPONDANCES_CODES  (table de correspondance code projet ↔ code bailleur)
+--      Gérée par le DSO.
 -- =============================================================================
 CREATE TABLE correspondances_codes (
   id               SERIAL PRIMARY KEY,
-  id_national      VARCHAR(30) REFERENCES projets(id_national) ON DELETE CASCADE,  -- ex : GAB-CLIM-2026-001
+  code_projet      VARCHAR(40) REFERENCES projets(code_projet) ON DELETE CASCADE,  -- ex : GAB-CLIM-2026-001
   code_partenaire  VARCHAR(60),     -- ex : GCP/GAB/017/GCR
   organisme        VARCHAR(160),    -- organisme émetteur du code (FAO, GCF, ...)
   gere_par_dso     BOOLEAN NOT NULL DEFAULT TRUE,
   cree_le          TIMESTAMPTZ NOT NULL DEFAULT now(),
-  CONSTRAINT uq_corresp_idnat_code UNIQUE (id_national, code_partenaire)
+  CONSTRAINT uq_corresp_code_code UNIQUE (code_projet, code_partenaire)
 );
-COMMENT ON TABLE correspondances_codes IS 'Correspondance entre ID national AGADEV et codes partenaires/bailleurs. Renseignée par le DSO à la validation nationale.';
-CREATE INDEX idx_corresp_idnat ON correspondances_codes(id_national);
-CREATE INDEX idx_corresp_code  ON correspondances_codes(code_partenaire);
+COMMENT ON TABLE correspondances_codes IS 'Correspondance entre code projet AGADEV et codes partenaires/bailleurs. Gérée par le DSO.';
+CREATE INDEX idx_corresp_code      ON correspondances_codes(code_projet);
+CREATE INDEX idx_corresp_partenaire ON correspondances_codes(code_partenaire);
 
 -- =============================================================================
 -- Déclencheurs : mise à jour automatique de modifie_le
@@ -617,13 +618,13 @@ SELECT
 -- dernier suivi date de plus de 120 jours (≈ 1 trimestre ; seuil ajustable).
 CREATE OR REPLACE VIEW v_projets_sans_suivi AS
 SELECT
-  p.id, p.id_national, p.nom, p.bailleur_id,
+  p.id, p.code_projet, p.nom, p.bailleur_id,
   count(s.id)    AS nb_suivis,
   max(s.cree_le) AS dernier_suivi_le
 FROM projets p
 LEFT JOIN suivi_trimestriel s ON s.projet_id = p.id
 WHERE p.pipeline = 'actif_finance' AND p.statut_registre = 'Actif'
-GROUP BY p.id, p.id_national, p.nom, p.bailleur_id
+GROUP BY p.id, p.code_projet, p.nom, p.bailleur_id
 HAVING count(s.id) = 0
     OR max(s.cree_le) < (CURRENT_DATE - INTERVAL '120 days');
 

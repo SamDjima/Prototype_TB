@@ -33,13 +33,12 @@ interface Transition {
   depuis: StatutRegistre;
   vers: StatutRegistre;
   permission: Permission;
-  // Attribue un ID national lors de cette transition (validation nationale effective).
-  attribueIdNational?: boolean;
 }
 
 // Table des transitions nominales du Workflow 1.
 // NB : « valider-nat » a un comportement conditionnel (NNO) géré dans
 // verifierTransition ; l'entrée ci-dessous décrit le chemin nominal.
+// La validation DSO ne génère plus aucun identifiant (le code projet existe dès la création).
 export const TRANSITIONS: Record<ActionWorkflow, Transition> = {
   'valider-tech': {
     depuis: 'Brouillon',
@@ -50,7 +49,6 @@ export const TRANSITIONS: Record<ActionWorkflow, Transition> = {
     depuis: 'Validé tech.',
     vers: 'Validé nat.',
     permission: 'projet:validate:nat',
-    attribueIdNational: true,
   },
   publier: {
     depuis: 'Validé nat.',
@@ -111,7 +109,7 @@ export function verifierTransition(
         erreur: `Validation nationale impossible : le projet doit être « Validé tech. » ou « En attente NNO » (actuel : « ${statutCourant} »).`,
       };
     }
-    // Bailleur GCF/FVC sans NNO validée → blocage « En attente NNO » (pas d'ID national).
+    // Bailleur GCF/FVC sans NNO validée → blocage « En attente NNO ».
     if (contexte.nnoRequise && !contexte.nnoValidee) {
       return {
         ok: true,
@@ -120,18 +118,16 @@ export function verifierTransition(
           depuis: statutCourant,
           vers: 'En attente NNO',
           permission: 'projet:validate:nat',
-          attribueIdNational: false,
         },
       };
     }
-    // Sinon : validation nationale effective + attribution de l'ID national.
+    // Sinon : validation nationale effective (aucun identifiant généré).
     return {
       ok: true,
       transition: {
         depuis: statutCourant,
         vers: 'Validé nat.',
         permission: 'projet:validate:nat',
-        attribueIdNational: true,
       },
     };
   }
@@ -144,11 +140,6 @@ export function verifierTransition(
     };
   }
   return { ok: true, transition: t };
-}
-
-// Génère le prochain ID national pour une année : GAB-CLIM-AAAA-NNN.
-export function formaterIdNational(annee: number, sequence: number): string {
-  return `GAB-CLIM-${annee}-${String(sequence).padStart(3, '0')}`;
 }
 
 // =============================================================================

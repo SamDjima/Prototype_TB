@@ -132,8 +132,23 @@ for (const cfg of CONFIGS) {
     }
   });
 
-  // Suppression (refusée si l'entrée est référencée).
+  // Colonne de projets référençant ce référentiel (pour le contrôle avant suppression).
+  const fkColonne: Record<string, string | undefined> = {
+    bailleurs: 'bailleur_id',
+    secteurs: 'secteur_id',
+  };
+
+  // Suppression (refusée et expliquée si l'entrée est associée à des projets — jamais d'erreur 500).
   referentielsRouter.delete(`${base}/:id`, authenticate, requirePermission(PERM), async (req, res) => {
+    const col = fkColonne[cfg.table];
+    if (col) {
+      const c = await query<{ n: string }>(`SELECT count(*) AS n FROM projets WHERE ${col} = $1`, [req.params.id]);
+      const n = Number(c[0]?.n ?? 0);
+      if (n > 0) {
+        res.status(409).json({ error: `Ce référentiel est associé à ${n} projet(s) et ne peut pas être supprimé — désactivez-le plutôt.` });
+        return;
+      }
+    }
     try {
       const rows = await query(`DELETE FROM ${cfg.table} WHERE id = $1 RETURNING id`, [req.params.id]);
       if (!rows[0]) {
@@ -221,6 +236,12 @@ referentielsRouter.put('/provinces/:id', authenticate, requirePermission(PERM), 
 });
 
 referentielsRouter.delete('/provinces/:id', authenticate, requirePermission(PERM), async (req, res) => {
+  const c = await query<{ n: string }>(`SELECT count(*) AS n FROM projets WHERE localisation_id = $1`, [req.params.id]);
+  const n = Number(c[0]?.n ?? 0);
+  if (n > 0) {
+    res.status(409).json({ error: `Cette province est associée à ${n} projet(s) et ne peut pas être supprimée.` });
+    return;
+  }
   try {
     const rows = await query(`DELETE FROM localisation WHERE id = $1 RETURNING id`, [req.params.id]);
     if (!rows[0]) {

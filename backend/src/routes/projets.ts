@@ -8,7 +8,6 @@ import { journaliser } from '../audit.js';
 import { uploadNno, DOSSIER_NNO } from '../upload.js';
 import {
   verifierTransition,
-  formaterIdNational,
   nnoEstRequise,
   type ActionWorkflow,
   type StatutRegistre,
@@ -30,7 +29,7 @@ const gererUpload =
 
 interface ProjetRow {
   id: string;
-  id_national: string | null;
+  code_projet: string;
   nom: string;
   pipeline: string;
   statut_projet: string;
@@ -71,7 +70,7 @@ projetsRouter.get('/', authenticate, requirePermission('registre:read'), async (
   const { where, params } = perimetreRbac(user.role, user.id);
   // NB : nno_fichier_pdf et date_nno sont volontairement EXCLUS du registre (usage interne DSO).
   const sql = `
-    SELECT p.id, p.id_national, p.nom, p.pipeline, p.statut_projet, p.statut_registre,
+    SELECT p.id, p.code_projet, p.nom, p.pipeline, p.statut_projet, p.statut_registre,
            p.type_action, p.annee_declaration,
            s.nom AS secteur, b.code AS bailleur, l.province,
            p.montant_engage, p.montant_approuve, p.montant_decaisse,
@@ -82,7 +81,7 @@ projetsRouter.get('/', authenticate, requirePermission('registre:read'), async (
       JOIN localisation l ON l.id = p.localisation_id
       LEFT JOIN bailleurs b ON b.id = p.bailleur_id
       ${where ? 'WHERE ' + where : ''}
-      ORDER BY p.id_national NULLS LAST, p.nom`;
+      ORDER BY p.code_projet, p.nom`;
   const rows = await query<ProjetRow>(sql, params);
   res.json({ projets: rows, count: rows.length });
 });
@@ -139,7 +138,7 @@ projetsRouter.get('/dataset', authenticate, requirePermission('dashboard:read'),
   const user = req.user!;
   const { where, params } = perimetreRbac(user.role, user.id);
   const projets = await query(
-    `SELECT p.id, p.id_national, p.nom, p.pipeline, p.statut_registre, p.statut_projet, p.type_action,
+    `SELECT p.id, p.code_projet, p.nom, p.pipeline, p.statut_registre, p.statut_projet, p.type_action,
             p.secteur_id, p.bailleur_id, p.localisation_id, p.annee_declaration,
             p.montant_engage, p.montant_approuve, p.montant_decaisse, p.est_fvc, p.est_redd,
             p.referent_id, p.institution_id,
@@ -149,7 +148,7 @@ projetsRouter.get('/dataset', authenticate, requirePermission('dashboard:read'),
        JOIN localisation l ON l.id = p.localisation_id
        LEFT JOIN bailleurs b ON b.id = p.bailleur_id
        ${where ? 'WHERE ' + where : ''}
-       ORDER BY p.id_national NULLS LAST, p.nom`,
+       ORDER BY p.code_projet, p.nom`,
     params,
   );
   const suivis = await query(
@@ -212,6 +211,8 @@ projetsRouter.get('/:id', authenticate, requirePermission('registre:read'), asyn
 
 // --- Création (Workflow 1, étape Brouillon) --------------------------------
 const creationSchema = z.object({
+  // Code projet : identifiant unique saisi à la création (présent dès le brouillon).
+  code_projet: z.string().min(2).max(40),
   nom: z.string().min(3).max(200),
   description: z.string().max(4000).optional(),
   pipeline: z.enum(['actif_finance', 'amont_non_finance']),
@@ -274,15 +275,15 @@ projetsRouter.post('/', authenticate, requirePermission('projet:create'), async 
 
     const { rows } = await client.query(
       `INSERT INTO projets
-        (nom, description, pipeline, statut_projet, statut_registre, type_action,
+        (code_projet, nom, description, pipeline, statut_projet, statut_registre, type_action,
          secteur_id, bailleur_id, localisation_id, institution_id, referent_id,
          referent_nom, referent_tel, referent_email, beneficiaire,
          est_fvc, est_redd, montant_engage, montant_approuve, montant_decaisse, annee_declaration,
          programme, code_partenaire, partenaire_execution, nno_requise)
-       VALUES ($1,$2,$3,$4,'Brouillon',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
-       RETURNING id, nom, statut_registre`,
+       VALUES ($1,$2,$3,$4,$5,'Brouillon',$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
+       RETURNING id, code_projet, nom, statut_registre`,
       [
-        d.nom, d.description ?? null, d.pipeline, d.statut_projet, d.type_action ?? null,
+        d.code_projet, d.nom, d.description ?? null, d.pipeline, d.statut_projet, d.type_action ?? null,
         d.secteur_id, d.bailleur_id ?? null, d.localisation_id, d.institution_id, req.user!.id,
         d.referent_nom ?? null, d.referent_tel ?? null, d.referent_email ?? null, d.beneficiaire ?? null,
         d.est_fvc ?? false, d.est_redd ?? false, engage, approuve, decaisse,
@@ -297,12 +298,16 @@ projetsRouter.post('/', authenticate, requirePermission('projet:create'), async 
       action: 'CREATION',
       utilisateurId: req.user!.id,
       nouveauStatut: 'Brouillon',
-      details: { nom: projet.nom },
+      details: { nom: projet.nom, code_projet: projet.code_projet },
     });
     await client.query('COMMIT');
     res.status(201).json({ projet });
   } catch (err) {
     await client.query('ROLLBACK');
+    if ((err as { code?: string }).code === '23505') {
+      res.status(409).json({ error: 'Ce code projet est déjà utilisé. Choisissez-en un autre.' });
+      return;
+    }
     console.error('[projets] Échec création :', err);
     res.status(500).json({ error: 'Échec de la création du projet.' });
   } finally {
@@ -331,8 +336,7 @@ projetsRouter.post('/:id/transition', authenticate, async (req, res) => {
     await client.query('BEGIN');
     // Verrouille la ligne le temps de la transition.
     const { rows } = await client.query(
-      `SELECT id, id_national, statut_registre, annee_declaration,
-              nno_requise, nno_validee, code_partenaire, bailleur_principal
+      `SELECT id, code_projet, statut_registre, nno_requise, nno_validee
          FROM projets WHERE id = $1 FOR UPDATE`,
       [req.params.id],
     );
@@ -362,34 +366,9 @@ projetsRouter.post('/:id/transition', authenticate, async (req, res) => {
 
     const ancien = projet.statut_registre as string;
     const nouveau = verif.transition.vers;
-    let idNational: string | null = projet.id_national;
 
-    // Attribution de l'ID national lors de la validation nationale.
-    if (verif.transition.attribueIdNational && !idNational) {
-      const annee = projet.annee_declaration ?? new Date().getFullYear();
-      const prefixe = `GAB-CLIM-${annee}-`;
-      const seqRows = await client.query(
-        `SELECT COALESCE(MAX(CAST(split_part(id_national,'-',4) AS INTEGER)),0)+1 AS prochain
-           FROM projets WHERE id_national LIKE $1`,
-        [prefixe + '%'],
-      );
-      idNational = formaterIdNational(annee, seqRows.rows[0].prochain);
-    }
-
-    await client.query(
-      `UPDATE projets SET statut_registre = $1, id_national = $2 WHERE id = $3`,
-      [nouveau, idNational, projet.id],
-    );
-
-    // À la validation nationale effective : créer la correspondance ID national ↔ code partenaire.
-    if (verif.transition.attribueIdNational && idNational && projet.code_partenaire) {
-      await client.query(
-        `INSERT INTO correspondances_codes (id_national, code_partenaire, organisme, gere_par_dso)
-         VALUES ($1, $2, $3, TRUE)
-         ON CONFLICT (id_national, code_partenaire) DO NOTHING`,
-        [idNational, projet.code_partenaire, projet.bailleur_principal ?? null],
-      );
-    }
+    // La validation DSO ne génère plus aucun identifiant (le code projet existe dès la création).
+    await client.query(`UPDATE projets SET statut_registre = $1 WHERE id = $2`, [nouveau, projet.id]);
 
     await journaliser(client, {
       table: 'projets',
@@ -401,13 +380,13 @@ projetsRouter.post('/:id/transition', authenticate, async (req, res) => {
       details: {
         action,
         commentaire: parsed.data.commentaire ?? null,
-        id_national: idNational,
+        code_projet: projet.code_projet,
         nno_manquante: verif.nnoManquante ?? false,
       },
     });
     await client.query('COMMIT');
     res.json({
-      projet: { id: projet.id, statut_registre: nouveau, id_national: idNational },
+      projet: { id: projet.id, statut_registre: nouveau, code_projet: projet.code_projet },
       ...(verif.nnoManquante
         ? { avertissement: 'Lettre de non-objection (NNO) requise avant la validation nationale : projet placé « En attente NNO ».' }
         : {}),
@@ -507,7 +486,7 @@ projetsRouter.delete('/:id', authenticate, requirePermission('projet:delete'), a
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const rows = await client.query(`DELETE FROM projets WHERE id = $1 RETURNING nom, id_national`, [req.params.id]);
+    const rows = await client.query(`DELETE FROM projets WHERE id = $1 RETURNING nom, code_projet`, [req.params.id]);
     if (rows.rowCount === 0) {
       await client.query('ROLLBACK');
       res.status(404).json({ error: 'Projet introuvable.' });
@@ -518,7 +497,7 @@ projetsRouter.delete('/:id', authenticate, requirePermission('projet:delete'), a
       enregistrementId: String(req.params.id),
       action: 'SUPPRESSION',
       utilisateurId: req.user!.id,
-      details: { nom: rows.rows[0].nom, id_national: rows.rows[0].id_national, commentaire: parsed.data.commentaire },
+      details: { nom: rows.rows[0].nom, code_projet: rows.rows[0].code_projet, commentaire: parsed.data.commentaire },
     });
     await client.query('COMMIT');
     res.json({ supprime: true });
@@ -588,15 +567,15 @@ projetsRouter.get('/:id/nno', authenticate, requirePermission('nno:manage'), asy
 
 // --- Correspondances de codes (table gérée par le DSO) ----------------------
 projetsRouter.get('/:id/correspondances', authenticate, requirePermission('registre:read'), async (req, res) => {
-  const p = await query<{ id_national: string | null }>(`SELECT id_national FROM projets WHERE id = $1`, [req.params.id]);
+  const p = await query<{ code_projet: string }>(`SELECT code_projet FROM projets WHERE id = $1`, [req.params.id]);
   if (!p[0]) {
     res.status(404).json({ error: 'Projet introuvable.' });
     return;
   }
   const rows = await query(
-    `SELECT id, id_national, code_partenaire, organisme, gere_par_dso, cree_le
-       FROM correspondances_codes WHERE id_national = $1 ORDER BY id`,
-    [p[0].id_national],
+    `SELECT id, code_projet, code_partenaire, organisme, gere_par_dso, cree_le
+       FROM correspondances_codes WHERE code_projet = $1 ORDER BY id`,
+    [p[0].code_projet],
   );
   res.json({ correspondances: rows });
 });
@@ -609,16 +588,16 @@ projetsRouter.post('/:id/correspondances', authenticate, requirePermission('corr
     res.status(400).json({ error: 'Code partenaire requis.' });
     return;
   }
-  const p = await query<{ id_national: string | null }>(`SELECT id_national FROM projets WHERE id = $1`, [req.params.id]);
-  if (!p[0]?.id_national) {
-    res.status(409).json({ error: "Le projet n'a pas encore d'ID national." });
+  const p = await query<{ code_projet: string }>(`SELECT code_projet FROM projets WHERE id = $1`, [req.params.id]);
+  if (!p[0]) {
+    res.status(404).json({ error: 'Projet introuvable.' });
     return;
   }
   try {
     const rows = await query(
-      `INSERT INTO correspondances_codes (id_national, code_partenaire, organisme, gere_par_dso)
-       VALUES ($1, $2, $3, TRUE) RETURNING id, id_national, code_partenaire, organisme`,
-      [p[0].id_national, parsed.data.code_partenaire, parsed.data.organisme ?? null],
+      `INSERT INTO correspondances_codes (code_projet, code_partenaire, organisme, gere_par_dso)
+       VALUES ($1, $2, $3, TRUE) RETURNING id, code_projet, code_partenaire, organisme`,
+      [p[0].code_projet, parsed.data.code_partenaire, parsed.data.organisme ?? null],
     );
     res.status(201).json({ correspondance: rows[0] });
   } catch (e) {

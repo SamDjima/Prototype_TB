@@ -40,7 +40,7 @@ suiviRouter.get('/', authenticate, requirePermission('registre:read'), async (re
   const rows = await query(
     `SELECT st.id, st.annee, st.trimestre, st.statut,
             st.decaissement_periode, st.decaissement_cumule, st.avancement_pct, st.difficultes,
-            p.id AS projet_id, p.nom AS projet_nom, p.id_national,
+            p.id AS projet_id, p.nom AS projet_nom, p.code_projet,
             m.co2_evite_tco2, m.superficie_ha, m.beneficiaires_directs
        FROM suivi_trimestriel st
        JOIN projets p ON p.id = st.projet_id
@@ -57,7 +57,7 @@ suiviRouter.get('/projets-suivables', authenticate, requirePermission('suivi:cre
   const user = req.user!;
   // Périmètre : projets financés dont il est chargé de suivi ou rattachés à son institution.
   const rows = await query(
-    `SELECT p.id, p.nom, p.id_national, p.montant_approuve, p.montant_decaisse
+    `SELECT p.id, p.nom, p.code_projet, p.montant_approuve, p.montant_decaisse
        FROM projets p
       WHERE p.pipeline = 'actif_finance'
         AND (p.referent_id = $1
@@ -66,6 +66,42 @@ suiviRouter.get('/projets-suivables', authenticate, requirePermission('suivi:cre
     [user.id],
   );
   res.json({ projets: rows });
+});
+
+// GET /api/suivi/:id — détail complet d'un rapport (Bug critique 2 : vue rapport, pas projet).
+suiviRouter.get('/:id', authenticate, requirePermission('registre:read'), async (req, res) => {
+  const user = req.user!;
+  const { where, params } = perimetreSuivi(user.role, user.id);
+  params.push(req.params.id);
+  const idIdx = params.length;
+  const rows = await query(
+    `SELECT st.*, p.nom AS projet_nom, p.code_projet,
+            m.co2_evite_tco2, m.superficie_ha, m.beneficiaires_directs, m.beneficiaires_femmes, m.verifie,
+            us.prenom AS saisi_par_prenom, us.nom AS saisi_par_nom,
+            uv.prenom AS valide_par_prenom, uv.nom AS valide_par_nom
+       FROM suivi_trimestriel st
+       JOIN projets p ON p.id = st.projet_id
+       LEFT JOIN indicateurs_mrv m ON m.suivi_id = st.id
+       LEFT JOIN utilisateurs us ON us.id = st.saisi_par
+       LEFT JOIN utilisateurs uv ON uv.id = st.valide_par
+      WHERE st.id = $${idIdx}${where ? ' AND ' + where : ''}`,
+    params,
+  );
+  if (!rows[0]) {
+    res.status(404).json({ error: 'Rapport introuvable ou hors de votre périmètre.' });
+    return;
+  }
+  // Historique des statuts du rapport (journal d'audit filtré).
+  const historique = await query(
+    `SELECT h.action, h.ancien_statut, h.nouveau_statut, h.details, h.cree_le,
+            u.prenom, u.nom
+       FROM historique h
+       LEFT JOIN utilisateurs u ON u.id = h.utilisateur_id
+      WHERE h.table_concernee = 'suivi_trimestriel' AND h.enregistrement_id = $1
+      ORDER BY h.cree_le`,
+    [req.params.id],
+  );
+  res.json({ rapport: rows[0], historique });
 });
 
 // --- Création d'un rapport de suivi (statut Saisie) -------------------------
