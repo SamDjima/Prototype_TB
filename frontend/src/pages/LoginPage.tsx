@@ -7,8 +7,8 @@ const COMPTES_DEMO = [
   { email: 'dg@agadev.ga', libelle: 'Directeur Général' },
   { email: 'dso@agadev.ga', libelle: 'DSO / Cellule AGADEV' },
   { email: 'pointfocal@environnement.ga', libelle: 'Point focal' },
-  { email: 'referent@fao.org', libelle: 'Référent projet' },
-  { email: 'suivi@agriculture.ga', libelle: 'Chargé de suivi' },
+  { email: 'referent@fao.org', libelle: 'Référent projet (FAO)' },
+  { email: 'suivi@agriculture.ga', libelle: 'Référent projet (Agriculture)' },
   { email: 'bailleur@gcfund.org', libelle: 'Bailleur (FVC)' },
 ];
 
@@ -19,6 +19,7 @@ export function LoginPage() {
   const [motDePasse, setMotDePasse] = useState('Agadev2026!');
   const [erreur, setErreur] = useState<string | null>(null);
   const [chargement, setChargement] = useState(false);
+  const [infoMdp, setInfoMdp] = useState(false);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -63,6 +64,17 @@ export function LoginPage() {
             onChange={(e) => setMotDePasse(e.target.value)}
             required
           />
+          <div style={{ textAlign: 'right', marginTop: 6 }}>
+            <button type="button" style={S.lienMdp} onClick={() => setInfoMdp((v) => !v)}>
+              Mot de passe oublié ?
+            </button>
+          </div>
+          {infoMdp && (
+            <div style={S.infoMdp}>
+              La réinitialisation du mot de passe sera disponible prochainement. En attendant,
+              contactez l'administrateur AGADEV pour réinitialiser votre accès.
+            </div>
+          )}
           {erreur && <div style={S.error}>{erreur}</div>}
           <button style={S.button} type="submit" disabled={chargement}>
             {chargement ? 'Connexion…' : 'Se connecter'}
@@ -122,6 +134,8 @@ const S: Record<string, React.CSSProperties> = {
   title: { fontSize: 18, fontWeight: 700, color: '#1A5276' },
   sub: { fontSize: 11, color: '#888' },
   label: { display: 'block', fontSize: 12, color: '#666', fontWeight: 600, margin: '12px 0 4px' },
+  lienMdp: { background: 'transparent', border: 'none', color: '#1A5276', fontSize: 12, cursor: 'pointer', padding: 0, textDecoration: 'underline', fontFamily: 'inherit' },
+  infoMdp: { marginTop: 10, padding: '8px 12px', background: '#EBF5FB', border: '1px solid #AED6F1', color: '#1A5276', borderRadius: 8, fontSize: 12, lineHeight: 1.45 },
   input: {
     width: '100%',
     padding: '9px 12px',

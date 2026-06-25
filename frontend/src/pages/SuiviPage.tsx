@@ -126,8 +126,8 @@ export function SuiviPage() {
     <>
       <div style={S.notice}>
         <strong>Workflow 2 — Suivi trimestriel</strong> · Brouillon → Soumis (Point focal) → Soumis (DSO) →
-        Validé DSO → Archivé (immuable). Pipelines : le chargé de suivi passe par le point focal ;
-        le point focal et le référent soumettent directement au DSO. Notifications J-30 / J-25 / J-15.
+        Validé DSO → Archivé (immuable). Le <strong>Référent</strong> initie le suivi puis le soumet au
+        Point focal ; le Point focal peut aussi soumettre directement au DSO. Notifications J-30 / J-25 / J-15.
       </div>
 
       {can('suivi:create') && <FormulaireSaisie onCree={charger} />}
