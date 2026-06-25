@@ -1,12 +1,11 @@
 import { Fragment, useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   suiviApi,
   type SuiviRapport,
   type ProjetSuivable,
   type ActionSuivi,
   type NouveauSuivi,
-  type RapportDetail,
-  type HistoStatut,
 } from '../api/suivi';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
@@ -60,11 +59,11 @@ function statutParDefaut(role?: string): string {
 export function SuiviPage() {
   const { can, user } = useAuth();
   const toast = useToast();
+  const nav = useNavigate();
   const [suivis, setSuivis] = useState<SuiviRapport[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null); // rapport dont le panneau d'actions est ouvert
-  const [detailId, setDetailId] = useState<string | null>(null); // rapport affiché en modal (Bug critique 2)
   const [fTrim, setFTrim] = useState('');
   const [fAnnee, setFAnnee] = useState('');
   const [fStatut, setFStatut] = useState(() => statutParDefaut(user?.role));
@@ -181,10 +180,10 @@ export function SuiviPage() {
                     <td style={S.td}><StatutBadge statut={s.statut} /></td>
                     <td style={S.td}>
                       <ActionsIcones
-                        onVoir={() => setDetailId(s.id)}
+                        onVoir={() => nav(`/projets/${s.projet_id}`)}
                         onModifier={() => setSel(sel === s.id ? null : s.id)}
                         peutModifier={actions.length > 0}
-                        titreVoir="Voir le rapport"
+                        titreVoir="Voir le projet"
                         titreModifier="Actions de suivi"
                       />
                     </td>
@@ -219,88 +218,7 @@ export function SuiviPage() {
           </tbody>
         </table>
       </div>
-
-      {detailId && <RapportModal id={detailId} onClose={() => setDetailId(null)} />}
     </>
-  );
-}
-
-// Détail complet d'un rapport de suivi (Bug critique 2) — modal.
-function RapportModal({ id, onClose }: { id: string; onClose: () => void }) {
-  const [data, setData] = useState<{ rapport: RapportDetail; historique: HistoStatut[] } | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    suiviApi.detail(id).then(setData).catch((e) => setErr(e?.response?.data?.error ?? 'Rapport introuvable.'));
-  }, [id]);
-  const r = data?.rapport;
-  return (
-    <div style={S.overlay} onClick={onClose}>
-      <div style={S.modal} onClick={(e) => e.stopPropagation()}>
-        {err && <div style={S.error}>{err}</div>}
-        {!data && !err && <div style={{ color: '#888' }}>Chargement…</div>}
-        {r && (
-          <>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
-              <div>
-                <div style={{ fontSize: 11, color: '#888' }}>{r.code_projet}</div>
-                <h3 style={{ margin: '2px 0', fontSize: 16, color: '#1A5276' }}>{r.projet_nom}</h3>
-                <div style={{ fontSize: 12, color: '#555' }}>Rapport {r.trimestre} {r.annee} · <StatutBadge statut={r.statut} /></div>
-              </div>
-              <button style={S.fermer} onClick={onClose}>✕</button>
-            </div>
-
-            {r.statut === 'rejete' && r.commentaire_retour && (
-              <div style={S.rejet}><strong>Motif du rejet :</strong> {r.commentaire_retour}</div>
-            )}
-
-            <div style={S.modalSec}>Financement</div>
-            <div style={S.modalGrid}>
-              <Info k="Décaissé (période)" v={`$${fmt(r.decaissement_periode)}`} />
-              <Info k="Décaissé (cumulé)" v={`$${fmt(r.decaissement_cumule)}`} />
-              <Info k="Avancement" v={`${Number(r.avancement_pct)}%`} />
-            </div>
-
-            <div style={S.modalSec}>Indicateurs MRV</div>
-            <div style={S.modalGrid}>
-              <Info k="CO₂ évité (t)" v={fmt(r.co2_evite_tco2)} />
-              <Info k="Superficie (ha)" v={fmt(r.superficie_ha)} />
-              <Info k="Bénéficiaires" v={fmt(r.beneficiaires_directs)} />
-              <Info k="dont femmes" v={fmt(r.beneficiaires_femmes)} />
-            </div>
-
-            <div style={S.modalSec}>Narration / difficultés</div>
-            <div style={{ fontSize: 12, color: '#555', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>
-              {r.difficultes || 'Aucune difficulté renseignée.'}
-            </div>
-
-            <div style={S.modalSec}>Historique des statuts</div>
-            <table style={S.table}>
-              <thead><tr>{['Date', 'Acteur', 'Action', 'Transition'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
-              <tbody>
-                {data.historique.map((h, i) => (
-                  <tr key={i}>
-                    <td style={S.td}>{new Date(h.cree_le).toLocaleString('fr-FR')}</td>
-                    <td style={S.td}>{[h.prenom, h.nom].filter(Boolean).join(' ') || 'Système'}</td>
-                    <td style={S.td}>{h.action}</td>
-                    <td style={S.td}>{[h.ancien_statut, h.nouveau_statut].filter(Boolean).join(' → ') || '—'}</td>
-                  </tr>
-                ))}
-                {data.historique.length === 0 && <tr><td style={S.td} colSpan={4}>Aucun mouvement enregistré.</td></tr>}
-              </tbody>
-            </table>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function Info({ k, v }: { k: string; v: string | number }) {
-  return (
-    <div>
-      <div style={{ fontSize: 10, color: '#888' }}>{k}</div>
-      <div style={{ fontSize: 13, fontWeight: 600, color: '#333' }}>{v}</div>
-    </div>
   );
 }
 

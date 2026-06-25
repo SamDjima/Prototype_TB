@@ -3,7 +3,6 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import type { Permission } from '../auth/types';
 import { ROLE_LABELS } from '../auth/types';
-import { NotificationBell } from './NotificationBell';
 
 interface NavItem {
   to: string;
@@ -98,7 +97,11 @@ export function Layout() {
         {/* Bas : notifications + utilisateur + déconnexion */}
         <div>
           <div style={S.sep} />
-          <NotificationBell replie={replie} />
+          {/* Badge Notifications statique (non cliquable) — le drawer est désactivé jusqu'à la Phase 2c. */}
+          <div style={S.notifStatic} title="Notifications — disponible en Phase 2c">
+            <span style={{ fontSize: 16, width: 18, textAlign: 'center' }}>🔔</span>
+            {!replie && <span>Notifications</span>}
+          </div>
           <div style={S.user}>
             <div style={S.avatar}>{user.prenom?.[0] ?? '?'}{user.nom?.[0] ?? ''}</div>
             {!replie && (
@@ -118,7 +121,7 @@ export function Layout() {
 
       {/* Zone de contenu principale (scroll vertical) */}
       <main className="app-main" style={{ flex: 1, minWidth: 0, padding: '1.25rem', overflowY: 'auto', height: '100vh' }}>
-        <div style={{ maxWidth: 1180, margin: '0 auto' }}>
+        <div style={{ width: '100%' }}>
           <Outlet />
           <div style={{ textAlign: 'center', fontSize: 11, color: '#aaa', marginTop: 20 }}>
             AGADEV · Données de démonstration
@@ -161,6 +164,7 @@ const S: Record<string, React.CSSProperties> = {
   itemActive: { background: '#1E8449', color: '#fff', fontWeight: 700 },
   itemDisabled: { color: 'rgba(255,255,255,.35)', cursor: 'not-allowed' },
   icone: { fontSize: 15, width: 18, textAlign: 'center' },
+  notifStatic: { display: 'flex', alignItems: 'center', gap: 11, padding: '9px 11px', fontSize: 12, color: 'rgba(255,255,255,.55)', cursor: 'default', userSelect: 'none' },
   user: { display: 'flex', alignItems: 'center', gap: 9, padding: '6px', marginTop: 4 },
   avatar: {
     width: 30, height: 30, borderRadius: '50%', background: 'rgba(255,255,255,.2)',
