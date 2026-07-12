@@ -89,7 +89,7 @@ Les pages sous `src/pages/` (Dashboard, Registre, FicheProjet, Declarer, Suivi, 
 ## 4. Points métier non déductibles du code
 
 - **6 rôles, pas 7** : `admin`, `dg`, `dso`, `point_focal`, `referent`, `bailleur`. L'ancien rôle `charge_suivi` a été supprimé — c'est désormais le **référent** qui initie le suivi.
-- Le `README.md` versionné liste encore 7 rôles et un assistant de déclaration en 4 étapes. **Où le README et le code divergent, le code fait foi** (l'assistant actuel compte 3 étapes : Identification → Financement → Résumé).
+- **Règle générale : où le `README.md` et le code divergent, le code fait foi.** (Le README a été resynchronisé en juillet 2026 sur les rôles, l'assistant de déclaration — désormais 3 étapes : Identification → Financement → Résumé — et le `code_projet` ; mais rester vigilant sur d'autres détails éventuellement en retard.)
 - **`code_projet` est saisi à la création** (unique, requis, présent dès le brouillon). La validation nationale ne génère plus aucun identifiant — la description « ID national `GAB-CLIM-AAAA-NNN` attribué par le DSO » est **obsolète**.
 - **Les PDF de NNO sont privés.** Les logos sont servis statiquement ; les lettres de non-objection **ne le sont jamais** — elles sont derrière une route protégée par permission (`nno:manage`) et **ne doivent pas apparaître dans le registre public**.
 - Comptes de démonstration : mot de passe partagé `Agadev2026!` (ex. `admin@agadev.ga`, `dso@agadev.ga`, `referent@fao.org`).

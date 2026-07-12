@@ -73,11 +73,11 @@ npm run dev                 # SPA sur http://localhost:5173
 **Cœur** : `institutions` (entités) · `utilisateurs` · `projets` · `suivi_trimestriel` ·
 `indicateurs_mrv`
 **Transverses** : `historique` (audit) · `notifications` · `correspondances_codes`
-(ID national ↔ code partenaire)
+(`code_projet` ↔ code partenaire)
 
 Vues : `v_kpi_global`, `v_portefeuille_bailleur`, `v_admin_stats`, `v_projets_sans_suivi`.
 
-## Les 7 profils RBAC
+## Les 6 profils RBAC
 
 | Rôle | Périmètre |
 |------|-----------|
@@ -85,12 +85,13 @@ Vues : `v_kpi_global`, `v_portefeuille_bailleur`, `v_admin_stats`, `v_projets_sa
 | `dg` | Directeur Général — lecture globale |
 | `dso` | DSO/Cellule AGADEV — validation nationale, NNO, correspondances, création/validation des entités, référentiels |
 | `point_focal` | Point Focal Climat — déclaration, suivi et validation niveau PF pour son entité |
-| `referent` | Référent projet — déclaration et suivi des projets de son entité / rattachés |
-| `charge_suivi` | Chargé de suivi — déclaration et saisie trimestrielle |
+| `referent` | Référent projet — déclaration des projets de son entité et **initiation** du suivi trimestriel (→ point focal → DSO) |
 | `bailleur` | Bailleur FVC — lecture seule de ses projets financés |
 
+> Le rôle `charge_suivi` a été **supprimé** : c'est désormais le **référent** qui initie le suivi.
+>
 > Règles d'entités (briefing §2B) : seuls `admin` et `dso` **créent** une entité ;
-> `point_focal`, `charge_suivi` et `referent` peuvent **modifier la leur** (`entite:edit:own`).
+> `point_focal` et `referent` peuvent **modifier la leur** (`entite:edit:own`).
 
 Les permissions sont définies dans `backend/src/rbac.ts` (source de vérité) et reflétées côté
 frontend dans `frontend/src/auth/types.ts`.
@@ -100,22 +101,22 @@ frontend dans `frontend/src/auth/types.ts`.
 Mot de passe commun : `Agadev2026!`
 
 `admin@agadev.ga` · `dg@agadev.ga` · `dso@agadev.ga` · `pointfocal@environnement.ga`
-(point focal) · `referent@fao.org` · `suivi@agriculture.ga` (chargé de suivi) ·
+(point focal) · `referent@fao.org` (référent FAO) · `suivi@agriculture.ga` (référent Agriculture) ·
 `bailleur@gcfund.org` · plus `pf@agriculture.ga`, `pf@energie.ga`, `pf@anpn.ga` (autres points focaux).
 
 ## Workflows
 
 1. **Déclaration projet** : Brouillon → Validé tech. → *[En attente NNO]* → Validé nat. → Actif
-   - Le porteur saisit programme, code partenaire, partenaire d'exécution, bailleur principal,
-     et les rôles d'entités (qui exécute / supervise / reçoit les fonds / porte les risques).
+   - Le **`code_projet`** (unique) est **saisi dès la création** (présent dès le brouillon), avec
+     programme, code partenaire, partenaire d'exécution, bailleur, bénéficiaire et référent.
    - À la validation nationale (DSO) : si le bailleur est **GCF/FVC**, une **lettre de
      non-objection (NNO)** est requise ; sans elle, le projet est bloqué en **« En attente NNO »**.
-     Sinon, attribution de l'**ID national** (`GAB-CLIM-AAAA-NNN`) + création de la correspondance
-     de codes.
+     La validation DSO **ne génère aucun identifiant** (le code projet existe déjà) ; la
+     correspondance de codes (`code_projet` ↔ code partenaire) reste gérée par le DSO.
 2. **Suivi trimestriel** (modèle 6 statuts, 3 pipelines de validation) :
    `brouillon` → `soumis_point_focal` → `soumis_dso` → `valide_dso` → `archive` (immuable).
-   - Pipeline A (chargé de suivi) : passe par le point focal puis le DSO.
-   - Pipelines B/C (point focal, référent) : soumission directe au DSO.
+   - Initié par le **référent** : passe par le point focal (`soumis_point_focal`) puis le DSO.
+   - Initié par le **point focal** (ou `dso`/`admin`) : soumission directe au DSO (`soumis_dso`).
    - `rejete` renvoie le rapport à l'auteur avec commentaire. Indicateurs MRV +
      notifications automatiques J-30 / J-25 / J-15.
 
@@ -127,7 +128,7 @@ Mot de passe commun : `Agadev2026!`
   bailleur, province, pipeline, recherche) — recalcul instantané + bandeau « Filtres actifs ».
 - **Fiches projet** : chaque ligne du registre est cliquable (`/projets/:id`) — identification,
   financement (taux + barre), workflow visuel, historique du suivi trimestriel.
-- **Déclaration en wizard** 4 étapes (Identification → Financement → Entités → Résumé) avec
+- **Déclaration en wizard** 3 étapes (Identification → Financement → Résumé) avec
   validation inline et sauvegarde automatique du brouillon.
 - **Feedback** : toasts succès/erreur et modales de confirmation pour les actions destructives.
 - **Format unique des montants** (`formatMontant`) et libellés de rôles centralisés (`ROLE_LABELS`).
