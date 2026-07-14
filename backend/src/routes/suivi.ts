@@ -57,7 +57,9 @@ suiviRouter.get('/projets-suivables', authenticate, requirePermission('suivi:cre
   const user = req.user!;
   // Périmètre : projets financés dont il est chargé de suivi ou rattachés à son institution.
   const rows = await query(
-    `SELECT p.id, p.nom, p.code_projet, p.montant_approuve, p.montant_decaisse
+    `SELECT p.id, p.nom, p.code_projet, p.montant_approuve, p.montant_decaisse,
+            to_char(p.date_debut, 'YYYY-MM-DD')      AS date_debut,
+            to_char(p.date_fin_prevue, 'YYYY-MM-DD') AS date_fin_prevue
        FROM projets p
       WHERE p.pipeline = 'actif_finance'
         AND (p.referent_id = $1

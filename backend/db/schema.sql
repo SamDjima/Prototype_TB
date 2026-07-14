@@ -339,6 +339,13 @@ CREATE TABLE projets (
   date_fin_prevue    DATE,
   annee_declaration  SMALLINT CHECK (annee_declaration BETWEEN 2015 AND 2100),
 
+  -- --- Résultats & documentation (BLOC 1) ----------------------------------
+  -- Saisis à la déclaration (résultats attendus obligatoire au wizard ; les deux
+  -- autres facultatifs). Colonnes nullable : complétables plus tard pendant le suivi.
+  resultats_attendus TEXT,   -- résultats attendus du projet
+  recommandations    TEXT,   -- recommandations (facultatif)
+  sources_biblio     TEXT,   -- sources / bibliographie (facultatif)
+
   cree_le            TIMESTAMPTZ NOT NULL DEFAULT now(),
   modifie_le         TIMESTAMPTZ NOT NULL DEFAULT now(),
 

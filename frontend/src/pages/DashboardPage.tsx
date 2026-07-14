@@ -19,6 +19,7 @@ import { STATUT_LABELS } from '../components/WorkflowSteps';
 import { ActionsIcones } from '../components/ActionsIcones';
 import { Jauge, tauxDecaissement } from '../components/Jauge';
 import { formatMontant, formatNombre } from '../lib/format';
+import { estEnRetard } from '../lib/dateFin';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Tooltip, Legend);
 
@@ -205,13 +206,15 @@ function AdminDash({ ctx }: { ctx: Ctx }) {
   const { data, k, set, nav, entitesNonMembres } = ctx;
   const enAttente = data.projets.filter((p) => STATUTS_EN_ATTENTE.includes(p.statut_registre)).length;
   const sansSuivi = projetsSansSuiviRecent(data);
+  const enRetard = projetsEnRetard(data);
   const variation = variationDecaisse(ctx);
 
   return (
     <>
-      {(enAttente > 0 || sansSuivi.length > 0 || entitesNonMembres > 0) && (
+      {(enAttente > 0 || sansSuivi.length > 0 || entitesNonMembres > 0 || enRetard.length > 0) && (
         <ZoneRouge titre="Tâches en attente">
           {enAttente > 0 && <Tache label={`${enAttente} projet(s) en attente de validation`} action="Voir les projets →" onClick={() => nav('/registre')} />}
+          {enRetard.length > 0 && <Tache label={`${enRetard.length} projet(s) en retard`} action="Voir le registre →" onClick={() => nav('/registre')} />}
           {sansSuivi.length > 0 && <Tache label={`${sansSuivi.length} projet(s) actif(s) sans suivi récent`} action="Voir les alertes →" onClick={() => nav('/suivi')} />}
           {entitesNonMembres > 0 && <Tache label={`${entitesNonMembres} entité(s) non membre(s) AGADEV/AND`} action="Gérer les entités →" onClick={() => nav('/entites')} />}
           {sansSuivi.length > 0 && (
@@ -257,15 +260,17 @@ function DsoDash({ ctx }: { ctx: Ctx }) {
   const aValiderDso = data.suivis.filter((s) => s.statut === 'soumis_dso');
   const enAttentePf = data.suivis.filter((s) => s.statut === 'soumis_point_focal');
   const sansId = data.projets.filter((p) => ['Validé tech.', 'En attente NNO'].includes(p.statut_registre));
+  const enRetard = projetsEnRetard(data);
   const enCours = data.suivis.filter((s) => ['brouillon', 'soumis_point_focal', 'soumis_dso'].includes(s.statut)).length;
   const archives = data.suivis.filter((s) => s.statut === 'archive').length;
   const projById = new Map(data.projets.map((p) => [p.id, p]));
 
   return (
     <>
-      {(aValiderDso.length > 0 || sansId.length > 0 || ctx.entitesNonMembres > 0) && (
+      {(aValiderDso.length > 0 || sansId.length > 0 || ctx.entitesNonMembres > 0 || enRetard.length > 0) && (
         <ZoneRouge titre="Mes actions requises">
           {aValiderDso.length > 0 && <Tache label={`${aValiderDso.length} rapport(s) « soumis DSO » à valider`} action="Aller au suivi →" onClick={() => nav('/suivi')} />}
+          {enRetard.length > 0 && <Tache label={`${enRetard.length} projet(s) en retard`} action="Aller au registre →" onClick={() => nav('/registre')} />}
           {sansId.length > 0 && <Tache label={`${sansId.length} projet(s) en attente d'identifiant national`} action="Aller au registre →" onClick={() => nav('/registre')} />}
           {ctx.entitesNonMembres > 0 && <Tache label={`${ctx.entitesNonMembres} entité(s) en attente de validation`} action="Gérer les entités →" onClick={() => nav('/entites')} />}
         </ZoneRouge>
@@ -568,6 +573,11 @@ function projetsSansSuiviRecent(data: Dataset): DatasetProjet[] {
   return data.projets.filter(
     (p) => p.pipeline === 'actif_finance' && p.statut_registre === 'Actif' && (dernier.get(p.id) ?? 0) < seuil,
   );
+}
+
+// Projets « en retard » (BLOC 3) : date de fin dépassée, non clôturés, non prolongés (rouge).
+function projetsEnRetard(data: Dataset): DatasetProjet[] {
+  return data.projets.filter((p) => estEnRetard(p.date_fin_prevue, p.statut_projet, p.prolonge));
 }
 
 function variationDecaisse(ctx: Ctx): string | undefined {

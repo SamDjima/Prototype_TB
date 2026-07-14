@@ -11,7 +11,8 @@ import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { WorkflowSteps, StatutBadge, STATUT_LABELS, ETAPES_PROJET } from '../components/WorkflowSteps';
 import { Jauge, tauxDecaissement } from '../components/Jauge';
-import { formatMontant, formatNombre } from '../lib/format';
+import { formatMontant, formatNombre, formatDate } from '../lib/format';
+import { DateFin } from '../components/DateFin';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
 const enM = (v: number | string) => Math.round((Number(v) / 1_000_000) * 10) / 10;
@@ -96,6 +97,23 @@ export function FicheProjetPage() {
     try { await adminApi.supprimerProjet(id, r.motif); toast.succes('Projet supprimé.'); nav('/registre'); }
     catch (e) { toast.erreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Suppression impossible.'); }
   }
+  // Mise à jour opérationnelle d'une date (hors workflow) — BLOC 4. Relance en erreur
+  // pour que l'éditeur inline reste ouvert si le serveur refuse.
+  async function majDate(champ: 'date_debut' | 'date_fin_prevue', valeur: string) {
+    if (!id) return;
+    try {
+      await projetsApi.majDates(id, { [champ]: valeur });
+      toast.succes(
+        champ === 'date_fin_prevue'
+          ? 'Date de fin mise à jour — Journal d’audit enregistré.'
+          : 'Date de début mise à jour — Journal d’audit enregistré.',
+      );
+      charger();
+    } catch (e) {
+      toast.erreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Échec de la mise à jour.');
+      throw e;
+    }
+  }
 
   if (erreur) {
     return (
@@ -111,6 +129,7 @@ export function FicheProjetPage() {
   const actions = actionsDisponibles(projet.statut_registre, (p) => can(p));
   const peutNno = can('nno:manage') && projet.nno_requise;
   const peutSuppr = can('projet:delete');
+  const peutEditerDates = can('projet:edit:dates');
   const aDesActions = actions.length > 0 || peutNno || peutSuppr;
 
   return (
@@ -150,6 +169,22 @@ export function FicheProjetPage() {
           <Ligne k="Programme" v={projet.programme ?? '—'} />
           <Ligne k="Partenaire d'exécution" v={projet.partenaire_execution ?? '—'} />
           <Ligne k="Code partenaire" v={projet.code_partenaire ?? '—'} />
+          <DateEditable
+            label="Date de début"
+            value={projet.date_debut}
+            max={projet.date_fin_prevue ?? undefined}
+            editable={peutEditerDates}
+            onSave={(v) => majDate('date_debut', v)}
+            render={() => <span style={{ fontWeight: 500, color: '#333' }}>{formatDate(projet.date_debut)}</span>}
+          />
+          <DateEditable
+            label="Date de fin prévisionnelle"
+            value={projet.date_fin_prevue}
+            min={projet.date_debut ?? undefined}
+            editable={peutEditerDates}
+            onSave={(v) => majDate('date_fin_prevue', v)}
+            render={() => <DateFin date={projet.date_fin_prevue} statutProjet={projet.statut_projet} prolonge={projet.prolonge} />}
+          />
         </div>
 
         <div style={S.card}>
@@ -204,6 +239,16 @@ export function FicheProjetPage() {
         </table>
       </div>
 
+      {/* Résultats & Documentation (BLOC 1) — masqué si les trois champs sont vides */}
+      {(projet.resultats_attendus || projet.recommandations || projet.sources_biblio) && (
+        <div style={S.card}>
+          <div style={S.titre}>Résultats & Documentation</div>
+          {projet.resultats_attendus && <BlocTexte k="Résultats attendus" v={projet.resultats_attendus} />}
+          {projet.recommandations && <BlocTexte k="Recommandations" v={projet.recommandations} />}
+          {projet.sources_biblio && <BlocTexte k="Sources / Bibliographie" v={projet.sources_biblio} />}
+        </div>
+      )}
+
       {/* Panneau d'actions contextuel (Mod 6) — selon profil et statut */}
       {aDesActions && (
         <div style={{ ...S.card, borderColor: '#AED6F1' }} ref={actionsRef}>
@@ -242,6 +287,61 @@ function Ligne({ k, v }: { k: string; v: string }) {
   );
 }
 
+// Ligne avec édition inline d'une date (BLOC 4) : ✏️ → date picker + ✅ Confirmer / ✗ Annuler.
+function DateEditable({
+  label, value, min, max, editable, onSave, render,
+}: {
+  label: string;
+  value: string | null;
+  min?: string;
+  max?: string;
+  editable: boolean;
+  onSave: (v: string) => Promise<void>;
+  render: () => React.ReactNode;
+}) {
+  const [edit, setEdit] = useState(false);
+  const [val, setVal] = useState(value ?? '');
+  const [busy, setBusy] = useState(false);
+
+  if (!edit) {
+    return (
+      <div style={S.ligne}>
+        <span style={{ color: '#888' }}>{label}</span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          {render()}
+          {editable && (
+            <button title="Modifier la date" onClick={() => { setVal(value ?? ''); setEdit(true); }} style={S.editBtn}>✏️</button>
+          )}
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div style={S.ligne}>
+      <span style={{ color: '#888' }}>{label}</span>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <input type="date" value={val} min={min} max={max} onChange={(e) => setVal(e.target.value)} style={S.dateInput} />
+        <button
+          disabled={busy || !val}
+          title="Confirmer"
+          onClick={async () => { setBusy(true); try { await onSave(val); setEdit(false); } catch { /* garde l'éditeur ouvert */ } finally { setBusy(false); } }}
+          style={{ ...S.iconBtn, color: '#1E8449' }}
+        >✅</button>
+        <button disabled={busy} title="Annuler" onClick={() => { setVal(value ?? ''); setEdit(false); }} style={{ ...S.iconBtn, color: '#922B21' }}>✗</button>
+      </span>
+    </div>
+  );
+}
+
+function BlocTexte({ k, v }: { k: string; v: string }) {
+  return (
+    <div style={{ marginBottom: 10 }}>
+      <div style={{ fontSize: 11, color: '#888', fontWeight: 600, marginBottom: 3 }}>{k}</div>
+      <div style={{ fontSize: 13, color: '#444', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{v}</div>
+    </div>
+  );
+}
+
 const S: Record<string, React.CSSProperties> = {
   retour: { background: 'transparent', border: 'none', color: '#1A5276', cursor: 'pointer', fontSize: 12, fontWeight: 600, marginBottom: 10, padding: 0 },
   entete: { display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', background: '#fff', border: '1px solid #e0e0e0', borderRadius: 12, padding: '1rem 1.2rem', marginBottom: '.6rem' },
@@ -257,4 +357,7 @@ const S: Record<string, React.CSSProperties> = {
   miniBadge: { fontSize: 10, padding: '2px 8px', borderRadius: 12, fontWeight: 600, background: '#F2F3F4', color: '#5D6D7E', whiteSpace: 'nowrap' },
   actionBtn: { fontSize: 12, padding: '7px 14px', borderRadius: 8, border: 'none', color: '#fff', cursor: 'pointer', fontWeight: 600, display: 'inline-block' },
   error: { padding: '10px 14px', background: '#FDEDEC', border: '1px solid #F1948A', color: '#922B21', borderRadius: 8, fontSize: 13, marginBottom: 10 },
+  editBtn: { background: 'transparent', border: 'none', cursor: 'pointer', fontSize: 12, padding: 0, lineHeight: 1 },
+  iconBtn: { background: 'transparent', border: 'none', cursor: 'pointer', fontSize: 13, padding: 0, lineHeight: 1 },
+  dateInput: { padding: '4px 7px', borderRadius: 6, border: '1px solid #ccc', fontSize: 12, fontFamily: 'inherit' },
 };

@@ -16,6 +16,14 @@ export function formatNombre(valeur: number | string | null | undefined): string
   return Number(valeur ?? 0).toLocaleString('fr-FR');
 }
 
+// formatDate('2026-03-31') → "31/03/2026" ; null/vide → "—".
+export function formatDate(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const [a, m, j] = iso.slice(0, 10).split('-');
+  if (!a || !m || !j) return '—';
+  return `${j}/${m}/${a}`;
+}
+
 // Messages d'erreur compréhensibles (briefing §7, Bug #4).
 export const ERROR_MESSAGES: Record<string, string> = {
   permission_denied: "Vous n'avez pas les droits nécessaires pour cette action.",

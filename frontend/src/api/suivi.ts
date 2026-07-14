@@ -23,6 +23,8 @@ export interface ProjetSuivable {
   code_projet: string;
   montant_approuve: string;
   montant_decaisse: string;
+  date_debut: string | null;
+  date_fin_prevue: string | null;
 }
 
 // Détail complet d'un rapport (GET /suivi/:id) + historique des statuts.

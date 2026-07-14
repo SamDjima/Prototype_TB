@@ -43,6 +43,7 @@ export type Permission =
   | 'projet:validate:tech'     // validation technique (Workflow 1 — point focal)
   | 'projet:validate:nat'      // validation nationale + attribution ID (Workflow 1 — DSO)
   | 'projet:edit:all'          // modifier tout projet (Super Admin)
+  | 'projet:edit:dates'        // modifier date_debut / date_fin_prevue hors workflow (Admin, DSO, PF, Référent)
   | 'projet:delete'            // supprimer un projet (traçabilité obligatoire)
   // Suivi (Workflow 2 — 6 statuts, 3 pipelines)
   | 'suivi:create'
@@ -72,7 +73,7 @@ export const RBAC: Record<Role, RoleDefinition> = {
       'dashboard:read', 'registre:read', 'registre:read:all',
       'entite:create', 'entite:manage', 'entite:edit:own', 'entite:validate',
       'projet:create', 'projet:validate:tech', 'projet:validate:nat',
-      'projet:edit:all', 'projet:delete',
+      'projet:edit:all', 'projet:edit:dates', 'projet:delete',
       'suivi:create', 'suivi:validate:pf', 'suivi:validate:dso',
       'admin:users', 'admin:system', 'admin:dashboard',
       'referentiel:manage', 'correspondance:manage', 'nno:manage',
@@ -92,7 +93,7 @@ export const RBAC: Record<Role, RoleDefinition> = {
       'dashboard:read', 'registre:read', 'registre:read:all',
       // Le DSO crée et valide les entités, gère les référentiels et la validation nationale.
       'entite:create', 'entite:manage', 'entite:validate',
-      'projet:create', 'projet:validate:nat', 'projet:edit:all',
+      'projet:create', 'projet:validate:nat', 'projet:edit:all', 'projet:edit:dates',
       'suivi:create', 'suivi:validate:dso',
       'admin:dashboard', 'referentiel:manage', 'correspondance:manage', 'nno:manage',
     ],
@@ -104,7 +105,7 @@ export const RBAC: Record<Role, RoleDefinition> = {
     permissions: [
       'dashboard:read', 'registre:read', 'registre:read:own',
       'entite:edit:own',
-      'projet:create', 'projet:validate:tech',
+      'projet:create', 'projet:validate:tech', 'projet:edit:dates',
       'suivi:create', 'suivi:validate:pf',
     ],
   },
@@ -115,7 +116,7 @@ export const RBAC: Record<Role, RoleDefinition> = {
     permissions: [
       'dashboard:read', 'registre:read', 'registre:read:own',
       'entite:edit:own',
-      'projet:create', 'suivi:create',
+      'projet:create', 'projet:edit:dates', 'suivi:create',
     ],
   },
   bailleur: {

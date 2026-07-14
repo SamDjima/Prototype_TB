@@ -7,6 +7,7 @@ import {
   type ActionSuivi,
   type NouveauSuivi,
 } from '../api/suivi';
+import { projetsApi } from '../api/projets';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { StatutBadge, STATUT_LABELS } from '../components/WorkflowSteps';
@@ -223,10 +224,16 @@ export function SuiviPage() {
 }
 
 function FormulaireSaisie({ onCree }: { onCree: () => void }) {
+  const { can } = useAuth();
   const [projets, setProjets] = useState<ProjetSuivable[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [succes, setSucces] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
+  // Calendrier du projet (BLOC 4) — édition des dates pendant le suivi.
+  const [calDebut, setCalDebut] = useState('');
+  const [calFin, setCalFin] = useState('');
+  const [calMsg, setCalMsg] = useState<string | null>(null);
+  const [calBusy, setCalBusy] = useState(false);
   const annee = new Date().getFullYear();
 
   const [form, setForm] = useState<NouveauSuivi>({
@@ -246,13 +253,43 @@ function FormulaireSaisie({ onCree }: { onCree: () => void }) {
       .suivables()
       .then((p) => {
         setProjets(p);
-        if (p[0]) setForm((f) => ({ ...f, projet_id: p[0].id }));
+        if (p[0]) {
+          setForm((f) => ({ ...f, projet_id: p[0].id }));
+          setCalDebut(p[0].date_debut ?? '');
+          setCalFin(p[0].date_fin_prevue ?? '');
+        }
       })
       .catch(() => setErreur('Impossible de charger les projets suivables.'));
   }, []);
 
   function set<K extends keyof NouveauSuivi>(k: K, v: NouveauSuivi[K]) {
     setForm((f) => ({ ...f, [k]: v }));
+  }
+
+  // Positionne le calendrier éditable sur un projet donné (au chargement / au changement).
+  function chargerDatesProjet(pid: string, liste: ProjetSuivable[] = projets) {
+    const p = liste.find((x) => x.id === pid);
+    setCalDebut(p?.date_debut ?? '');
+    setCalFin(p?.date_fin_prevue ?? '');
+    setCalMsg(null);
+  }
+
+  async function enregistrerDates() {
+    setCalMsg(null);
+    if (calDebut && calFin && calFin < calDebut) {
+      setCalMsg('La date de fin prévisionnelle doit être postérieure à la date de début.');
+      return;
+    }
+    setCalBusy(true);
+    try {
+      await projetsApi.majDates(form.projet_id, { date_debut: calDebut || null, date_fin_prevue: calFin || null });
+      setProjets((ps) => ps.map((p) => (p.id === form.projet_id ? { ...p, date_debut: calDebut || null, date_fin_prevue: calFin || null } : p)));
+      setCalMsg('Dates du projet mises à jour — Journal d’audit enregistré.');
+    } catch (e) {
+      setCalMsg((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Échec de la mise à jour des dates.');
+    } finally {
+      setCalBusy(false);
+    }
   }
 
   async function submit(e: FormEvent) {
@@ -288,7 +325,7 @@ function FormulaireSaisie({ onCree }: { onCree: () => void }) {
       <form onSubmit={submit}>
         <div style={S.grid}>
           <Field label="Projet" req full>
-            <select style={S.input} value={form.projet_id} onChange={(e) => set('projet_id', e.target.value)}>
+            <select style={S.input} value={form.projet_id} onChange={(e) => { set('projet_id', e.target.value); chargerDatesProjet(e.target.value); }}>
               {projets.map((p) => <option key={p.id} value={p.id}>{p.nom}</option>)}
             </select>
           </Field>
@@ -307,6 +344,27 @@ function FormulaireSaisie({ onCree }: { onCree: () => void }) {
             <input type="number" min={0} max={100} style={S.input} value={form.avancement_pct} onChange={(e) => set('avancement_pct', Number(e.target.value))} />
           </Field>
         </div>
+
+        {/* Calendrier du projet (BLOC 4) — édition des dates hors workflow, pendant le suivi. */}
+        {can('projet:edit:dates') && (
+          <>
+            <div style={S.secTitle}>Calendrier du projet</div>
+            <div style={S.grid3}>
+              <Field label="Date de début">
+                <input type="date" style={S.input} value={calDebut} max={calFin || undefined} onChange={(e) => setCalDebut(e.target.value)} />
+              </Field>
+              <Field label="Date de fin prévisionnelle">
+                <input type="date" style={S.input} value={calFin} min={calDebut || undefined} onChange={(e) => setCalFin(e.target.value)} />
+              </Field>
+              <div style={{ display: 'flex', alignItems: 'end', marginBottom: 10 }}>
+                <button type="button" onClick={enregistrerDates} disabled={calBusy} style={{ ...S.submit, padding: '8px 14px', fontSize: 12 }}>
+                  {calBusy ? 'Enregistrement…' : 'Enregistrer les dates'}
+                </button>
+              </div>
+            </div>
+            {calMsg && <div style={calMsg.includes('mises à jour') ? S.success : S.error}>{calMsg}</div>}
+          </>
+        )}
 
         <div style={S.secTitle}>Indicateurs MRV</div>
         <div style={S.grid3}>

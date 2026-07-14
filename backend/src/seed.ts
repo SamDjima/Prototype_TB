@@ -215,17 +215,31 @@ async function seed(): Promise<void> {
     const projets: ProjetSeed[] = [
       { id: 1, code: 'GAB-CLIM-2024-001', titre: 'REDD+ Ogooué-Maritime — Conservation forêts côtières', sect: 2, prov: 8, bail: 1, ent: 1, ref: null, pipe: 'actif_finance', reg: 'Actif', proj: 'En cours', act: 'Atténuation', fvc: true, redd: true, engage: 25_000_000, approuve: 25_000_000, decaisse: 17_600_000, debut: '2024-03-01', fin: '2028-02-28', annee: 2024, desc: 'Conservation et gestion durable des forêts côtières de l’Ogooué-Maritime via mécanisme REDD+.', prog: 'Programme National REDD+', part: 'WWF Gabon', codeP: 'GCP/GAB/017/GCR', benef: 'Communautés forestières de l’Ogooué-Maritime', refNom: 'Marie Obame', refTel: '+241 06 10 20 01', refEmail: 'm.obame@environnement.ga' },
       { id: 2, code: 'GAB-CLIM-2024-002', titre: 'Électrification rurale solaire — Haut-Ogooué', sect: 1, prov: 2, bail: 2, ent: 3, ref: null, pipe: 'actif_finance', reg: 'Actif', proj: 'En cours', act: 'Atténuation', fvc: false, redd: false, engage: 12_000_000, approuve: 12_000_000, decaisse: 8_400_000, debut: '2024-05-01', fin: '2027-04-30', annee: 2024, desc: 'Déploiement de mini-réseaux solaires dans 3 districts ruraux du Haut-Ogooué.', prog: 'Plan Stratégique Gabon Émergent — volet climat', part: 'PNUD Gabon', codeP: 'GEF-GAB-002', benef: 'Populations rurales du Haut-Ogooué', refNom: 'Georges Bouanga', refTel: '+241 06 10 20 02', refEmail: 'g.bouanga@energie.ga' },
-      { id: 3, code: 'GAB-CLIM-2024-003', titre: 'Adaptation agricole — Woleu-Ntem', sect: 3, prov: 9, bail: 1, ent: 2, ref: 5, pipe: 'actif_finance', reg: 'Actif', proj: 'En cours', act: 'Adaptation', fvc: true, redd: false, engage: 8_500_000, approuve: 8_500_000, decaisse: 5_000_000, debut: '2024-07-01', fin: '2027-06-30', annee: 2024, desc: 'Renforcement de la résilience climatique des exploitations agricoles du Woleu-Ntem.', prog: 'Plan National d’Adaptation', part: 'FAO Gabon', codeP: 'GCP/GAB/021/GFA', benef: 'Exploitations agricoles du Woleu-Ntem', refNom: 'Lucie Ondo', refTel: '+241 06 10 20 03', refEmail: 'l.ondo@agriculture.ga' },
+      { id: 3, code: 'GAB-CLIM-2024-003', titre: 'Adaptation agricole — Woleu-Ntem', sect: 3, prov: 9, bail: 1, ent: 2, ref: 5, pipe: 'actif_finance', reg: 'Actif', proj: 'Clôturé', act: 'Adaptation', fvc: true, redd: false, engage: 8_500_000, approuve: 8_500_000, decaisse: 5_000_000, debut: '2024-07-01', fin: '2026-06-30', annee: 2024, desc: 'Renforcement de la résilience climatique des exploitations agricoles du Woleu-Ntem.', prog: 'Plan National d’Adaptation', part: 'FAO Gabon', codeP: 'GCP/GAB/021/GFA', benef: 'Exploitations agricoles du Woleu-Ntem', refNom: 'Lucie Ondo', refTel: '+241 06 10 20 03', refEmail: 'l.ondo@agriculture.ga' },
       { id: 4, code: 'GAB-CLIM-2024-004', titre: 'Conservation Ogooué-Ivindo — Biodiversité', sect: 2, prov: 6, bail: 4, ent: 4, ref: 6, pipe: 'actif_finance', reg: 'Actif', proj: 'En cours', act: 'Atténuation', fvc: false, redd: true, engage: 18_500_000, approuve: 18_500_000, decaisse: 8_700_000, debut: '2024-09-01', fin: '2028-08-31', annee: 2024, desc: 'Protection de la biodiversité forestière de l’Ogooué-Ivindo, corridor écologique.', prog: 'Programme National REDD+', part: 'Wildlife Conservation Society', codeP: 'GCP/GAB/004/GCF', benef: 'Populations riveraines de l’Ogooué-Ivindo', refNom: 'Paul Nguema', refTel: '+241 06 10 20 04', refEmail: 'p.nguema@fao.org' },
       { id: 5, code: 'GAB-CLIM-2025-005', titre: 'Restauration mangroves — Estuaire et Ogooué-Maritime', sect: 5, prov: 1, bail: 1, ent: 1, ref: null, pipe: 'actif_finance', reg: 'Actif', proj: 'En cours', act: 'Adaptation', fvc: true, redd: false, engage: 15_000_000, approuve: 15_000_000, decaisse: 3_800_000, debut: '2025-04-01', fin: '2029-03-31', annee: 2025, desc: 'Restauration de 3 200 ha de mangroves dégradées le long du littoral gabonais.', prog: 'Plan National d’Adaptation', part: 'WWF Gabon', codeP: 'GCP/GAB/005/GCR', benef: 'Communautés littorales de l’Estuaire', refNom: 'Marie Obame', refTel: '+241 06 10 20 05', refEmail: 'm.obame@environnement.ga' },
-      { id: 6, code: 'GAB-CLIM-2025-006', titre: 'Centrale solaire Franceville — Haut-Ogooué', sect: 1, prov: 2, bail: 1, ent: 3, ref: null, pipe: 'actif_finance', reg: 'Actif', proj: 'En cours', act: 'Atténuation', fvc: true, redd: false, engage: 22_000_000, approuve: 22_000_000, decaisse: 3_500_000, debut: '2025-06-01', fin: '2028-05-31', annee: 2025, desc: 'Construction d’une centrale solaire photovoltaïque de 15 MW à Franceville.', prog: 'Plan Stratégique Gabon Émergent — volet climat', part: 'PNUD Gabon', codeP: 'GCF-GAB-006', benef: 'Réseau électrique du Haut-Ogooué', refNom: 'Georges Bouanga', refTel: '+241 06 10 20 06', refEmail: 'g.bouanga@energie.ga' },
-      { id: 7, code: 'GAB-CLIM-2025-007', titre: 'Eau potable et assainissement — Ngounié', sect: 4, prov: 4, bail: 3, ent: 2, ref: 5, pipe: 'actif_finance', reg: 'Actif', proj: 'En cours', act: 'Adaptation', fvc: false, redd: false, engage: 9_200_000, approuve: 9_200_000, decaisse: 1_130_000, debut: '2025-08-01', fin: '2028-07-31', annee: 2025, desc: 'Extension du réseau d’eau potable et construction de latrines dans 12 villages.', prog: 'Plan National d’Adaptation', part: 'PNUD Gabon', codeP: 'WB-GAB-007', benef: '12 villages de la Ngounié', refNom: 'Lucie Ondo', refTel: '+241 06 10 20 07', refEmail: 'l.ondo@agriculture.ga' },
+      { id: 6, code: 'GAB-CLIM-2025-006', titre: 'Centrale solaire Franceville — Haut-Ogooué', sect: 1, prov: 2, bail: 1, ent: 3, ref: null, pipe: 'actif_finance', reg: 'Actif', proj: 'En cours', act: 'Atténuation', fvc: true, redd: false, engage: 22_000_000, approuve: 22_000_000, decaisse: 3_500_000, debut: '2025-06-01', fin: '2026-05-31', annee: 2025, desc: 'Construction d’une centrale solaire photovoltaïque de 15 MW à Franceville.', prog: 'Plan Stratégique Gabon Émergent — volet climat', part: 'PNUD Gabon', codeP: 'GCF-GAB-006', benef: 'Réseau électrique du Haut-Ogooué', refNom: 'Georges Bouanga', refTel: '+241 06 10 20 06', refEmail: 'g.bouanga@energie.ga' },
+      { id: 7, code: 'GAB-CLIM-2025-007', titre: 'Eau potable et assainissement — Ngounié', sect: 4, prov: 4, bail: 3, ent: 2, ref: 5, pipe: 'actif_finance', reg: 'Actif', proj: 'En cours', act: 'Adaptation', fvc: false, redd: false, engage: 9_200_000, approuve: 9_200_000, decaisse: 1_130_000, debut: '2025-08-01', fin: '2026-04-30', annee: 2025, desc: 'Extension du réseau d’eau potable et construction de latrines dans 12 villages.', prog: 'Plan National d’Adaptation', part: 'PNUD Gabon', codeP: 'WB-GAB-007', benef: '12 villages de la Ngounié', refNom: 'Lucie Ondo', refTel: '+241 06 10 20 07', refEmail: 'l.ondo@agriculture.ga' },
       { id: 8, code: 'GAB-CLIM-2025-008', titre: 'REDD+ Ogooué-Lolo — Gestion communautaire', sect: 2, prov: 7, bail: 1, ent: 6, ref: null, pipe: 'actif_finance', reg: 'Actif', proj: 'En cours', act: 'Atténuation', fvc: true, redd: true, engage: 19_000_000, approuve: 19_000_000, decaisse: 700_000, debut: '2025-11-01', fin: '2029-10-31', annee: 2025, desc: 'Mise en place de concessions forestières communautaires avec paiements REDD+.', prog: 'Programme National REDD+', part: 'Agence Nationale des Parcs Nationaux', codeP: 'GCP/GAB/008/GCR', benef: 'Concessions communautaires de l’Ogooué-Lolo', refNom: 'Serge Mboumba', refTel: '+241 06 10 20 08', refEmail: 's.mboumba@anpn.ga' },
       { id: 9, code: 'GAB-CLIM-2026-009', titre: 'Agriculture durable — Ngounié (en instruction)', sect: 3, prov: 4, bail: null, ent: 2, ref: 5, pipe: 'amont_non_finance', reg: 'Validé tech.', proj: 'En recherche', act: 'Adaptation', fvc: false, redd: false, engage: 0, approuve: 0, decaisse: 0, debut: null, fin: null, annee: 2026, desc: 'Projet d’agriculture climato-intelligente dans la vallée de la Ngounié.', prog: 'Plan National d’Adaptation', part: 'FAO Gabon', codeP: 'GCP/GAB/009/AGR', benef: 'Producteurs de la Ngounié', refNom: 'Lucie Ondo', refTel: '+241 06 10 20 09', refEmail: 'l.ondo@agriculture.ga' },
       { id: 10, code: 'GAB-CLIM-2026-010', titre: 'Énergie hydraulique — Moyen-Ogooué', sect: 1, prov: 3, bail: null, ent: 3, ref: null, pipe: 'amont_non_finance', reg: 'Brouillon', proj: 'Concept note', act: 'Atténuation', fvc: false, redd: false, engage: 0, approuve: 0, decaisse: 0, debut: null, fin: null, annee: 2026, desc: 'Étude de faisabilité pour une micro-centrale hydroélectrique sur l’Ogooué.', prog: 'Plan Stratégique Gabon Émergent — volet climat', part: 'PNUD Gabon', codeP: 'PSGE-HYD-010', benef: 'Localités du Moyen-Ogooué', refNom: 'Georges Bouanga', refTel: '+241 06 10 20 10', refEmail: 'g.bouanga@energie.ga' },
       { id: 11, code: 'GAB-CLIM-2026-011', titre: 'Renforcement capacités MRV — National', sect: 6, prov: 1, bail: null, ent: 1, ref: null, pipe: 'amont_non_finance', reg: 'Brouillon', proj: 'Idée', act: 'Transversal', fvc: false, redd: false, engage: 0, approuve: 0, decaisse: 0, debut: null, fin: null, annee: 2026, desc: 'Programme national de renforcement des capacités de mesure, rapport et vérification.', prog: 'Contribution Déterminée au niveau National (CDN)', part: 'PNUD Gabon', codeP: 'CDN-MRV-011', benef: 'Administrations nationales (MRV)', refNom: 'Équipe MRV nationale', refTel: '+241 06 10 20 11', refEmail: 'mrv@agadev.ga' },
       { id: 12, code: 'GAB-CLIM-2026-012', titre: 'Zones côtières Port-Gentil — Résilience', sect: 5, prov: 8, bail: null, ent: 1, ref: null, pipe: 'amont_non_finance', reg: 'Brouillon', proj: 'Idée', act: 'Adaptation', fvc: false, redd: false, engage: 0, approuve: 0, decaisse: 0, debut: null, fin: null, annee: 2026, desc: 'Protection des zones côtières de Port-Gentil face à la montée des eaux.', prog: 'Plan National d’Adaptation', part: 'WWF Gabon', codeP: 'PANA-COT-012', benef: 'Population de Port-Gentil', refNom: 'Cellule littoral', refTel: '+241 06 10 20 12', refEmail: 'littoral@environnement.ga' },
     ];
+    // Documentation par projet (BLOC 1) : résultats attendus / recommandations / sources.
+    // Les projets 10-12 (idée/concept) n'en ont pas → démonstration du bloc « masqué si vide ».
+    const docsProjet: Record<number, { res: string; reco: string; src: string }> = {
+      1: { res: '30 000 ha de forêts côtières sous gestion durable ; 195 000 tCO₂ évitées ; 24 500 bénéficiaires directs.', reco: 'Renforcer l’implication des communautés locales dans la surveillance ; sécuriser le foncier forestier.', src: 'Stratégie nationale REDD+ (2019) ; Rapport GCF/GAB/017/GCR ; Inventaire forestier national 2022.' },
+      2: { res: '3 mini-réseaux solaires opérationnels ; 28 500 bénéficiaires ; réduction des groupes diesel.', reco: 'Prévoir un plan de maintenance décentralisé et la formation d’opérateurs locaux.', src: 'Plan directeur d’électrification rurale (2021) ; Étude GEF-GAB-002.' },
+      3: { res: 'Résilience climatique renforcée pour 6 800 exploitations ; semences adaptées diffusées.', reco: 'Poursuivre l’accompagnement post-projet via les coopératives agricoles.', src: 'Plan National d’Adaptation (2020) ; Rapport FAO GCP/GAB/021/GFA.' },
+      4: { res: 'Corridor écologique protégé ; 132 000 tCO₂ évitées ; 8 500 riverains impliqués.', reco: 'Étendre le dispositif anti-braconnage et la cartographie satellitaire.', src: 'Programme National REDD+ ; Données AGEOS 2023.' },
+      5: { res: '3 200 ha de mangroves en restauration ; protection du littoral renforcée.', reco: 'Suivre la reprise végétale sur 5 ans ; associer les pêcheurs artisanaux.', src: 'Plan National d’Adaptation ; Étude littorale WWF 2024.' },
+      6: { res: 'Centrale solaire de 15 MW en construction ; injection réseau prévue.', reco: 'Sécuriser le calendrier d’approvisionnement des équipements photovoltaïques.', src: 'PSGE — volet climat ; Étude de faisabilité GCF-GAB-006.' },
+      7: { res: 'Réseau d’eau potable étendu à 12 villages ; latrines construites.', reco: 'Mettre en place des comités villageois de gestion de l’eau.', src: 'Plan National d’Adaptation ; Étude Banque Mondiale WB-GAB-007.' },
+      8: { res: 'Concessions forestières communautaires établies ; paiements REDD+ amorcés.', reco: 'Clarifier les modalités de partage des bénéfices REDD+.', src: 'Programme National REDD+ ; Rapport ANPN 2025.' },
+      9: { res: 'Projet d’agriculture climato-intelligente en instruction (résultats à préciser).', reco: '', src: '' },
+    };
+
     const projetId: Record<number, string> = {};
     for (const p of projets) {
       const { rows } = await client.query(
@@ -235,8 +249,9 @@ async function seed(): Promise<void> {
            referent_nom, referent_tel, referent_email, beneficiaire,
            programme, partenaire_execution, code_partenaire,
            est_fvc, est_redd, montant_engage, montant_approuve, montant_decaisse,
-           date_debut, date_fin_prevue, annee_declaration, nno_requise, nno_validee)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29)
+           date_debut, date_fin_prevue, annee_declaration, nno_requise, nno_validee,
+           resultats_attendus, recommandations, sources_biblio)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32)
          RETURNING id`,
         [
           p.code, p.titre, p.desc, p.pipe, p.proj, p.reg, p.act,
@@ -247,6 +262,7 @@ async function seed(): Promise<void> {
           p.fvc, p.redd, p.engage, p.approuve, p.decaisse,
           p.debut, p.fin, p.annee,
           p.fvc, p.fvc && p.reg === 'Actif', // nno_requise si FVC ; nno_validee si projet actif financé FVC
+          docsProjet[p.id]?.res ?? null, docsProjet[p.id]?.reco ?? null, docsProjet[p.id]?.src ?? null,
         ],
       );
       projetId[p.id] = rows[0].id;
@@ -439,6 +455,25 @@ async function seed(): Promise<void> {
         [table, cibleId(type, id), ACTION[act], userById[u], JSON.stringify({ message: detail }), date],
       );
     }
+
+    // Prolongation enregistrée pour le projet 6 (BLOC 3/4) — déclenche le badge orange
+    // « Prolongé » : la date de fin a été repoussée via le PATCH dédié, mais la nouvelle
+    // date (2026-05-31) est elle aussi dépassée. Le flag `prolonge` se déduit de cette entrée.
+    await client.query(
+      `INSERT INTO historique
+         (table_concernee, enregistrement_id, action, utilisateur_id, ancien_statut, nouveau_statut, details, cree_le)
+       VALUES ('projets', $1, 'MODIFICATION', $2, $3, $4, $5, $6)`,
+      [
+        projetId[6], userById[6], '2026-03-31', '2026-05-31',
+        JSON.stringify({
+          motif: 'Prolongation projet',
+          champ: 'date_fin_prevue',
+          ancienne_date: '2026-03-31',
+          nouvelle_date: '2026-05-31',
+        }),
+        '2026-03-15 09:30:00',
+      ],
+    );
 
     await client.query('COMMIT');
 

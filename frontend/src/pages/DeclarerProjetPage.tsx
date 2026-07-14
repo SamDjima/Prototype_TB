@@ -14,6 +14,7 @@ const FORM_VIDE: NouveauProjet = {
   secteur_id: 0, bailleur_id: null, localisation_id: 0, institution_id: '', beneficiaire: '',
   est_fvc: false, est_redd: false, montant_engage: 0, montant_approuve: 0, montant_decaisse: 0,
   programme: '', code_partenaire: '', partenaire_execution: '',
+  date_debut: '', date_fin_prevue: '', resultats_attendus: '', recommandations: '', sources_biblio: '',
   referent_nom: '', referent_tel: '', referent_email: '',
 };
 
@@ -74,12 +75,20 @@ export function DeclarerProjetPage() {
       if (!form.secteur_id) m.add('secteur_id');
       if (!form.localisation_id) m.add('localisation_id');
       if (!form.institution_id) m.add('institution_id');
+      if (!form.date_debut) m.add('date_debut');           // BLOC 1 — obligatoire
+      if (!form.date_fin_prevue) m.add('date_fin_prevue'); // BLOC 1 — obligatoire
     }
     if (e === 1) {
       if (!form.code_partenaire || form.code_partenaire.trim().length < 1) m.add('code_partenaire'); // Mod 8
       if (form.pipeline === 'actif_finance' && !form.bailleur_id) m.add('bailleur_id');
+      if (!form.resultats_attendus || !form.resultats_attendus.trim()) m.add('resultats_attendus'); // BLOC 1 — obligatoire
     }
     return m;
+  }
+
+  // Cohérence calendrier : la date de fin doit être postérieure à la date de début.
+  function datesIncoherentes(): boolean {
+    return !!(form.date_debut && form.date_fin_prevue && form.date_fin_prevue < form.date_debut);
   }
 
   function montantsIncoherents(): boolean {
@@ -95,6 +104,12 @@ export function DeclarerProjetPage() {
       if (m.size) {
         setErreurs(m);
         setErreur('Veuillez compléter les champs obligatoires (en rouge).');
+        hautRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      if (etape === 0 && datesIncoherentes()) {
+        setErreurs((s) => new Set(s).add('date_fin_prevue'));
+        setErreur('La date de fin prévisionnelle doit être postérieure à la date de début.');
         hautRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
       }
@@ -120,6 +135,7 @@ export function DeclarerProjetPage() {
       const m = champsManquants(e);
       if (m.size) { setErreurs(m); setEtape(e); setErreur('Champs obligatoires manquants.'); return; }
     }
+    if (datesIncoherentes()) { setEtape(0); setErreurs(new Set(['date_fin_prevue'])); setErreur('La date de fin prévisionnelle doit être postérieure à la date de début.'); return; }
     if (montantsIncoherents()) { setEtape(1); setErreur('Montants incohérents.'); return; }
     setEnvoi(true);
     try {
@@ -228,6 +244,12 @@ export function DeclarerProjetPage() {
               {ref.institutions.map((i) => <option key={i.id} value={i.id}>{i.nom}</option>)}
             </select>
           </Field>
+          <Field label="Date de début" req>
+            <input type="date" style={champStyle('date_debut')} value={form.date_debut ?? ''} onChange={(e) => set('date_debut', e.target.value)} />
+          </Field>
+          <Field label="Date de fin prévisionnelle" req>
+            <input type="date" style={champStyle('date_fin_prevue')} value={form.date_fin_prevue ?? ''} min={form.date_debut || undefined} onChange={(e) => set('date_fin_prevue', e.target.value)} />
+          </Field>
           <Field label="Bénéficiaire" full>
             <input style={S.input} value={form.beneficiaire ?? ''} onChange={(e) => set('beneficiaire', e.target.value)} placeholder="Entité ou structure bénéficiaire du projet" />
           </Field>
@@ -269,6 +291,20 @@ export function DeclarerProjetPage() {
             <Field label="Email"><input style={S.input} value={form.referent_email ?? ''} onChange={(e) => set('referent_email', e.target.value)} placeholder="referent@…" /></Field>
           </div>
 
+          {/* Résultats & documentation (BLOC 1) */}
+          <div style={S.secTitle}>Résultats & documentation</div>
+          <div style={S.grid}>
+            <Field label="Résultats attendus" req full>
+              <textarea style={{ ...champStyle('resultats_attendus'), height: 70, resize: 'vertical' }} value={form.resultats_attendus ?? ''} onChange={(e) => set('resultats_attendus', e.target.value)} placeholder="Effets et livrables attendus du projet" />
+            </Field>
+            <Field label="Recommandations (facultatif)" full>
+              <textarea style={{ ...S.input, height: 56, resize: 'vertical' }} value={form.recommandations ?? ''} onChange={(e) => set('recommandations', e.target.value)} placeholder="Recommandations éventuelles" />
+            </Field>
+            <Field label="Sources / Bibliographie (facultatif)" full>
+              <textarea style={{ ...S.input, height: 56, resize: 'vertical' }} value={form.sources_biblio ?? ''} onChange={(e) => set('sources_biblio', e.target.value)} placeholder="Références et documents sources" />
+            </Field>
+          </div>
+
           {messageNno && (
             <div style={S.nnoNotice}>
               ⚠ Bailleur <strong>GCF/FVC</strong> sélectionné : une <strong>lettre de non-objection (NNO)</strong> sera requise pour la validation nationale.
@@ -303,6 +339,8 @@ export function DeclarerProjetPage() {
             ["Type d'action", form.type_action ?? '—'],
             ['Province', nomProvince],
             ['Institution déclarante', nomInst],
+            ['Date de début', form.date_debut || '—'],
+            ['Date de fin prévisionnelle', form.date_fin_prevue || '—'],
             ['Bénéficiaire', form.beneficiaire || '—'],
           ]} />
           <Recap titre="Financement & partenariat" lignes={[
@@ -319,6 +357,11 @@ export function DeclarerProjetPage() {
             ['Nom', form.referent_nom || '—'],
             ['Contact', form.referent_tel || '—'],
             ['Email', form.referent_email || '—'],
+          ]} />
+          <Recap titre="Résultats & documentation" lignes={[
+            ['Résultats attendus', form.resultats_attendus || '—'],
+            ['Recommandations', form.recommandations || '—'],
+            ['Sources / Bibliographie', form.sources_biblio || '—'],
           ]} />
           {messageNno && <div style={S.nnoNotice}>⚠ Bailleur GCF/FVC : une lettre de non-objection (NNO) sera requise à la validation nationale.</div>}
         </div>

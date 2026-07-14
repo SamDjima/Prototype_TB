@@ -45,7 +45,17 @@ interface ProjetRow {
   code_partenaire: string | null;
   nno_requise: boolean;
   nno_validee: boolean;
+  date_debut: string | null;
+  date_fin_prevue: string | null;
+  prolonge: boolean;      // une prolongation (motif « Prolongation projet ») figure au journal d'audit
 }
+
+// Sous-requête réutilisable : le projet a-t-il fait l'objet d'une prolongation (BLOC 3) ?
+const SQL_PROLONGE = `EXISTS (
+  SELECT 1 FROM historique h
+   WHERE h.table_concernee = 'projets' AND h.enregistrement_id = p.id::text
+     AND h.action = 'MODIFICATION' AND h.details->>'motif' = 'Prolongation projet'
+)`;
 
 // Construit le filtre de périmètre RBAC commun (lecture du registre).
 function perimetreRbac(role: string, userId: string): { where: string; params: unknown[] } {
@@ -75,7 +85,10 @@ projetsRouter.get('/', authenticate, requirePermission('registre:read'), async (
            s.nom AS secteur, b.code AS bailleur, l.province,
            p.montant_engage, p.montant_approuve, p.montant_decaisse,
            p.partenaire_execution, p.programme, p.code_partenaire,
-           p.nno_requise, p.nno_validee
+           p.nno_requise, p.nno_validee,
+           to_char(p.date_debut, 'YYYY-MM-DD')      AS date_debut,
+           to_char(p.date_fin_prevue, 'YYYY-MM-DD') AS date_fin_prevue,
+           ${SQL_PROLONGE} AS prolonge
       FROM projets p
       JOIN secteurs s     ON s.id = p.secteur_id
       JOIN localisation l ON l.id = p.localisation_id
@@ -142,6 +155,7 @@ projetsRouter.get('/dataset', authenticate, requirePermission('dashboard:read'),
             p.secteur_id, p.bailleur_id, p.localisation_id, p.annee_declaration,
             p.montant_engage, p.montant_approuve, p.montant_decaisse, p.est_fvc, p.est_redd,
             p.referent_id, p.institution_id,
+            to_char(p.date_fin_prevue, 'YYYY-MM-DD') AS date_fin_prevue, ${SQL_PROLONGE} AS prolonge,
             s.nom AS secteur, s.couleur AS secteur_couleur, b.code AS bailleur, l.province
        FROM projets p
        JOIN secteurs s     ON s.id = p.secteur_id
@@ -174,7 +188,10 @@ projetsRouter.get('/:id', authenticate, requirePermission('registre:read'), asyn
   const rows = await query(
     `SELECT p.*, s.nom AS secteur_nom, b.code AS bailleur_code, b.nom AS bailleur_nom,
             l.province, l.chef_lieu, i.nom AS institution_nom,
-            ur.prenom AS referent_compte_prenom, ur.nom AS referent_compte_nom
+            ur.prenom AS referent_compte_prenom, ur.nom AS referent_compte_nom,
+            ${SQL_PROLONGE} AS prolonge,
+            to_char(p.date_debut, 'YYYY-MM-DD')      AS date_debut,
+            to_char(p.date_fin_prevue, 'YYYY-MM-DD') AS date_fin_prevue
        FROM projets p
        JOIN secteurs s      ON s.id = p.secteur_id
        JOIN localisation l  ON l.id = p.localisation_id
@@ -228,6 +245,13 @@ const creationSchema = z.object({
   montant_approuve: z.number().nonnegative().optional(),
   montant_decaisse: z.number().nonnegative().optional(),
   annee_declaration: z.number().int().min(2015).max(2100).optional(),
+  // Calendrier (BLOC 1) — format AAAA-MM-JJ. Obligatoires côté wizard, nullable en base.
+  date_debut: z.string().optional(),
+  date_fin_prevue: z.string().optional(),
+  // Résultats & documentation (BLOC 1).
+  resultats_attendus: z.string().max(4000).optional(),
+  recommandations: z.string().max(4000).optional(),
+  sources_biblio: z.string().max(4000).optional(),
   // Bénéficiaire (étape Identification, Mod 12).
   beneficiaire: z.string().max(200).optional(),
   // Financement / partenariat (listes prédéfinies + « Autre »). Code partenaire désormais obligatoire (Mod 8).
@@ -261,6 +285,10 @@ projetsRouter.post('/', authenticate, requirePermission('projet:create'), async 
     res.status(400).json({ error: 'Les montants doivent vérifier : décaissé ≤ approuvé ≤ engagé.' });
     return;
   }
+  if (d.date_debut && d.date_fin_prevue && d.date_fin_prevue < d.date_debut) {
+    res.status(400).json({ error: 'La date de fin prévisionnelle doit être postérieure à la date de début.' });
+    return;
+  }
 
   const client = await pool.connect();
   try {
@@ -279,8 +307,9 @@ projetsRouter.post('/', authenticate, requirePermission('projet:create'), async 
          secteur_id, bailleur_id, localisation_id, institution_id, referent_id,
          referent_nom, referent_tel, referent_email, beneficiaire,
          est_fvc, est_redd, montant_engage, montant_approuve, montant_decaisse, annee_declaration,
-         programme, code_partenaire, partenaire_execution, nno_requise)
-       VALUES ($1,$2,$3,$4,$5,'Brouillon',$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
+         programme, code_partenaire, partenaire_execution, nno_requise,
+         date_debut, date_fin_prevue, resultats_attendus, recommandations, sources_biblio)
+       VALUES ($1,$2,$3,$4,$5,'Brouillon',$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30)
        RETURNING id, code_projet, nom, statut_registre`,
       [
         d.code_projet, d.nom, d.description ?? null, d.pipeline, d.statut_projet, d.type_action ?? null,
@@ -289,6 +318,8 @@ projetsRouter.post('/', authenticate, requirePermission('projet:create'), async 
         d.est_fvc ?? false, d.est_redd ?? false, engage, approuve, decaisse,
         d.annee_declaration ?? new Date().getFullYear(),
         d.programme ?? null, d.code_partenaire, d.partenaire_execution ?? null, nnoRequise,
+        d.date_debut ?? null, d.date_fin_prevue ?? null,
+        d.resultats_attendus ?? null, d.recommandations ?? null, d.sources_biblio ?? null,
       ],
     );
     const projet = rows[0];
@@ -409,6 +440,7 @@ const EDITABLES = [
   'nom', 'description', 'statut_projet', 'type_action', 'secteur_id', 'bailleur_id',
   'localisation_id', 'montant_engage', 'montant_approuve', 'montant_decaisse',
   'date_debut', 'date_fin_prevue', 'programme', 'code_partenaire', 'partenaire_execution', 'bailleur_principal',
+  'resultats_attendus', 'recommandations', 'sources_biblio',
 ];
 const editSchema = z.object({
   nom: z.string().min(3).max(200).optional(),
@@ -427,6 +459,9 @@ const editSchema = z.object({
   code_partenaire: z.string().max(60).nullable().optional(),
   partenaire_execution: z.string().max(160).nullable().optional(),
   bailleur_principal: z.string().max(160).nullable().optional(),
+  resultats_attendus: z.string().max(4000).nullable().optional(),
+  recommandations: z.string().max(4000).nullable().optional(),
+  sources_biblio: z.string().max(4000).nullable().optional(),
 });
 projetsRouter.put('/:id', authenticate, requirePermission('projet:edit:all'), async (req, res) => {
   const parsed = editSchema.safeParse(req.body);
@@ -471,6 +506,93 @@ projetsRouter.put('/:id', authenticate, requirePermission('projet:edit:all'), as
     }
     console.error('[projets] Échec édition :', err);
     res.status(500).json({ error: 'Échec de la mise à jour.' });
+  } finally {
+    client.release();
+  }
+});
+
+// PATCH /api/projets/:id/dates — mise à jour opérationnelle des dates (BLOC 4), HORS workflow.
+// Ne touche QUE date_debut / date_fin_prevue (aucun effet de bord sur le statut). Accessible à
+// Admin/DSO (tous projets) et Point focal/Référent (leur périmètre, via perimetreRbac). Chaque
+// changement est tracé : date_fin_prevue → motif « Prolongation projet » (déclenche le badge
+// orange) ; date_debut → motif « Ajustement date de début ».
+const datesSchema = z
+  .object({
+    date_debut: z.string().nullable().optional(),
+    date_fin_prevue: z.string().nullable().optional(),
+  })
+  .refine((d) => d.date_debut !== undefined || d.date_fin_prevue !== undefined, {
+    message: 'Au moins une date doit être fournie.',
+  });
+projetsRouter.patch('/:id/dates', authenticate, requirePermission('projet:edit:dates'), async (req, res) => {
+  const parsed = datesSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Données invalides.', details: parsed.error.flatten() });
+    return;
+  }
+  const d = parsed.data;
+  const user = req.user!;
+  // Périmètre RBAC : PF/Référent restreints à leurs projets ; Admin/DSO à tous.
+  const { where, params } = perimetreRbac(user.role, user.id);
+  params.push(req.params.id);
+  const idIdx = params.length;
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const rows = await client.query(
+      `SELECT p.id, to_char(p.date_debut, 'YYYY-MM-DD') AS date_debut,
+              to_char(p.date_fin_prevue, 'YYYY-MM-DD') AS date_fin_prevue
+         FROM projets p
+        WHERE p.id = $${idIdx}${where ? ' AND ' + where : ''} FOR UPDATE`,
+      params,
+    );
+    const projet = rows.rows[0];
+    if (!projet) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ error: 'Projet introuvable ou hors de votre périmètre.' });
+      return;
+    }
+    const iso = (v: unknown) => (v == null ? null : String(v).slice(0, 10));
+    const nouveauDebut = d.date_debut !== undefined ? d.date_debut || null : iso(projet.date_debut);
+    const nouvelleFin = d.date_fin_prevue !== undefined ? d.date_fin_prevue || null : iso(projet.date_fin_prevue);
+    if (nouveauDebut && nouvelleFin && nouvelleFin < nouveauDebut) {
+      await client.query('ROLLBACK');
+      res.status(400).json({ error: 'La date de fin prévisionnelle doit être postérieure à la date de début.' });
+      return;
+    }
+
+    // N'applique que les champs fournis.
+    const sets: string[] = [];
+    const vals: unknown[] = [];
+    if (d.date_debut !== undefined) { vals.push(d.date_debut || null); sets.push(`date_debut = $${vals.length}`); }
+    if (d.date_fin_prevue !== undefined) { vals.push(d.date_fin_prevue || null); sets.push(`date_fin_prevue = $${vals.length}`); }
+    vals.push(projet.id);
+    await client.query(`UPDATE projets SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals);
+
+    // Journal d'audit : une entrée par date modifiée, avec le motif approprié.
+    if (d.date_debut !== undefined) {
+      await journaliser(client, {
+        table: 'projets', enregistrementId: projet.id, action: 'MODIFICATION', utilisateurId: user.id,
+        details: { motif: 'Ajustement date de début', champ: 'date_debut', ancienne_date: iso(projet.date_debut), nouvelle_date: d.date_debut || null },
+      });
+    }
+    if (d.date_fin_prevue !== undefined) {
+      await journaliser(client, {
+        table: 'projets', enregistrementId: projet.id, action: 'MODIFICATION', utilisateurId: user.id,
+        details: { motif: 'Prolongation projet', champ: 'date_fin_prevue', ancienne_date: iso(projet.date_fin_prevue), nouvelle_date: d.date_fin_prevue || null },
+      });
+    }
+    await client.query('COMMIT');
+    res.json({ projet: { id: projet.id, date_debut: nouveauDebut, date_fin_prevue: nouvelleFin } });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    if ((err as { code?: string }).code === '23514') {
+      res.status(400).json({ error: 'Contrainte de cohérence des dates violée.' });
+      return;
+    }
+    console.error('[projets] Échec MAJ dates :', err);
+    res.status(500).json({ error: 'Échec de la mise à jour des dates.' });
   } finally {
     client.release();
   }

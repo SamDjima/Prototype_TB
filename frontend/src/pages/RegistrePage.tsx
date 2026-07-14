@@ -5,7 +5,8 @@ import { useAuth } from '../auth/AuthContext';
 import { StatutBadge } from '../components/WorkflowSteps';
 import { ActionsIcones } from '../components/ActionsIcones';
 import { Jauge, tauxDecaissement } from '../components/Jauge';
-import { formatMontant } from '../lib/format';
+import { formatMontant, formatDate } from '../lib/format';
+import { DateFin } from '../components/DateFin';
 
 type Entite = DonneesReference['institutions'][number];
 type Vue = 'projets' | 'membres' | 'accreditees';
@@ -27,13 +28,15 @@ function NnoIcon({ requise, validee }: { requise: boolean; validee: boolean }) {
 
 const COLS_PROJETS = [
   'Code projet', 'Projet', 'Secteur', 'Province', 'Bailleur', 'Montant approuvé',
-  "Partenaire d'exéc.", 'Programme', 'Code part.', 'NNO', 'Statut projet', 'Progression', 'Registre',
+  "Partenaire d'exéc.", 'Programme', 'Code part.', 'NNO', 'Statut projet',
+  'Date début', 'Date fin prév.', 'Progression', 'Registre',
 ];
 
 // En-têtes triables → clé de tri (clic sur l'en-tête).
 const TRI_COLS: Record<string, keyof ProjetListe | undefined> = {
   'Code projet': 'code_projet', Projet: 'nom', Secteur: 'secteur', Province: 'province',
   Bailleur: 'bailleur', 'Montant approuvé': 'montant_approuve', Registre: 'statut_registre',
+  'Date début': 'date_debut', 'Date fin prév.': 'date_fin_prevue',
 };
 
 // Liste déroulante de filtre générique.
@@ -110,7 +113,8 @@ export function RegistrePage() {
     const cols: [string, keyof ProjetListe][] = [
       ['Code projet', 'code_projet'], ['Projet', 'nom'], ['Secteur', 'secteur'], ['Province', 'province'],
       ['Bailleur', 'bailleur'], ['Pipeline', 'pipeline'], ['Type action', 'type_action'],
-      ['Statut registre', 'statut_registre'], ['Engagé', 'montant_engage'],
+      ['Statut registre', 'statut_registre'], ['Date début', 'date_debut'],
+      ['Date fin prévisionnelle', 'date_fin_prevue'], ['Engagé', 'montant_engage'],
       ['Approuvé', 'montant_approuve'], ['Décaissé', 'montant_decaisse'],
     ];
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -209,6 +213,8 @@ export function RegistrePage() {
                     <NnoIcon requise={p.nno_requise} validee={p.nno_validee} />
                   </td>
                   <td style={S.td}><StatutBadge statut={p.statut_projet} /></td>
+                  <td style={S.td}>{formatDate(p.date_debut)}</td>
+                  <td style={S.td}><DateFin date={p.date_fin_prevue} statutProjet={p.statut_projet} prolonge={p.prolonge} /></td>
                   <td style={S.td}><Jauge pct={tauxDecaissement(p.montant_decaisse, p.montant_approuve)} /></td>
                   <td style={S.td}><StatutBadge statut={p.statut_registre} /></td>
                   <td style={S.td}>

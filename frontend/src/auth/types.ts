@@ -30,6 +30,7 @@ export type Permission =
   | 'projet:validate:tech'
   | 'projet:validate:nat'
   | 'projet:edit:all'
+  | 'projet:edit:dates'
   | 'projet:delete'
   | 'suivi:create'
   | 'suivi:validate:pf'

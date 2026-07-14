@@ -20,6 +20,9 @@ export interface ProjetListe {
   code_partenaire: string | null;
   nno_requise: boolean;
   nno_validee: boolean;
+  date_debut: string | null;
+  date_fin_prevue: string | null;
+  prolonge: boolean;
 }
 
 export interface Kpi {
@@ -101,6 +104,10 @@ export interface ProjetDetail {
   date_debut: string | null;
   date_fin_prevue: string | null;
   annee_declaration: number | null;
+  resultats_attendus: string | null;
+  recommandations: string | null;
+  sources_biblio: string | null;
+  prolonge: boolean;
 }
 export interface SuiviHisto {
   id: string;
@@ -138,6 +145,8 @@ export interface DatasetProjet {
   secteur_couleur: string;
   bailleur: string | null;
   province: string;
+  date_fin_prevue: string | null;
+  prolonge: boolean;
 }
 export interface DatasetSuivi {
   projet_id: string;
@@ -177,6 +186,13 @@ export interface NouveauProjet {
   programme?: string;
   code_partenaire: string; // obligatoire (Mod 8)
   partenaire_execution?: string;
+  // Calendrier (BLOC 1) — obligatoires côté wizard.
+  date_debut?: string;
+  date_fin_prevue?: string;
+  // Résultats & documentation (BLOC 1) — resultats_attendus obligatoire, les 2 autres facultatifs.
+  resultats_attendus?: string;
+  recommandations?: string;
+  sources_biblio?: string;
   // Bloc « Référent projet » (Mod 7)
   referent_nom?: string;
   referent_tel?: string;
@@ -192,6 +208,14 @@ export const projetsApi = {
     api.get<{ projet: ProjetDetail; suivis: SuiviHisto[] }>(`/projets/${id}`).then((r) => r.data),
   reference: () => api.get<DonneesReference>('/reference').then((r) => r.data),
   creer: (p: NouveauProjet) => api.post<{ projet: ProjetListe }>('/projets', p).then((r) => r.data.projet),
+  // Mise à jour opérationnelle des dates (hors workflow) — BLOC 4.
+  majDates: (id: string, dates: { date_debut?: string | null; date_fin_prevue?: string | null }) =>
+    api
+      .patch<{ projet: { id: string; date_debut: string | null; date_fin_prevue: string | null } }>(
+        `/projets/${id}/dates`,
+        dates,
+      )
+      .then((r) => r.data.projet),
   transition: (id: string, action: ActionWorkflow, commentaire?: string) =>
     api
       .post<{ projet: { id: string; statut_registre: string; code_projet: string } }>(
