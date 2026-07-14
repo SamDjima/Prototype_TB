@@ -188,3 +188,10 @@ Liste vivante. À tenir à jour.
 - **Ne jamais désactiver un contrôle de sécurité pour faire passer un test.**
 - Ne jamais modifier la matrice RBAC d'un seul côté.
 - Si une consigne de ce fichier entre en conflit avec une demande ponctuelle, **le signaler explicitement avant d'exécuter**.
+
+---
+
+##
+- **Animations** : utiliser Motion (`motion.dev`). Respecter
+  `prefers-reduced-motion` (exigence WCAG). Pas d'animation
+  bloquante ni de contenu qui ne s'affiche qu'après animation.
