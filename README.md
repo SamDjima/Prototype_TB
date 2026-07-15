@@ -9,7 +9,7 @@ entités, module d'administration et tableau de bord avec visualisations.
 ## Stack
 
 - **Backend** : Node.js · Express 5 · TypeScript (ESM) · PostgreSQL 16 (pg) · JWT · Zod · multer
-- **Frontend** : React 19 · Vite · TypeScript · React Router · axios · Chart.js (react-chartjs-2)
+- **Frontend** : React 19 · Vite · TypeScript · React Router · axios · Chart.js (react-chartjs-2) · Motion
 
 ## Architecture
 
@@ -36,7 +36,7 @@ agadev-dashboard/
 │       ├── api/              clients axios (projets, suivi, entites, admin, notifications)
 │       ├── auth/             contexte d'authentification + types
 │       ├── components/       Layout, NotificationBell, WorkflowSteps, ProtectedRoute
-│       └── pages/            Dashboard · Registre · Déclarer · Suivi · Entités · Administration · Login
+│       └── pages/            Dashboard · Registre · Déclarer · Suivi · Administration (dont Entités) · Login
 └── AGADEV_Dashboard_Prototype_v2.html   Prototype visuel Phase 1 (référence)
 ```
 
@@ -90,8 +90,10 @@ Vues : `v_kpi_global`, `v_portefeuille_bailleur`, `v_admin_stats`, `v_projets_sa
 
 > Le rôle `charge_suivi` a été **supprimé** : c'est désormais le **référent** qui initie le suivi.
 >
-> Règles d'entités (briefing §2B) : seuls `admin` et `dso` **créent** une entité ;
-> `point_focal` et `referent` peuvent **modifier la leur** (`entite:edit:own`).
+> Règles d'entités : seuls `admin` et `dso` **créent** une entité ; `point_focal` et `referent`
+> peuvent **modifier la leur** (`entite:edit:own`). La **gestion des entités** est accessible via
+> **Administration → Entités**, ouverte par la permission `admin:entites` (`admin`, `dso`,
+> `point_focal`) — le point focal n'y voit que sa propre entité et ne peut ni créer ni supprimer.
 
 Les permissions sont définies dans `backend/src/rbac.ts` (source de vérité) et reflétées côté
 frontend dans `frontend/src/auth/types.ts`.
@@ -122,7 +124,8 @@ Mot de passe commun : `Agadev2026!`
 
 ## Interface (Phase 2 v3.0)
 
-- **Navigation** : sidebar verticale repliable ; les items non autorisés sont grisés (pas masqués).
+- **Navigation** : sidebar verticale repliable ; les items non autorisés sont masqués. Entrées :
+  Accueil · Registre · Déclarer · Suivi · Administration (selon les droits du profil).
 - **Tableaux de bord par profil** : chaque rôle voit ses sections dédiées (tâches/alertes →
   KPIs → graphiques/listes), sur un moteur de **filtres réactifs** (année, trimestre, secteur,
   bailleur, province, pipeline, recherche) — recalcul instantané + bandeau « Filtres actifs ».
@@ -130,27 +133,43 @@ Mot de passe commun : `Agadev2026!`
   financement (taux + barre), workflow visuel, historique du suivi trimestriel.
 - **Déclaration en wizard** 3 étapes (Identification → Financement → Résumé) avec
   validation inline et sauvegarde automatique du brouillon.
+- **Dates projet** : sélection au calendrier de `date_debut` / `date_fin_prevue`, indicateur de
+  **retard / prolongation**, édition possible **hors workflow** par les profils habilités
+  (`projet:edit:dates` : `admin`, `dso`, `point_focal`, `referent`). Au registre, une colonne
+  **Dates** fusionne début et fin (coloration selon retard/prolongation).
 - **Feedback** : toasts succès/erreur et modales de confirmation pour les actions destructives.
+- **Animations** : bibliothèque **Motion** (`motion.dev`), respectant `prefers-reduced-motion`
+  (aucun contenu conditionné à une animation — exigence WCAG).
 - **Format unique des montants** (`formatMontant`) et libellés de rôles centralisés (`ROLE_LABELS`).
 
 ## Registre
 
-Trois vues : **Projets** (registre enrichi : bailleur principal, partenaire, programme, code
-partenaire, icône NNO), **Membres permanents AGADEV/AND** et **Entités accréditées**.
+Quatre vues : **Projets** (registre enrichi : bailleur principal, partenaire, programme, code
+partenaire, icône NNO), **Membres permanents AGADEV/AND**, **Entités accréditées** et **Entités**
+(liste en **lecture seule pour tous les profils** : nom, catégorie, ministère de tutelle, statuts
+membre/accréditée, avec filtres catégorie/membre/accréditée — aucune action, la gestion se fait
+depuis Administration → Entités).
 Filtres cumulables (recherche, secteur, province, bailleur, type d'action, année, statut,
 pipeline), tri par colonne et export CSV/Excel (`admin`/`dso`). Les champs internes
 (PDF NNO, date de délivrance) ne sont **jamais** exposés dans le registre public (réservés à `nno:manage`).
 
 ## Module Administration
 
-Réservé aux profils habilités (`admin`, et `dso` pour le tableau de bord) :
+Chaque sous-onglet est gardé par sa propre permission ; un profil ne voit que les onglets
+auxquels il a droit (`admin` : tous ; `dso` : journal, référentiels, provinces, entités ;
+`point_focal` : uniquement Entités) :
 
-- **Tableau de bord** : statistiques système (`v_admin_stats`), alertes de saisie manquante
-  (`v_projets_sans_suivi`), journal d'audit.
+- **Journal d'audit** : statistiques système (`v_admin_stats`), alertes de saisie manquante
+  (`v_projets_sans_suivi`), journal d'audit (`admin:dashboard`).
 - **Utilisateurs** : CRUD comptes, attribution de rôle, activation/désactivation,
-  réinitialisation de mot de passe, historique de connexion.
+  réinitialisation de mot de passe, historique de connexion (`admin:users`).
+- **Entités** : gestion complète des entités (`admin:entites`). `admin`/`dso` voient et gèrent
+  toutes les entités (créer, modifier, valider les statuts membre/accréditée, supprimer, **valider
+  le statut** pour publication au registre) ; le `point_focal` ne voit **que sa propre entité** et
+  peut seulement la modifier (sans créer ni supprimer).
 - **Référentiels** : CRUD bailleurs / secteurs / programmes / partenaires d'exécution
-  (ordre d'affichage, activation) ; provinces en lecture seule.
+  (ordre d'affichage, activation) (`referentiel:manage`).
+- **Zones géographiques / Provinces** : CRUD des provinces (`referentiel:manage`).
 - **Registre & NNO** : édition (Super Admin) et suppression tracée de projets, upload/validation
   des lettres NNO (PDF, usage interne), gestion des correspondances de codes.
 
@@ -162,17 +181,27 @@ province (`GET /api/projets/graphiques`).
 
 ## Gestion des entités & upload
 
+La gestion des entités se fait depuis **Administration → Entités** (permission `admin:entites`).
 Les entités (ministères, agences d'exécution, ONG, secteur privé…) se déclarent avec catégorie,
 référent technique, point focal et logo. Le DSO valide les statuts **« membre permanent AGADEV/AND »**
-et **« accréditée »**. Les fichiers sont stockés sur disque (`backend/uploads/`) : les logos sont
+et **« accréditée »**.
+
+**Cycle de validation** : une entité modifiée par un `point_focal` ou un `referent` repasse
+automatiquement au statut **« En attente »** et **disparaît du registre** (les vues ne montrent que
+les entités `Validée`). Le DSO (ou l'admin) la **revalide** depuis Administration → Entités
+(bouton « Valider l'entité », permission `entite:validate`) pour la remettre en ligne ; la
+transition est journalisée. Côté serveur, la liste des entités est **scopée** : un profil sans
+`entite:manage` ne reçoit que sa propre entité.
+
+Les fichiers sont stockés sur disque (`backend/uploads/`) : les logos sont
 servis en statique (`/uploads/logos`), les **PDF NNO restent privés** (route protégée).
 
 ## Moteur de notifications
 
 Un planificateur interne (au démarrage puis par défaut 1×/jour, configurable via
 `NOTIF_INTERVAL_MS`) scanne les rapports au statut **brouillon** et génère des rappels
-in-app aux jalons **J-30 / J-25 / J-15** avant `date_limite`, à destination du chargé de
-suivi et du référent. Les rappels apparaissent dans la cloche 🔔 de la sidebar — **chaque
+in-app aux jalons **J-30 / J-25 / J-15** avant `date_limite`, à destination du référent (auteur
+du rapport) et du point focal. Les rappels apparaissent dans la cloche 🔔 de la sidebar — **chaque
 notification est cliquable** et redirige vers la page concernée (calcul automatique, sans
 bouton de déclenchement manuel).
 
