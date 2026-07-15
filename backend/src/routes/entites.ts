@@ -244,6 +244,50 @@ entitesRouter.post(
   },
 );
 
+// POST /api/entites/:id/statut — DSO/Admin valide (ou remet en attente) l'entité.
+// Une entité éditée par un PF/Référent repasse en « En attente » et disparaît du
+// registre (les vues filtrent statut = 'Validée') tant que le DSO ne l'a pas revalidée.
+const statutSchema = z.object({ statut: z.enum(['Validée', 'En attente']) });
+entitesRouter.post('/:id/statut', authenticate, requirePermission('entite:validate'), async (req, res) => {
+  const parsed = statutSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Statut invalide (attendu : « Validée » ou « En attente »).' });
+    return;
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const actuel = await client.query(`SELECT statut FROM institutions WHERE id = $1 FOR UPDATE`, [req.params.id]);
+    if (!actuel.rows[0]) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ error: 'Entité introuvable.' });
+      return;
+    }
+    const ancien = actuel.rows[0].statut as string;
+    const { rows } = await client.query(
+      `UPDATE institutions SET statut = $1 WHERE id = $2 RETURNING id, nom, statut`,
+      [parsed.data.statut, req.params.id],
+    );
+    await journaliser(client, {
+      table: 'institutions',
+      enregistrementId: rows[0].id,
+      action: 'VALIDATION',
+      utilisateurId: req.user!.id,
+      ancienStatut: ancien,
+      nouveauStatut: parsed.data.statut,
+      details: { nom: rows[0].nom },
+    });
+    await client.query('COMMIT');
+    res.json({ entite: rows[0] });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('[entites] Échec validation du statut :', err);
+    res.status(500).json({ error: 'Échec de la validation du statut.' });
+  } finally {
+    client.release();
+  }
+});
+
 // POST /api/entites/:id/validation — DSO valide/retire « membre permanent » et/ou « accréditée ».
 const validationSchema = z.object({
   membre: z.boolean().optional(),

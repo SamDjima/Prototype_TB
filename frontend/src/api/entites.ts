@@ -61,5 +61,9 @@ export const entitesApi = {
     api
       .post<{ entite: EntiteListe }>(`/entites/${id}/validation`, body)
       .then((r) => r.data.entite),
+  validerStatut: (id: string, statut: 'Validée' | 'En attente') =>
+    api
+      .post<{ entite: { id: string; nom: string; statut: string } }>(`/entites/${id}/statut`, { statut })
+      .then((r) => r.data.entite),
   supprimer: (id: string) => api.delete(`/entites/${id}`).then((r) => r.data),
 };

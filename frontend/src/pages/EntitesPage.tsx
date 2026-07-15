@@ -116,6 +116,17 @@ export function EntitesPage() {
     }
   }
 
+  async function validerStatut(ent: EntiteListe) {
+    setErreur(null);
+    try {
+      await entitesApi.validerStatut(ent.id, 'Validée');
+      toast.succes(`Entité « ${ent.nom} » validée — prise en compte dans le registre.`);
+      charger();
+    } catch {
+      toast.erreur("Échec de la validation de l'entité.");
+    }
+  }
+
   async function supprimer(ent: EntiteListe) {
     const r = await toast.confirmer({
       titre: "Supprimer l'entité",
@@ -249,6 +260,7 @@ export function EntitesPage() {
               onVoir={() => setSel(sel === e.id ? null : e.id)}
               onModifier={() => setSel(sel === e.id ? null : e.id)}
               onValider={(champ, val) => valider(e, champ, val)}
+              onValiderStatut={() => validerStatut(e)}
               onSupprimer={() => supprimer(e)}
               onEditer={() => ouvrirEdition(e)}
             />
@@ -263,10 +275,11 @@ export function EntitesPage() {
 }
 
 // Ligne d'entité + panneau d'actions repliable (👁️/✏️, Mod 21).
-function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos, peutModifier, onVoir, onModifier, onValider, onSupprimer, onEditer }: {
+function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos, peutModifier, onVoir, onModifier, onValider, onValiderStatut, onSupprimer, onEditer }: {
   e: EntiteListe; ouvert: boolean; peutValider: boolean; peutSupprimer: boolean; peutEditerInfos: boolean; peutModifier: boolean;
-  onVoir: () => void; onModifier: () => void; onValider: (c: 'membre' | 'accreditee', v: boolean) => void; onSupprimer: () => void; onEditer: () => void;
+  onVoir: () => void; onModifier: () => void; onValider: (c: 'membre' | 'accreditee', v: boolean) => void; onValiderStatut: () => void; onSupprimer: () => void; onEditer: () => void;
 }) {
+  const enAttente = e.statut === 'En attente';
   return (
     <>
       <tr>
@@ -274,7 +287,10 @@ function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos
           {e.logo_url ? <img src={`${API_ORIGINE}${e.logo_url}`} alt="" style={{ width: 28, height: 28, objectFit: 'contain', borderRadius: 4 }} /> : <span style={{ color: '#ccc' }}>—</span>}
         </td>
         <td style={S.td}>
-          <div style={{ fontWeight: 600 }}>{e.nom}</div>
+          <div style={{ fontWeight: 600 }}>
+            {e.nom}
+            {enAttente && <span style={S.badgeAttente} title="Modifiée — en attente de validation DSO ; absente du registre">⏳ En attente</span>}
+          </div>
           {e.ministere_tutelle && <div style={{ fontSize: 10, color: '#888' }}>{e.ministere_tutelle}</div>}
         </td>
         <td style={S.td}>{e.categorie ?? e.type}</td>
@@ -296,6 +312,11 @@ function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos
             {peutModifier && (
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                 {peutEditerInfos && <button style={S.primary} onClick={onEditer}>Modifier les informations</button>}
+                {peutValider && enAttente && (
+                  <button style={S.valider} onClick={onValiderStatut} title="Valider l'entité pour la publier au registre">
+                    ✓ Valider l'entité (mise en ligne)
+                  </button>
+                )}
                 {peutValider && (
                   <>
                     <button style={btn(e.statut_membre_agadev)} onClick={() => onValider('membre', !e.statut_membre_agadev)}>
@@ -358,6 +379,8 @@ const S: Record<string, React.CSSProperties> = {
   grid: { display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 8 },
   input: { padding: '7px 10px', borderRadius: 8, border: '1px solid #ddd', fontSize: 12, fontFamily: 'inherit', width: '100%' },
   primary: { padding: '8px 16px', borderRadius: 8, border: 'none', background: '#1A5276', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' },
+  valider: { padding: '8px 14px', borderRadius: 8, border: 'none', background: '#1E8449', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' },
+  badgeAttente: { marginLeft: 8, fontSize: 10, fontWeight: 700, color: '#B9770E', background: '#FEF9E7', border: '1px solid #F9E79F', borderRadius: 10, padding: '1px 7px', whiteSpace: 'nowrap' },
   danger: { fontSize: 10, padding: '4px 8px', borderRadius: 6, border: '1px solid #F1948A', background: '#fff', color: '#922B21', cursor: 'pointer', fontWeight: 600 },
   table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
   th: { padding: '8px 9px', textAlign: 'left', fontWeight: 600, color: '#666', borderBottom: '1px solid #e0e0e0', background: '#f9f9f9', fontSize: 11, whiteSpace: 'nowrap' },
