@@ -1,5 +1,7 @@
-// Composant d'affichage de la date de fin prévisionnelle (BLOC 3) :
-// date formatée (JJ/MM/AAAA) + icône couleur + badge éventuel « Retard » / « Prolongé ».
+// Composant d'affichage de la date de fin prévisionnelle pour la FICHE détaillée
+// (BLOC 3 / Ajustement 4) : date formatée (JJ/MM/AAAA) en texte coloré + badge
+// informatif « 🔴 Retard » / « 🟠 Prolongé » / « ✅ Dans les temps » / « ✅ Clôturé ».
+// La vue liste n'utilise PAS ce composant (elle n'affiche que le texte coloré).
 import { formatDate } from '../lib/format';
 import { evaluerDateFin } from '../lib/dateFin';
 
@@ -13,17 +15,13 @@ export function DateFin({
   prolonge: boolean;
 }) {
   const e = evaluerDateFin(date, statutProjet, prolonge);
-  const icone = e.etat === 'termine' ? '✅ ' : e.etat === 'retard' ? '🔴 ' : e.etat === 'prolonge' ? '🟠 ' : '';
   const gras = e.etat === 'retard' || e.etat === 'prolonge';
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
-      <span style={{ color: e.couleur, fontWeight: gras ? 700 : 400 }}>
-        {icone}
-        {formatDate(date)}
-      </span>
+      <span style={{ color: e.couleur, fontWeight: gras ? 700 : 400 }}>{formatDate(date)}</span>
       {e.badge && (
-        <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 7px', borderRadius: 10, background: e.badgeBg, color: e.badgeColor }}>
-          {e.badge}
+        <span style={{ fontSize: 10, fontWeight: 700, padding: '1px 7px', borderRadius: 10, background: e.badge.bg, color: e.badge.color }}>
+          {e.badge.icone} {e.badge.label}
         </span>
       )}
     </span>

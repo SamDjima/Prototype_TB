@@ -6,7 +6,7 @@ import { StatutBadge } from '../components/WorkflowSteps';
 import { ActionsIcones } from '../components/ActionsIcones';
 import { Jauge, tauxDecaissement } from '../components/Jauge';
 import { formatMontant, formatDate } from '../lib/format';
-import { DateFin } from '../components/DateFin';
+import { evaluerDateFin } from '../lib/dateFin';
 
 type Entite = DonneesReference['institutions'][number];
 type Vue = 'projets' | 'membres' | 'accreditees';
@@ -29,14 +29,14 @@ function NnoIcon({ requise, validee }: { requise: boolean; validee: boolean }) {
 const COLS_PROJETS = [
   'Code projet', 'Projet', 'Secteur', 'Province', 'Bailleur', 'Montant approuvé',
   "Partenaire d'exéc.", 'Programme', 'Code part.', 'NNO', 'Statut projet',
-  'Date début', 'Date fin prév.', 'Progression', 'Registre',
+  'Dates', 'Progression',
 ];
 
-// En-têtes triables → clé de tri (clic sur l'en-tête).
+// En-têtes triables → clé de tri (clic sur l'en-tête). « Dates » trie par date de début.
 const TRI_COLS: Record<string, keyof ProjetListe | undefined> = {
   'Code projet': 'code_projet', Projet: 'nom', Secteur: 'secteur', Province: 'province',
-  Bailleur: 'bailleur', 'Montant approuvé': 'montant_approuve', Registre: 'statut_registre',
-  'Date début': 'date_debut', 'Date fin prév.': 'date_fin_prevue',
+  Bailleur: 'bailleur', 'Montant approuvé': 'montant_approuve',
+  Dates: 'date_debut',
 };
 
 // Liste déroulante de filtre générique.
@@ -213,10 +213,14 @@ export function RegistrePage() {
                     <NnoIcon requise={p.nno_requise} validee={p.nno_validee} />
                   </td>
                   <td style={S.td}><StatutBadge statut={p.statut_projet} /></td>
-                  <td style={S.td}>{formatDate(p.date_debut)}</td>
-                  <td style={S.td}><DateFin date={p.date_fin_prevue} statutProjet={p.statut_projet} prolonge={p.prolonge} /></td>
+                  <td style={S.td}>
+                    {/* Dates fusionnées : début (texte standard) au-dessus, fin (texte coloré, sans badge) en dessous. */}
+                    <div style={S.dateHaut}>{formatDate(p.date_debut)}</div>
+                    <div style={{ ...S.dateBas, color: evaluerDateFin(p.date_fin_prevue, p.statut_projet, p.prolonge).couleur }}>
+                      {formatDate(p.date_fin_prevue)}
+                    </div>
+                  </td>
                   <td style={S.td}><Jauge pct={tauxDecaissement(p.montant_decaisse, p.montant_approuve)} /></td>
-                  <td style={S.td}><StatutBadge statut={p.statut_registre} /></td>
                   <td style={S.td}>
                     <ActionsIcones
                       onVoir={() => nav(`/projets/${p.id}`)}
@@ -339,6 +343,8 @@ const S: Record<string, React.CSSProperties> = {
     whiteSpace: 'nowrap',
   },
   td: { padding: '8px 9px', borderBottom: '1px solid #f0f0f0', verticalAlign: 'middle' },
+  dateHaut: { whiteSpace: 'nowrap', fontSize: 12, lineHeight: 1.5 },
+  dateBas: { whiteSpace: 'nowrap', fontSize: 12, lineHeight: 1.5 },
   pid: {
     fontSize: 10,
     fontFamily: 'monospace',
