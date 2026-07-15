@@ -38,6 +38,7 @@ export type Permission =
   | 'admin:users'
   | 'admin:system'
   | 'admin:dashboard'
+  | 'admin:entites'
   | 'referentiel:manage'
   | 'correspondance:manage'
   | 'nno:manage';

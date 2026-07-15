@@ -41,12 +41,25 @@ const gererUpload =
       next();
     });
 
-// GET /api/entites — liste des entités.
-entitesRouter.get('/', authenticate, async (_req, res) => {
+// GET /api/entites — liste des entités (gestion, sous-onglet Administration → Entités).
+// Périmètre : Admin/DSO (entite:manage) voient toutes les entités ; les autres profils
+// autorisés (Point focal, entite:edit:own) ne voient que leur propre entité.
+entitesRouter.get('/', authenticate, async (req, res) => {
+  const user = req.user!;
+  const peutTout = hasPermission(user.role, 'entite:manage');
+  const cols = `id, nom, type, categorie, statut, statut_membre_agadev, statut_accreditee,
+                logo_url, ministere_tutelle`;
+  if (peutTout) {
+    const rows = await query(`SELECT ${cols} FROM institutions ORDER BY nom`);
+    res.json({ entites: rows, count: rows.length });
+    return;
+  }
+  // Restreint à l'entité de rattachement de l'utilisateur.
   const rows = await query(
-    `SELECT id, nom, type, categorie, statut, statut_membre_agadev, statut_accreditee,
-            logo_url, ministere_tutelle
-       FROM institutions ORDER BY nom`,
+    `SELECT ${cols} FROM institutions
+       WHERE id = (SELECT institution_id FROM utilisateurs WHERE id = $1)
+       ORDER BY nom`,
+    [user.id],
   );
   res.json({ entites: rows, count: rows.length });
 });

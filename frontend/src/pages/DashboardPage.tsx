@@ -216,7 +216,7 @@ function AdminDash({ ctx }: { ctx: Ctx }) {
           {enAttente > 0 && <Tache label={`${enAttente} projet(s) en attente de validation`} action="Voir les projets →" onClick={() => nav('/registre')} />}
           {enRetard.length > 0 && <Tache label={`${enRetard.length} projet(s) en retard`} action="Voir le registre →" onClick={() => nav('/registre')} />}
           {sansSuivi.length > 0 && <Tache label={`${sansSuivi.length} projet(s) actif(s) sans suivi récent`} action="Voir les alertes →" onClick={() => nav('/suivi')} />}
-          {entitesNonMembres > 0 && <Tache label={`${entitesNonMembres} entité(s) non membre(s) AGADEV/AND`} action="Gérer les entités →" onClick={() => nav('/entites')} />}
+          {entitesNonMembres > 0 && <Tache label={`${entitesNonMembres} entité(s) non membre(s) AGADEV/AND`} action="Gérer les entités →" onClick={() => nav('/admin')} />}
           {sansSuivi.length > 0 && (
             <div style={{ marginTop: 8, fontSize: 11, color: '#922B21' }}>
               Alertes actives : {sansSuivi.slice(0, 5).map((p) => p.nom).join(' · ')}
@@ -272,7 +272,7 @@ function DsoDash({ ctx }: { ctx: Ctx }) {
           {aValiderDso.length > 0 && <Tache label={`${aValiderDso.length} rapport(s) « soumis DSO » à valider`} action="Aller au suivi →" onClick={() => nav('/suivi')} />}
           {enRetard.length > 0 && <Tache label={`${enRetard.length} projet(s) en retard`} action="Aller au registre →" onClick={() => nav('/registre')} />}
           {sansId.length > 0 && <Tache label={`${sansId.length} projet(s) en attente d'identifiant national`} action="Aller au registre →" onClick={() => nav('/registre')} />}
-          {ctx.entitesNonMembres > 0 && <Tache label={`${ctx.entitesNonMembres} entité(s) en attente de validation`} action="Gérer les entités →" onClick={() => nav('/entites')} />}
+          {ctx.entitesNonMembres > 0 && <Tache label={`${ctx.entitesNonMembres} entité(s) en attente de validation`} action="Gérer les entités →" onClick={() => nav('/admin')} />}
         </ZoneRouge>
       )}
 

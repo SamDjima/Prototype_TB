@@ -12,9 +12,10 @@ import {
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { ROLE_LABELS, type Role } from '../auth/types';
+import { EntitesPage } from './EntitesPage';
 
 const ROLES: Role[] = ['admin', 'dg', 'dso', 'point_focal', 'referent', 'bailleur'];
-type Onglet = 'audit' | 'users' | 'referentiels' | 'provinces';
+type Onglet = 'audit' | 'users' | 'referentiels' | 'provinces' | 'entites';
 
 export function AdminPage() {
   const { can, user } = useAuth();
@@ -23,6 +24,7 @@ export function AdminPage() {
   const onglets: { cle: Onglet; label: string; visible: boolean }[] = [
     { cle: 'audit', label: 'Journal d’audit', visible: can('admin:dashboard') },
     { cle: 'users', label: 'Utilisateurs', visible: can('admin:users') },
+    { cle: 'entites', label: 'Entités', visible: can('admin:entites') },
     { cle: 'referentiels', label: 'Référentiels', visible: can('referentiel:manage') },
     { cle: 'provinces', label: 'Zones géographiques / Provinces', visible: can('referentiel:manage') },
   ];
@@ -40,6 +42,7 @@ export function AdminPage() {
       </div>
       {actif === 'audit' && <JournalAudit />}
       {actif === 'users' && <Users moiId={user?.id ?? ''} />}
+      {actif === 'entites' && <EntitesPage />}
       {actif === 'referentiels' && <Referentiels />}
       {actif === 'provinces' && <Provinces />}
     </div>

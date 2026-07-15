@@ -14,7 +14,7 @@ referenceRouter.get('/', authenticate, async (_req, res) => {
     query(`SELECT id, code, nom FROM programmes WHERE actif ORDER BY ordre, nom`),
     query(`SELECT id, code, nom, type FROM partenaires_execution WHERE actif ORDER BY ordre, nom`),
     // Entités : utilisées comme porteur et comme rôles « qui fait quoi ».
-    query(`SELECT id, nom, type, categorie, statut_membre_agadev, statut_accreditee
+    query(`SELECT id, nom, type, categorie, ministere_tutelle, statut_membre_agadev, statut_accreditee
              FROM institutions WHERE statut = 'Validée' ORDER BY nom`),
   ]);
   res.json({ secteurs, bailleurs, provinces, programmes, partenaires, institutions });

@@ -24,16 +24,10 @@ const NAV: NavItem[] = [
     anyOf: ['suivi:create', 'suivi:validate:pf', 'suivi:validate:dso'],
   },
   {
-    to: '/entites',
-    label: 'Entités',
-    icone: '🏢',
-    anyOf: ['entite:create', 'entite:manage', 'entite:edit:own', 'entite:validate'],
-  },
-  {
     to: '/admin',
     label: 'Administration',
     icone: '⚙️',
-    anyOf: ['admin:dashboard', 'admin:users', 'referentiel:manage'],
+    anyOf: ['admin:dashboard', 'admin:users', 'referentiel:manage', 'admin:entites'],
   },
 ];
 

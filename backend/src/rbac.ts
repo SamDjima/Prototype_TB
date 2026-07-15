@@ -53,6 +53,7 @@ export type Permission =
   | 'admin:users'              // CRUD comptes, rôles, mots de passe, historique connexion
   | 'admin:system'
   | 'admin:dashboard'          // tableau de bord admin (stats, audit log, alertes)
+  | 'admin:entites'            // accès au sous-onglet « Entités » d'Administration (Admin, DSO, Point focal)
   | 'referentiel:manage'       // CRUD référentiels (bailleurs, partenaires, secteurs, programmes)
   | 'correspondance:manage'    // gérer la table de correspondance des codes
   | 'nno:manage';              // attacher/valider/rejeter les lettres NNO (PDF, usage interne)
@@ -75,7 +76,7 @@ export const RBAC: Record<Role, RoleDefinition> = {
       'projet:create', 'projet:validate:tech', 'projet:validate:nat',
       'projet:edit:all', 'projet:edit:dates', 'projet:delete',
       'suivi:create', 'suivi:validate:pf', 'suivi:validate:dso',
-      'admin:users', 'admin:system', 'admin:dashboard',
+      'admin:users', 'admin:system', 'admin:dashboard', 'admin:entites',
       'referentiel:manage', 'correspondance:manage', 'nno:manage',
     ],
   },
@@ -95,7 +96,7 @@ export const RBAC: Record<Role, RoleDefinition> = {
       'entite:create', 'entite:manage', 'entite:validate',
       'projet:create', 'projet:validate:nat', 'projet:edit:all', 'projet:edit:dates',
       'suivi:create', 'suivi:validate:dso',
-      'admin:dashboard', 'referentiel:manage', 'correspondance:manage', 'nno:manage',
+      'admin:dashboard', 'admin:entites', 'referentiel:manage', 'correspondance:manage', 'nno:manage',
     ],
   },
   point_focal: {
@@ -104,7 +105,7 @@ export const RBAC: Record<Role, RoleDefinition> = {
     badge: 'Point focal',
     permissions: [
       'dashboard:read', 'registre:read', 'registre:read:own',
-      'entite:edit:own',
+      'entite:edit:own', 'admin:entites',
       'projet:create', 'projet:validate:tech', 'projet:edit:dates',
       'suivi:create', 'suivi:validate:pf',
     ],

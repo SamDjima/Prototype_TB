@@ -46,6 +46,7 @@ export interface DonneesReference {
     nom: string;
     type: string;
     categorie: string | null;
+    ministere_tutelle: string | null;
     statut_membre_agadev: boolean;
     statut_accreditee: boolean;
   }[];

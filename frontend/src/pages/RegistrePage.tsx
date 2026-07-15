@@ -9,7 +9,7 @@ import { formatMontant, formatDate } from '../lib/format';
 import { evaluerDateFin } from '../lib/dateFin';
 
 type Entite = DonneesReference['institutions'][number];
-type Vue = 'projets' | 'membres' | 'accreditees';
+type Vue = 'projets' | 'membres' | 'accreditees' | 'entites';
 
 interface FiltresRegistre {
   recherche: string; secteur: string; province: string; bailleur: string;
@@ -137,6 +137,7 @@ export function RegistrePage() {
     { cle: 'projets', label: 'Projets', n: projets.length },
     { cle: 'membres', label: 'Membres permanents AGADEV/AND', n: membres.length },
     { cle: 'accreditees', label: 'Entités accréditées', n: accreditees.length },
+    { cle: 'entites', label: 'Entités', n: entites.length },
   ];
 
   return (
@@ -252,7 +253,84 @@ export function RegistrePage() {
           }
         />
       )}
+
+      {vue === 'entites' && <RegistreEntites entites={entites} />}
     </div>
+  );
+}
+
+// Onglet « Entités » du Registre — lecture seule pour tous les profils (aucune action).
+// Alimenté par les entités validées (données de référence). Filtres : catégorie / membre / accréditée.
+function RegistreEntites({ entites }: { entites: Entite[] }) {
+  const [fCat, setFCat] = useState('');
+  const [fMembre, setFMembre] = useState(''); // '', 'oui', 'non'
+  const [fAccred, setFAccred] = useState(''); // '', 'oui', 'non'
+
+  const categories = [...new Set(entites.map((e) => e.categorie).filter(Boolean))].sort() as string[];
+  const filtres = entites.filter((e) => {
+    if (fCat && e.categorie !== fCat) return false;
+    if (fMembre === 'oui' && !e.statut_membre_agadev) return false;
+    if (fMembre === 'non' && e.statut_membre_agadev) return false;
+    if (fAccred === 'oui' && !e.statut_accreditee) return false;
+    if (fAccred === 'non' && e.statut_accreditee) return false;
+    return true;
+  });
+  const filtreActif = !!(fCat || fMembre || fAccred);
+
+  return (
+    <>
+      <div style={S.filtres}>
+        <FSelect val={fCat} onCh={setFCat} ph="Catégorie" options={categories} />
+        <select style={S.fSelect} value={fMembre} onChange={(e) => setFMembre(e.target.value)}>
+          <option value="">Membre AGADEV/AND (tous)</option>
+          <option value="oui">Membre</option>
+          <option value="non">Non membre</option>
+        </select>
+        <select style={S.fSelect} value={fAccred} onChange={(e) => setFAccred(e.target.value)}>
+          <option value="">Accréditée (toutes)</option>
+          <option value="oui">Accréditée</option>
+          <option value="non">Non accréditée</option>
+        </select>
+        {filtreActif && <button style={S.resetBtn} onClick={() => { setFCat(''); setFMembre(''); setFAccred(''); }}>Réinitialiser ×</button>}
+      </div>
+      <div style={S.compteur}>{filtres.length} entité(s){filtreActif ? ` / ${entites.length}` : ''}</div>
+
+      <table style={S.table}>
+        <thead>
+          <tr>
+            {['Nom de l’entité', 'Catégorie', 'Ministère de tutelle', 'Membre AGADEV/AND', 'Accréditée'].map((h) => (
+              <th key={h} style={S.th}>{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {filtres.map((e) => (
+            <tr key={e.id}>
+              <td style={{ ...S.td, fontWeight: 600 }}>{e.nom}</td>
+              <td style={S.td}>{e.categorie ?? e.type}</td>
+              <td style={S.td}>{e.ministere_tutelle ?? '—'}</td>
+              <td style={S.td}><OuiNon on={e.statut_membre_agadev} /></td>
+              <td style={S.td}><OuiNon on={e.statut_accreditee} /></td>
+            </tr>
+          ))}
+          {filtres.length === 0 && (
+            <tr>
+              <td style={S.td} colSpan={5}>
+                {entites.length === 0 ? 'Aucune entité enregistrée.' : 'Aucune entité ne correspond aux filtres.'}
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
+function OuiNon({ on }: { on: boolean }) {
+  return (
+    <span style={{ fontSize: 11, fontWeight: 600, color: on ? '#1E8449' : '#aaa' }}>
+      {on ? '✓ Oui' : '— Non'}
+    </span>
   );
 }
 

@@ -6,10 +6,14 @@ import type { Permission } from '../auth/types';
 interface Props {
   children: ReactNode;
   permission?: Permission;
+  // Alternative à `permission` : l'accès est accordé si l'utilisateur détient
+  // au moins une des permissions listées.
+  anyOf?: Permission[];
 }
 
-// Garde de route : exige une session, et optionnellement une permission RBAC.
-export function ProtectedRoute({ children, permission }: Props) {
+// Garde de route : exige une session, et optionnellement une permission RBAC
+// (soit `permission` exacte, soit au moins une de `anyOf`).
+export function ProtectedRoute({ children, permission, anyOf }: Props) {
   const { user, loading, can } = useAuth();
 
   if (loading) {
@@ -18,7 +22,9 @@ export function ProtectedRoute({ children, permission }: Props) {
   if (!user) {
     return <Navigate to="/login" replace />;
   }
-  if (permission && !can(permission)) {
+  const autorise =
+    (!permission || can(permission)) && (!anyOf || anyOf.some((p) => can(p)));
+  if (!autorise) {
     return (
       <div style={{ padding: '2rem', textAlign: 'center', color: '#922B21' }}>
         Accès refusé pour ce profil.
