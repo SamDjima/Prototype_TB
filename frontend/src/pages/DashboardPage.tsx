@@ -243,7 +243,7 @@ function AdminDash({ ctx }: { ctx: Ctx }) {
       </div>
 
       <SectionTitre right={<ExportBoutons ctx={ctx} />}>Graphiques</SectionTitre>
-      {k.nbProjets === 0 ? <Vide /> : <Graphiques k={k} perimetre={resumePerimetre(ctx)} />}
+      {k.nbProjets === 0 ? <Vide /> : <Graphiques k={k} suffixe={resumePerimetre(ctx)} charts={['annee', 'secteur', 'bailleur', 'type', 'province']} provinceSpan={3} />}
 
       <div style={{ fontSize: 11, color: '#888', marginTop: 8 }}>
         Le journal d'audit est désormais dans <LienBouton onClick={() => nav('/admin')}>Administration → Journal d'audit</LienBouton>.
@@ -315,6 +315,9 @@ function DsoDash({ ctx }: { ctx: Ctx }) {
           {aValiderDso.length + enAttentePf.length === 0 && <tr><td style={S.td} colSpan={4}>File vide — rien à valider.</td></tr>}
         </tbody>
       </table>
+
+      <SectionTitre>Graphiques</SectionTitre>
+      {k.nbProjets === 0 ? <Vide /> : <Graphiques k={k} suffixe={resumePerimetre(ctx)} charts={['annee', 'secteur', 'bailleur', 'type', 'province']} provinceSpan={3} />}
     </>
   );
 }
@@ -341,7 +344,7 @@ function DgDash({ ctx }: { ctx: Ctx }) {
       </div>
 
       <SectionTitre>Graphiques stratégiques</SectionTitre>
-      {k.nbProjets === 0 ? <Vide /> : <Graphiques k={k} perimetre={resumePerimetre(ctx)} />}
+      {k.nbProjets === 0 ? <Vide /> : <Graphiques k={k} suffixe={resumePerimetre(ctx)} charts={['annee', 'secteur', 'bailleur', 'type', 'province']} provinceSpan={3} />}
 
       <SectionTitre>Signaux d'attention</SectionTitre>
       <div style={S.kpiGrid}>
@@ -360,7 +363,7 @@ function DgDash({ ctx }: { ctx: Ctx }) {
 // 4D — Point Focal
 // =====================================================================
 function PfDash({ ctx }: { ctx: Ctx }) {
-  const { data, nav } = ctx;
+  const { data, k, nav } = ctx;
   const aReviser = data.suivis.filter((s) => s.statut === 'soumis_point_focal');
   const brouillons = data.suivis.filter((s) => s.statut === 'brouillon').length;
   const projById = new Map(data.projets.map((p) => [p.id, p]));
@@ -394,6 +397,8 @@ function PfDash({ ctx }: { ctx: Ctx }) {
           {data.projets.length === 0 && <tr><td style={S.td} colSpan={4}>Aucun projet dans votre périmètre.</td></tr>}
         </tbody>
       </table>
+      <SectionTitre>Graphiques · Mon entité</SectionTitre>
+      {k.nbProjets === 0 ? <Vide /> : <Graphiques k={k} suffixe="Mon entité" charts={['annee', 'secteur', 'province']} provinceSpan={2} />}
       <Raccourcis nav={nav} />
       <span style={{ fontSize: 11, color: '#888' }}>{projById.size} projet(s) dans votre périmètre.</span>
     </>
@@ -404,7 +409,7 @@ function PfDash({ ctx }: { ctx: Ctx }) {
 // 4G — Référent projet (initie désormais le suivi ; dashboard linéaire, Mod 18)
 // =====================================================================
 function ReferentDash({ ctx }: { ctx: Ctx }) {
-  const { data, nav } = ctx;
+  const { data, k, nav } = ctx;
   const mesProjets = data.projets; // déjà scopé RBAC (referent_id ou entité)
   const actifs = mesProjets.filter((p) => p.pipeline === 'actif_finance');
   const limite = echeanceTrim(AN_COURANT, TRIM_COURANT);
@@ -454,6 +459,9 @@ function ReferentDash({ ctx }: { ctx: Ctx }) {
         </tbody>
       </table>
 
+      <SectionTitre>Graphiques · Mes projets</SectionTitre>
+      {k.nbProjets === 0 ? <Vide /> : <Graphiques k={k} suffixe="Mes projets" charts={['annee', 'progression']} />}
+
       <SectionTitre>Prochaine échéance de suivi</SectionTitre>
       <div style={S.echeance}>
         📅 {TRIM_COURANT} {AN_COURANT} — Clôture le {limite.toLocaleDateString('fr-FR')} ({joursRestants > 0 ? `dans ${joursRestants} jours` : 'échéance dépassée'})
@@ -494,6 +502,9 @@ function BailleurDash({ ctx }: { ctx: Ctx }) {
         <Kpi label="Provinces couvertes" value={provinces} color="#1E8449" bg="#EAFAF1" />
       </div>
 
+      <SectionTitre>Graphiques · Mes projets</SectionTitre>
+      {k.nbProjets === 0 ? <Vide /> : <Graphiques k={k} suffixe="Mes projets" charts={['annee', 'province', 'type']} />}
+
       <SectionTitre>Derniers rapports de suivi</SectionTitre>
       <table style={S.table}>
         <thead><tr>{['Projet', 'Période', 'Avancement', 'Statut'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
@@ -519,7 +530,12 @@ function BailleurDash({ ctx }: { ctx: Ctx }) {
 // =====================================================================
 // Graphiques réactifs (partagés)
 // =====================================================================
-function Graphiques({ k, perimetre }: { k: KPIs; perimetre: string }) {
+// Chaque profil reçoit le même composant, mais la liste `charts` et le `suffixe`
+// de titre varient. Les données proviennent de `k` (dérivé du dataset scopé RBAC),
+// donc un profil ne voit jamais que son propre périmètre.
+type ChartKey = 'annee' | 'secteur' | 'bailleur' | 'type' | 'province' | 'progression';
+
+function Graphiques({ k, suffixe, charts, provinceSpan }: { k: KPIs; suffixe: string; charts: ChartKey[]; provinceSpan?: 2 | 3 }) {
   const { projetsFiltres, suivisScope } = k;
   const parSecteur = regroupe(projetsFiltres, (p) => p.secteur, () => 1);
   const secteurCouleur = new Map(projetsFiltres.map((p) => [p.secteur, p.secteur_couleur]));
@@ -529,28 +545,46 @@ function Graphiques({ k, perimetre }: { k: KPIs; perimetre: string }) {
   const annees = [...new Set([...(projetsFiltres.map((p) => p.annee_declaration).filter(Boolean) as number[]), ...suivisScope.map((s) => s.annee)])].sort();
   const engageParAn = annees.map((a) => enM(projetsFiltres.filter((p) => p.annee_declaration === a).reduce((s, p) => s + Number(p.montant_engage), 0)));
   const decaisseParAn = annees.map((a) => enM(suivisScope.filter((s) => s.annee === a).reduce((s, r) => s + Number(r.decaissement_periode), 0)));
+  // Avancement % du dernier rapport, par projet (graphique « Progression » du Référent).
+  const dernierAvanc = new Map(dernierParProjet(suivisScope).map((s) => [s.projet_id, Number(s.avancement_pct)]));
+  const progression = projetsFiltres.map((p) => ({ nom: p.nom, pct: dernierAvanc.get(p.id) ?? 0 }));
 
-  return (
-    <div className="charts-grid">
-      <ChartCard titre={`Financement par année (M$) · ${perimetre}`}>
+  const cartes: Record<ChartKey, React.ReactNode> = {
+    annee: (
+      <ChartCard key="annee" titre={`Financement par année (M$) · ${suffixe}`}>
         <Bar data={{ labels: annees.map(String), datasets: [
           { label: 'Engagé', data: engageParAn, backgroundColor: '#1A5276' },
           { label: 'Décaissé', data: decaisseParAn, backgroundColor: '#1E8449' }] }} options={optBar} />
       </ChartCard>
-      <ChartCard titre={`Répartition par secteur · ${perimetre}`}>
+    ),
+    secteur: (
+      <ChartCard key="secteur" titre={`Répartition par secteur · ${suffixe}`}>
         <Doughnut data={{ labels: parSecteur.map((d) => d.cle), datasets: [{ data: parSecteur.map((d) => d.val), backgroundColor: parSecteur.map((d) => secteurCouleur.get(d.cle) ?? '#1A5276'), borderWidth: 2, borderColor: '#fff' }] }} options={optDoughnut} />
       </ChartCard>
-      <ChartCard titre={`Financement par bailleur (M$) · ${perimetre}`}>
+    ),
+    bailleur: (
+      <ChartCard key="bailleur" titre={`Financement par bailleur (M$) · ${suffixe}`}>
         <Bar data={{ labels: parBailleur.map((d) => d.cle), datasets: [{ label: 'Engagé', data: parBailleur.map((d) => d.val), backgroundColor: '#1A5276' }] }} options={optBar} />
       </ChartCard>
-      <ChartCard titre="Par type d'action">
+    ),
+    type: (
+      <ChartCard key="type" titre={`Par type d'action · ${suffixe}`}>
         <Doughnut data={{ labels: parType.map((d) => d.cle), datasets: [{ data: parType.map((d) => d.val), backgroundColor: ['#1E8449', '#1A5276', '#5D6D7E', '#D4AC0D'], borderWidth: 2, borderColor: '#fff' }] }} options={optDoughnut} />
       </ChartCard>
-      <ChartCard titre="Projets par province" span2>
+    ),
+    province: (
+      <ChartCard key="province" titre={`Projets par province · ${suffixe}`} span={provinceSpan}>
         <Bar data={{ labels: parProvince.map((d) => d.cle), datasets: [{ label: 'Projets', data: parProvince.map((d) => d.val), backgroundColor: parProvince.map((_, i) => PALETTE[i % PALETTE.length]) }] }} options={optBarH} />
       </ChartCard>
-    </div>
-  );
+    ),
+    progression: (
+      <ChartCard key="progression" titre={`Progression de mes projets (%) · ${suffixe}`} span={2}>
+        <Bar data={{ labels: progression.map((d) => d.nom), datasets: [{ label: 'Avancement', data: progression.map((d) => d.pct), backgroundColor: progression.map((_, i) => PALETTE[i % PALETTE.length]) }] }} options={optBarHpct} />
+      </ChartCard>
+    ),
+  };
+
+  return <div className="charts-grid">{charts.map((c) => cartes[c])}</div>;
 }
 
 // =====================================================================
@@ -722,11 +756,12 @@ function Vide() {
 function LienBouton({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
   return <button style={S.lien} onClick={onClick}>{children}</button>;
 }
-function ChartCard({ titre, large, span2, children }: { titre: string; large?: boolean; span2?: boolean; children: React.ReactNode }) {
+function ChartCard({ titre, large, span, children }: { titre: string; large?: boolean; span?: 2 | 3; children: React.ReactNode }) {
+  const cls = span === 3 ? ' chart-span3' : span === 2 ? ' chart-span2' : '';
   return (
-    <div className={`chart-card${span2 ? ' chart-span2' : ''}`} style={{ ...S.chartCard, gridColumn: large ? '1 / -1' : undefined }}>
+    <div className={`chart-card${cls}`} style={{ ...S.chartCard, gridColumn: large ? '1 / -1' : undefined }}>
       <div style={S.chartTitle}>{titre}</div>
-      <div style={{ height: span2 ? 340 : 240 }}>{children}</div>
+      <div style={{ height: span ? 340 : 240 }}>{children}</div>
     </div>
   );
 }
@@ -742,6 +777,7 @@ function Kpi({ label, value, color, bg, sous, onClick }: { label: string; value:
 
 const optBar: ChartOptions<'bar'> = { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } }, scales: { y: { beginAtZero: true } } };
 const optBarH: ChartOptions<'bar'> = { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } };
+const optBarHpct: ChartOptions<'bar'> = { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, max: 100, ticks: { callback: (v) => `${v}%` } } } };
 const optDoughnut: ChartOptions<'doughnut'> = { responsive: true, maintainAspectRatio: false, cutout: '58%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } } };
 
 const S: Record<string, React.CSSProperties> = {

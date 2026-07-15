@@ -70,14 +70,8 @@ export function Layout() {
           <nav style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
             {NAV.map((n) => {
               const autorise = !n.anyOf || n.anyOf.some((p) => can(p));
-              if (!autorise) {
-                return (
-                  <div key={n.to} style={{ ...S.item, ...S.itemDisabled }} title={`${n.label} — accès non autorisé`}>
-                    <span style={S.icone}>{n.icone}</span>
-                    {!replie && <span>{n.label}</span>}
-                  </div>
-                );
-              }
+              // Items non autorisés : complètement masqués (pas de grisé, pas de slot vide).
+              if (!autorise) return null;
               return (
                 <NavLink
                   key={n.to}

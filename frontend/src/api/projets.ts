@@ -51,20 +51,6 @@ export interface DonneesReference {
   }[];
 }
 
-export interface Graphiques {
-  parSecteur: { nom: string; couleur: string; nb: string; engage: string; decaisse: string }[];
-  parBailleur: {
-    bailleur_code: string;
-    bailleur_nom: string;
-    nb_projets: number;
-    total_engage: string;
-    total_decaisse: string;
-  }[];
-  parTypeAction: { type_action: string; nb: string }[];
-  parProvince: { province: string; couleur: string; nb: string }[];
-  parAnnee: { annee: number; engage: string; decaisse: string }[];
-}
-
 export type ActionWorkflow = 'valider-tech' | 'valider-nat' | 'publier' | 'rejeter';
 
 // Fiche projet détaillée (§P1).
@@ -202,7 +188,6 @@ export interface NouveauProjet {
 export const projetsApi = {
   liste: () => api.get<{ projets: ProjetListe[]; count: number }>('/projets').then((r) => r.data),
   kpi: () => api.get<{ kpi: Kpi }>('/projets/kpi').then((r) => r.data.kpi),
-  graphiques: () => api.get<Graphiques>('/projets/graphiques').then((r) => r.data),
   dataset: () => api.get<Dataset>('/projets/dataset').then((r) => r.data),
   fiche: (id: string) =>
     api.get<{ projet: ProjetDetail; suivis: SuiviHisto[] }>(`/projets/${id}`).then((r) => r.data),
