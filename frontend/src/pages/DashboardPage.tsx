@@ -531,7 +531,7 @@ function Graphiques({ k, perimetre }: { k: KPIs; perimetre: string }) {
   const decaisseParAn = annees.map((a) => enM(suivisScope.filter((s) => s.annee === a).reduce((s, r) => s + Number(r.decaissement_periode), 0)));
 
   return (
-    <div style={S.charts}>
+    <div className="charts-grid">
       <ChartCard titre={`Financement par année (M$) · ${perimetre}`}>
         <Bar data={{ labels: annees.map(String), datasets: [
           { label: 'Engagé', data: engageParAn, backgroundColor: '#1A5276' },
@@ -546,7 +546,7 @@ function Graphiques({ k, perimetre }: { k: KPIs; perimetre: string }) {
       <ChartCard titre="Par type d'action">
         <Doughnut data={{ labels: parType.map((d) => d.cle), datasets: [{ data: parType.map((d) => d.val), backgroundColor: ['#1E8449', '#1A5276', '#5D6D7E', '#D4AC0D'], borderWidth: 2, borderColor: '#fff' }] }} options={optDoughnut} />
       </ChartCard>
-      <ChartCard titre="Projets par province">
+      <ChartCard titre="Projets par province" span2>
         <Bar data={{ labels: parProvince.map((d) => d.cle), datasets: [{ label: 'Projets', data: parProvince.map((d) => d.val), backgroundColor: parProvince.map((_, i) => PALETTE[i % PALETTE.length]) }] }} options={optBarH} />
       </ChartCard>
     </div>
@@ -722,11 +722,11 @@ function Vide() {
 function LienBouton({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
   return <button style={S.lien} onClick={onClick}>{children}</button>;
 }
-function ChartCard({ titre, large, children }: { titre: string; large?: boolean; children: React.ReactNode }) {
+function ChartCard({ titre, large, span2, children }: { titre: string; large?: boolean; span2?: boolean; children: React.ReactNode }) {
   return (
-    <div className="chart-card" style={{ ...S.chartCard, gridColumn: large ? '1 / -1' : undefined }}>
+    <div className={`chart-card${span2 ? ' chart-span2' : ''}`} style={{ ...S.chartCard, gridColumn: large ? '1 / -1' : undefined }}>
       <div style={S.chartTitle}>{titre}</div>
-      <div style={{ height: 240 }}>{children}</div>
+      <div style={{ height: span2 ? 340 : 240 }}>{children}</div>
     </div>
   );
 }
@@ -759,7 +759,6 @@ const S: Record<string, React.CSSProperties> = {
   sousTitre: { fontSize: 12, fontWeight: 600, color: '#555', margin: '10px 0 6px' },
   kpiGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))', gap: 9, marginBottom: '.5rem' },
   synthese: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(120px,1fr))', gap: 12, background: 'linear-gradient(135deg,#1A5276,#1E8449)', borderRadius: 12, padding: '1rem 1.2rem', marginBottom: '.5rem' },
-  charts: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 9 },
   chartCard: { background: '#fff', border: '1px solid #e0e0e0', borderRadius: 12, padding: '.875rem 1.125rem' },
   chartTitle: { fontSize: 12, fontWeight: 600, color: '#555', marginBottom: 8 },
   card: { background: '#fff', border: '1px solid #e0e0e0', borderRadius: 12, padding: '.75rem 1rem' },
