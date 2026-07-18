@@ -1,5 +1,5 @@
 // =============================================================================
-// RBAC — Définition des 7 profils et de leurs permissions.
+// RBAC — Définition des 6 profils et de leurs permissions.
 // Matrice de référence : briefing Phase 2 v3.0, §2B (matrice complète et définitive).
 // =============================================================================
 

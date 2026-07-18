@@ -31,3 +31,7 @@ coverage/
 
 # Fichiers uploadés (logos, PDF NNO) — stockés hors dépôt
 backend/uploads/
+
+# Manuel utilisateur : version Word régénérable (le .md fait foi) + captures d'écran
+MANUEL_UTILISATION.docx
+captures/

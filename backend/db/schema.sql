@@ -274,7 +274,7 @@ CREATE TABLE utilisateurs (
     (role <> 'bailleur' AND bailleur_id IS NULL)
   )
 );
-COMMENT ON TABLE utilisateurs IS 'Comptes utilisateurs avec rôle RBAC (7 profils).';
+COMMENT ON TABLE utilisateurs IS 'Comptes utilisateurs avec rôle RBAC (6 profils).';
 CREATE INDEX idx_utilisateurs_role        ON utilisateurs(role);
 CREATE INDEX idx_utilisateurs_institution ON utilisateurs(institution_id);
 CREATE INDEX idx_utilisateurs_email_lower ON utilisateurs(lower(email));

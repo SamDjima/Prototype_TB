@@ -20,7 +20,7 @@ agadev-dashboard/
 │   └── src/
 │       ├── config.ts         Configuration via variables d'environnement
 │       ├── db.ts             Pool de connexions PostgreSQL
-│       ├── rbac.ts           Matrice des 7 rôles et de leurs permissions
+│       ├── rbac.ts           Matrice des 6 rôles et de leurs permissions
 │       ├── workflow.ts       Machines à états (déclaration + suivi), logique NNO, fenêtres d'échéance
 │       ├── notifications.ts  Moteur de rappels d'échéance J-30/J-25/J-15
 │       ├── upload.ts         Upload disque (multer) : logos (PNG/JPG ≤ 2 Mo), PDF NNO
@@ -35,8 +35,8 @@ agadev-dashboard/
 │   └── src/
 │       ├── api/              clients axios (projets, suivi, entites, admin, notifications)
 │       ├── auth/             contexte d'authentification + types
-│       ├── components/       Layout, NotificationBell, WorkflowSteps, ProtectedRoute
-│       └── pages/            Dashboard · Registre · Déclarer · Suivi · Administration (dont Entités) · Login
+│       ├── components/       Layout, WorkflowSteps, ProtectedRoute, Toast, Jauge, ActionsIcones
+│       └── pages/            Dashboard · Registre · Fiche projet · Déclarer · Suivi · Administration (dont Entités) · Login
 └── AGADEV_Dashboard_Prototype_v2.html   Prototype visuel Phase 1 (référence)
 ```
 
@@ -201,9 +201,10 @@ servis en statique (`/uploads/logos`), les **PDF NNO restent privés** (route pr
 Un planificateur interne (au démarrage puis par défaut 1×/jour, configurable via
 `NOTIF_INTERVAL_MS`) scanne les rapports au statut **brouillon** et génère des rappels
 in-app aux jalons **J-30 / J-25 / J-15** avant `date_limite`, à destination du référent (auteur
-du rapport) et du point focal. Les rappels apparaissent dans la cloche 🔔 de la sidebar — **chaque
-notification est cliquable** et redirige vers la page concernée (calcul automatique, sans
-bouton de déclenchement manuel).
+du rapport) et du point focal. La cloche 🔔 de la sidebar affiche un **badge statique** (indicateur
+de présence de rappels) ; l'ouverture du panneau de notifications et la redirection vers la page
+concernée sont **prévues en Phase 2c** et non encore câblées. Le calcul est automatique, sans
+bouton de déclenchement manuel.
 
 - Idempotent : un jalon n'est émis qu'une fois (drapeaux `notif_jXX_envoyee` +
   contrainte unique `(suivi_id, destinataire_id, jalon)`).
