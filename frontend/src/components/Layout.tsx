@@ -112,8 +112,8 @@ export function Layout() {
       </aside>
 
       {/* Zone de contenu principale (scroll vertical) */}
-      <main className="app-main" style={{ flex: 1, minWidth: 0, padding: '1.25rem 1.75rem', overflowY: 'auto', height: '100vh' }}>
-        <div style={{ maxWidth: 1440, margin: '0 auto', width: '100%' }}>
+      <main className="app-main" style={{ flex: 1, minWidth: 0, padding: '1.25rem 2rem', overflowY: 'auto', height: '100vh', width: '100%' }}>
+        <div style={{ width: '100%' }}>
           <Outlet />
           <div style={{ textAlign: 'center', fontSize: 11, color: '#94a3b8', marginTop: 32, paddingBottom: 16 }}>
             AGADEV — Registre national déclaratif du financement climatique · République Gabonaise
