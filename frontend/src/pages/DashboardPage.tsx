@@ -711,15 +711,17 @@ function Raccourcis({ nav }: { nav: ReturnType<typeof useNavigate> }) {
 function ZoneRouge({ titre, children }: { titre: string; children: React.ReactNode }) {
   return (
     <div style={S.zoneRouge}>
-      <strong style={{ color: '#922B21' }}>{titre}</strong>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>{children}</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#991B1B', fontWeight: 700, fontSize: 13 }}>
+        <span>⚠️</span> {titre}
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>{children}</div>
     </div>
   );
 }
 function Tache({ label, action, onClick }: { label: string; action: string; onClick: () => void }) {
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-      <span style={{ fontSize: 12, color: '#922B21' }}>{label}</span>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, padding: '4px 0' }}>
+      <span style={{ fontSize: 12, color: '#991B1B', fontWeight: 500 }}>{label}</span>
       <button style={S.tacheBtn} onClick={onClick}>{action}</button>
     </div>
   );
@@ -727,7 +729,10 @@ function Tache({ label, action, onClick }: { label: string; action: string; onCl
 function SectionTitre({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
   return (
     <div style={S.sectionTitre}>
-      <span>{children}</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ width: 3, height: 14, background: '#1A5276', borderRadius: 2, display: 'inline-block' }} />
+        <span>{children}</span>
+      </div>
       {right}
     </div>
   );
@@ -735,18 +740,18 @@ function SectionTitre({ children, right }: { children: React.ReactNode; right?: 
 function Barre({ pct, libelle }: { pct: number; libelle?: string }) {
   return (
     <div>
-      <div style={{ background: '#eee', borderRadius: 6, height: 8, overflow: 'hidden', minWidth: 80 }}>
-        <div style={{ width: `${Math.min(100, pct)}%`, height: '100%', background: '#1E8449' }} />
+      <div style={{ background: '#E2E8F0', borderRadius: 999, height: 6, overflow: 'hidden', minWidth: 80 }}>
+        <div style={{ width: `${Math.min(100, pct)}%`, height: '100%', background: '#15803D', borderRadius: 999, transition: 'width 0.3s ease' }} />
       </div>
-      <div style={{ fontSize: 10, color: '#888', marginTop: 2 }}>{libelle ?? `${pct}%`}</div>
+      <div style={{ fontSize: 10, color: '#64748B', marginTop: 3, fontVariantNumeric: 'tabular-nums' }}>{libelle ?? `${pct}%`}</div>
     </div>
   );
 }
 function Synth({ label, value }: { label: string; value: string | number }) {
   return (
     <div>
-      <div style={{ fontSize: 11, color: 'rgba(255,255,255,.8)' }}>{label}</div>
-      <div style={{ fontSize: 18, fontWeight: 700, color: '#fff' }}>{value}</div>
+      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.85)', fontWeight: 500 }}>{label}</div>
+      <div style={{ fontSize: 20, fontWeight: 700, color: '#fff', fontVariantNumeric: 'tabular-nums' }}>{value}</div>
     </div>
   );
 }
@@ -765,12 +770,24 @@ function ChartCard({ titre, large, span, children }: { titre: string; large?: bo
     </div>
   );
 }
-function Kpi({ label, value, color, bg, sous, onClick }: { label: string; value: string | number; color: string; bg: string; sous?: string; onClick?: () => void }) {
+function Kpi({ label, value, color, bg, sous, onClick }: { label: string; value: string | number; color: string; bg?: string; sous?: string; onClick?: () => void }) {
   return (
-    <div onClick={onClick} style={{ background: bg, borderRadius: 10, padding: '.8rem', border: `1px solid ${color}33`, cursor: onClick ? 'pointer' : 'default' }}>
-      <div style={{ fontSize: 11, color: '#666', marginBottom: 5 }}>{label}</div>
-      <div style={{ fontSize: 19, fontWeight: 600, color }}>{value}</div>
-      {sous && <div style={{ fontSize: 10, color: '#888', marginTop: 3 }}>{sous}</div>}
+    <div
+      onClick={onClick}
+      className={onClick ? 'interactive-card' : ''}
+      style={{
+        background: bg ?? '#FFFFFF',
+        borderRadius: 10,
+        padding: '0.85rem 1rem',
+        border: '1px solid #E2E8F0',
+        borderLeft: `4px solid ${color}`,
+        cursor: onClick ? 'pointer' : 'default',
+        boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
+      }}
+    >
+      <div style={{ fontSize: 11, color: '#64748B', fontWeight: 600, marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.3px' }}>{label}</div>
+      <div style={{ fontSize: 20, fontWeight: 700, color: '#0F172A', fontVariantNumeric: 'tabular-nums' }}>{value}</div>
+      {sous && <div style={{ fontSize: 11, color: '#64748B', marginTop: 3 }}>{sous}</div>}
     </div>
   );
 }
@@ -781,33 +798,73 @@ const optBarHpct: ChartOptions<'bar'> = { indexAxis: 'y', responsive: true, main
 const optDoughnut: ChartOptions<'doughnut'> = { responsive: true, maintainAspectRatio: false, cutout: '58%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } } };
 
 const S: Record<string, React.CSSProperties> = {
-  roleBar: { display: 'flex', alignItems: 'center', gap: 10, padding: '.5rem 1rem', background: '#fff', border: '1px solid #e0e0e0', borderRadius: 10, marginBottom: '.75rem' },
-  error: { padding: '10px 14px', background: '#FDEDEC', border: '1px solid #F1948A', color: '#922B21', borderRadius: 8, fontSize: 13, marginBottom: '.75rem' },
-  zoneRouge: { background: '#FDEDEC', border: '1px solid #F1948A', borderRadius: 10, padding: '12px 14px', marginBottom: '.75rem' },
-  tacheBtn: { fontSize: 11, background: '#922B21', color: '#fff', border: 'none', borderRadius: 16, padding: '4px 12px', cursor: 'pointer', whiteSpace: 'nowrap' },
-  filtres: { display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', background: '#fff', border: '1px solid #e0e0e0', borderRadius: 10, padding: '10px 14px', marginBottom: '.6rem' },
-  flabel: { display: 'block', fontSize: 10, color: '#888', marginBottom: 3, fontWeight: 600 },
-  input: { padding: '6px 9px', borderRadius: 8, border: '1px solid #ddd', fontSize: 12, fontFamily: 'inherit', width: '100%' },
-  bandeau: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', background: '#EBF5FB', border: '1px solid #AED6F1', borderRadius: 10, padding: '8px 12px', marginBottom: '.75rem', fontSize: 12, color: '#1A5276' },
-  tag: { fontSize: 11, background: '#fff', border: '1px solid #1A5276', color: '#1A5276', borderRadius: 16, padding: '2px 10px', cursor: 'pointer' },
-  resetAll: { fontSize: 11, background: '#1A5276', border: 'none', color: '#fff', borderRadius: 16, padding: '3px 12px', cursor: 'pointer', marginLeft: 'auto' },
-  sectionTitre: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 13, fontWeight: 700, color: '#1A5276', margin: '14px 0 8px', paddingBottom: 5, borderBottom: '2px solid #AED6F1' },
-  sousTitre: { fontSize: 12, fontWeight: 600, color: '#555', margin: '10px 0 6px' },
-  kpiGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(145px,1fr))', gap: 9, marginBottom: '.5rem' },
-  synthese: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(120px,1fr))', gap: 12, background: 'linear-gradient(135deg,#1A5276,#1E8449)', borderRadius: 12, padding: '1rem 1.2rem', marginBottom: '.5rem' },
-  chartCard: { background: '#fff', border: '1px solid #e0e0e0', borderRadius: 12, padding: '.875rem 1.125rem' },
-  chartTitle: { fontSize: 12, fontWeight: 600, color: '#555', marginBottom: 8 },
-  card: { background: '#fff', border: '1px solid #e0e0e0', borderRadius: 12, padding: '.75rem 1rem' },
-  table: { width: '100%', borderCollapse: 'collapse', fontSize: 12, background: '#fff', border: '1px solid #e0e0e0', borderRadius: 8, overflow: 'hidden', marginBottom: '.5rem' },
-  th: { padding: '8px 9px', textAlign: 'left', fontWeight: 600, color: '#666', borderBottom: '1px solid #e0e0e0', background: '#f9f9f9', fontSize: 11 },
-  td: { padding: '8px 9px', borderBottom: '1px solid #f0f0f0', verticalAlign: 'middle' },
-  miniBadge: { fontSize: 10, padding: '2px 8px', borderRadius: 12, fontWeight: 600, background: '#F2F3F4', color: '#5D6D7E', whiteSpace: 'nowrap' },
-  cartes: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(220px,1fr))', gap: 10, marginBottom: '.5rem' },
-  carte: { background: '#fff', border: '1px solid #e0e0e0', borderRadius: 12, padding: '1rem' },
-  echeance: { background: '#FEF9E7', border: '1px solid #F9E79F', borderRadius: 10, padding: '12px 14px', fontSize: 13, color: '#7D6608' },
-  auditLigne: { fontSize: 12, padding: '6px 0', borderBottom: '1px solid #f2f2f2' },
-  raccourci: { fontSize: 12, fontWeight: 600, background: '#1A5276', color: '#fff', border: '1px solid #1A5276', borderRadius: 8, padding: '8px 14px', cursor: 'pointer' },
-  lien: { fontSize: 11, background: 'transparent', border: 'none', color: '#1A5276', cursor: 'pointer', fontWeight: 600, textDecoration: 'underline' },
-  exportBtn: { fontSize: 11, background: '#fff', border: '1px solid #1A5276', color: '#1A5276', borderRadius: 8, padding: '4px 10px', cursor: 'pointer' },
-  vide: { padding: '2rem', textAlign: 'center', color: '#888', background: '#fff', border: '1px dashed #ccc', borderRadius: 12 },
+  roleBar: {
+    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
+    padding: '0.65rem 1rem', background: '#FFFFFF', border: '1px solid #E2E8F0',
+    borderRadius: 10, marginBottom: '0.85rem', boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
+  },
+  error: { padding: '10px 14px', background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', borderRadius: 8, fontSize: 13, marginBottom: '.75rem' },
+  zoneRouge: { background: '#FEF2F2', border: '1px solid #FECACA', borderRadius: 10, padding: '12px 16px', marginBottom: '.85rem' },
+  tacheBtn: { fontSize: 11, fontWeight: 600, background: '#DC2626', color: '#fff', border: 'none', borderRadius: 6, padding: '4px 10px', cursor: 'pointer', whiteSpace: 'nowrap' },
+  filtres: {
+    display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end',
+    background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 10,
+    padding: '12px 14px', marginBottom: '0.75rem', boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
+  },
+  flabel: { display: 'block', fontSize: 11, color: '#64748B', marginBottom: 4, fontWeight: 600 },
+  input: { padding: '7px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 12, fontFamily: 'inherit', width: '100%' },
+  bandeau: {
+    display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center',
+    background: '#F0F9FF', border: '1px solid #BAE6FD', borderRadius: 8,
+    padding: '8px 12px', marginBottom: '0.85rem', fontSize: 12, color: '#0369A1',
+  },
+  tag: {
+    fontSize: 11, fontWeight: 600, background: '#FFFFFF', border: '1px solid #7DD3FC',
+    color: '#0369A1', borderRadius: 16, padding: '3px 10px', cursor: 'pointer',
+  },
+  resetAll: {
+    fontSize: 11, fontWeight: 600, background: '#0284C7', border: 'none',
+    color: '#FFFFFF', borderRadius: 16, padding: '4px 12px', cursor: 'pointer', marginLeft: 'auto',
+  },
+  sectionTitre: {
+    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+    fontSize: 13, fontWeight: 700, color: '#0F172A', margin: '18px 0 10px',
+    paddingBottom: 6, borderBottom: '1px solid #E2E8F0',
+  },
+  sousTitre: { fontSize: 12, fontWeight: 600, color: '#475569', margin: '10px 0 6px' },
+  kpiGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 10, marginBottom: '.75rem' },
+  synthese: {
+    display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))', gap: 14,
+    background: 'linear-gradient(135deg,#1A5276 0%,#1E8449 100%)', borderRadius: 12,
+    padding: '1.25rem 1.5rem', marginBottom: '.75rem', boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
+  },
+  chartCard: { background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 10, padding: '1rem 1.25rem', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' },
+  chartTitle: { fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 10 },
+  card: { background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 10, padding: '.85rem 1.1rem', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' },
+  table: {
+    width: '100%', borderCollapse: 'collapse', fontSize: 12, background: '#FFFFFF',
+    border: '1px solid #E2E8F0', borderRadius: 8, overflow: 'hidden', marginBottom: '.75rem',
+    boxShadow: '0 1px 2px rgba(0,0,0,0.02)',
+  },
+  th: {
+    padding: '10px 12px', textAlign: 'left', fontWeight: 600, color: '#475569',
+    borderBottom: '1px solid #E2E8F0', background: '#F8FAFC', fontSize: 11,
+    textTransform: 'uppercase', letterSpacing: '0.3px',
+  },
+  td: { padding: '10px 12px', borderBottom: '1px solid #F1F5F9', verticalAlign: 'middle', color: '#0F172A' },
+  miniBadge: { fontSize: 10, padding: '2px 8px', borderRadius: 6, fontWeight: 600, background: '#F1F5F9', color: '#475569', whiteSpace: 'nowrap' },
+  cartes: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(230px,1fr))', gap: 12, marginBottom: '.75rem' },
+  carte: { background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 10, padding: '1.1rem', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' },
+  echeance: { background: '#FEF3C7', border: '1px solid #FDE68A', borderRadius: 10, padding: '12px 16px', fontSize: 13, color: '#92400E' },
+  auditLigne: { fontSize: 12, padding: '8px 0', borderBottom: '1px solid #F1F5F9' },
+  raccourci: {
+    fontSize: 12, fontWeight: 600, background: '#1A5276', color: '#fff',
+    border: '1px solid #1A5276', borderRadius: 8, padding: '8px 14px', cursor: 'pointer',
+  },
+  lien: { fontSize: 11, background: 'transparent', border: 'none', color: '#0369A1', cursor: 'pointer', fontWeight: 600, textDecoration: 'underline' },
+  exportBtn: {
+    fontSize: 11, fontWeight: 600, background: '#FFFFFF', border: '1px solid #CBD5E1',
+    color: '#0F172A', borderRadius: 6, padding: '5px 12px', cursor: 'pointer',
+  },
+  vide: { padding: '2.5rem', textAlign: 'center', color: '#94a3b8', background: '#FFFFFF', border: '1px dashed #CBD5E1', borderRadius: 10 },
 };

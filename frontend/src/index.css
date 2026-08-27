@@ -1,3 +1,24 @@
+:root {
+  --bg-app: #f8fafc;
+  --bg-surface: #ffffff;
+  --border-subtle: #e2e8f0;
+  --border-focus: #3b82f6;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #94a3b8;
+  --color-green: #1E8449;
+  --color-green-light: #EAFAF1;
+  --color-blue: #1A5276;
+  --color-blue-light: #EBF5FB;
+  --color-amber: #D97706;
+  --color-amber-light: #FEF3C7;
+  --color-red: #DC2626;
+  --color-red-light: #FEF2F2;
+  --color-slate: #475569;
+  --color-slate-light: #F1F5F9;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -5,34 +26,70 @@
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
-  color: #1a1a1a;
+  font-family: var(--font-sans);
+  color: var(--text-primary);
+  background-color: var(--bg-app);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  line-height: 1.5;
 }
 
 button {
   font-family: inherit;
+  transition: all 0.15s ease-in-out;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
 }
 
 table {
   border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
 }
 
-/* Grille des graphiques du tableau de bord — responsive :
-   - grand écran (≥ 1280px) : 4 colonnes, « Projets par province » sur 3 colonnes
-   - tablette (768–1279px)   : 2 colonnes, « Projets par province » pleine largeur
-   - mobile (< 768px)        : 1 colonne, tout empilé, province en dernier */
+/* Scrollbar sobre et discrète */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Grille des graphiques du tableau de bord — responsive */
 .charts-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 9px;
+  gap: 12px;
 }
+
+.chart-card {
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.chart-card:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+}
+
 .chart-span3 {
   grid-column: span 3;
 }
+
 .chart-span2 {
   grid-column: span 2;
 }
+
 @media (max-width: 1279px) {
   .charts-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -42,8 +99,23 @@ table {
     grid-column: 1 / -1;
   }
 }
+
 @media (max-width: 767px) {
   .charts-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Effets interactifs légers */
+.table-row-hover:hover td {
+  background-color: #f8fafc !important;
+}
+
+.interactive-card {
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.interactive-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
 }

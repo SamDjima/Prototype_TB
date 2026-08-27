@@ -61,36 +61,39 @@ export function WorkflowSteps({ statut, etapes = ETAPES_PROJET }: { statut: stri
   );
 }
 
-const COULEURS: Record<string, { bg: string; fg: string }> = {
-  Brouillon: { bg: '#F2F3F4', fg: '#5D6D7E' },
-  'Validé tech.': { bg: '#FCF3CF', fg: '#7D6608' },
-  'En attente NNO': { bg: '#FDEBD0', fg: '#B9770E' },
-  'Validé nat.': { bg: '#D6EAF8', fg: '#1A5276' },
-  Actif: { bg: '#D5F5E3', fg: '#1E8449' },
-  'En cours': { bg: '#D5F5E3', fg: '#1E8449' },
-  Approuvé: { bg: '#D6EAF8', fg: '#1A5276' },
-  'En recherche': { bg: '#FCF3CF', fg: '#7D6608' },
+const COULEURS: Record<string, { bg: string; fg: string; border: string }> = {
+  Brouillon: { bg: '#F8FAFC', fg: '#475569', border: '#CBD5E1' },
+  'Validé tech.': { bg: '#FEF3C7', fg: '#92400E', border: '#FDE68A' },
+  'En attente NNO': { bg: '#FFEDD5', fg: '#9A3412', border: '#FED7AA' },
+  'Validé nat.': { bg: '#E0F2FE', fg: '#0369A1', border: '#BAE6FD' },
+  Actif: { bg: '#DCFCE7', fg: '#15803D', border: '#BBF7D0' },
+  'En cours': { bg: '#DCFCE7', fg: '#15803D', border: '#BBF7D0' },
+  Approuvé: { bg: '#E0F2FE', fg: '#0369A1', border: '#BAE6FD' },
+  'En recherche': { bg: '#FEF3C7', fg: '#92400E', border: '#FDE68A' },
   // Workflow 2 — suivi (statuts techniques)
-  brouillon: { bg: '#F2F3F4', fg: '#5D6D7E' },
-  soumis_point_focal: { bg: '#FCF3CF', fg: '#7D6608' },
-  soumis_dso: { bg: '#D6EAF8', fg: '#1A5276' },
-  valide_dso: { bg: '#F4ECF7', fg: '#6C3483' },
-  rejete: { bg: '#FDEDEC', fg: '#922B21' },
-  archive: { bg: '#D5F5E3', fg: '#1E8449' },
+  brouillon: { bg: '#F8FAFC', fg: '#475569', border: '#CBD5E1' },
+  soumis_point_focal: { bg: '#FEF3C7', fg: '#92400E', border: '#FDE68A' },
+  soumis_dso: { bg: '#E0F2FE', fg: '#0369A1', border: '#BAE6FD' },
+  valide_dso: { bg: '#F3E8FF', fg: '#6B21A8', border: '#E9D5FF' },
+  rejete: { bg: '#FEE2E2', fg: '#991B1B', border: '#FECACA' },
+  archive: { bg: '#DCFCE7', fg: '#15803D', border: '#BBF7D0' },
 };
 
 export function StatutBadge({ statut }: { statut: string }) {
-  const c = COULEURS[statut] ?? { bg: '#F2F3F4', fg: '#5D6D7E' };
+  const c = COULEURS[statut] ?? { bg: '#F8FAFC', fg: '#475569', border: '#CBD5E1' };
   return (
     <span
       style={{
-        fontSize: 10,
+        fontSize: 11,
         padding: '2px 8px',
-        borderRadius: 20,
+        borderRadius: 6,
         fontWeight: 600,
         background: c.bg,
         color: c.fg,
+        border: `1px solid ${c.border}`,
         whiteSpace: 'nowrap',
+        display: 'inline-flex',
+        alignItems: 'center',
       }}
     >
       {STATUT_LABELS[statut] ?? statut}

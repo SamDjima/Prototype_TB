@@ -2,13 +2,16 @@
 // Taux = montant décaissé / montant approuvé × 100, calculé par l'appelant.
 export function Jauge({ pct, large }: { pct: number; large?: boolean }) {
   const p = Math.max(0, Math.min(100, Math.round(pct)));
-  const couleur = p >= 75 ? '#1E8449' : p >= 40 ? '#D4AC0D' : '#CA6F1E';
+  const couleur = p >= 75 ? '#15803D' : p >= 40 ? '#D97706' : '#EA580C';
+  
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: large ? 160 : 110 }}>
-      <div style={{ flex: 1, height: 8, borderRadius: 6, background: '#eee', overflow: 'hidden' }}>
-        <div style={{ width: `${p}%`, height: '100%', background: couleur }} />
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: large ? 160 : 100 }}>
+      <div style={{ flex: 1, height: 6, borderRadius: 999, background: '#E2E8F0', overflow: 'hidden' }}>
+        <div style={{ width: `${p}%`, height: '100%', background: couleur, borderRadius: 999, transition: 'width 0.3s ease' }} />
       </div>
-      <span style={{ fontSize: 11, fontWeight: 600, color: '#555', minWidth: 32, textAlign: 'right' }}>{p}%</span>
+      <span style={{ fontSize: 11, fontWeight: 700, color: couleur, minWidth: 32, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+        {p}%
+      </span>
     </div>
   );
 }

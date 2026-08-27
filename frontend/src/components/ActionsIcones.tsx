@@ -33,8 +33,10 @@ export function ActionsIcones({
 
 const S: Record<string, React.CSSProperties> = {
   icone: {
-    width: 30, height: 28, borderRadius: 7, border: '1px solid #d8dde1',
-    background: '#fff', cursor: 'pointer', fontSize: 14, lineHeight: 1, padding: 0,
+    width: 28, height: 28, borderRadius: 6, border: '1px solid #CBD5E1',
+    background: '#FFFFFF', cursor: 'pointer', fontSize: 13, lineHeight: 1, padding: 0,
+    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+    transition: 'all 0.15s ease',
   },
-  modif: { borderColor: '#AED6F1', background: '#EBF5FB' },
+  modif: { borderColor: '#BAE6FD', background: '#F0F9FF', color: '#0369A1' },
 };
