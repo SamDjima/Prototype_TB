@@ -19,6 +19,8 @@ interface UserRow {
   nom: string;
   prenom: string;
   fonction: string | null;
+  institution_id: string | null;
+  bailleur_id: number | null;
   mot_de_passe_hash: string;
   actif: boolean;
 }
@@ -33,7 +35,7 @@ authRouter.post('/login', async (req, res) => {
   const { email, motDePasse } = parsed.data;
 
   const rows = await query<UserRow>(
-    `SELECT id, email, role, nom, prenom, fonction, mot_de_passe_hash, actif
+    `SELECT id, email, role, nom, prenom, fonction, institution_id, bailleur_id, mot_de_passe_hash, actif
        FROM utilisateurs
       WHERE lower(email) = lower($1)
       LIMIT 1`,
@@ -60,6 +62,8 @@ authRouter.post('/login', async (req, res) => {
     role: user.role,
     nom: user.nom,
     prenom: user.prenom,
+    institution_id: user.institution_id,
+    bailleur_id: user.bailleur_id,
   };
   const token = signToken(authUser);
 
@@ -76,11 +80,19 @@ authRouter.post('/login', async (req, res) => {
 });
 
 // GET /api/auth/me — profil courant + permissions
-authRouter.get('/me', authenticate, (req, res) => {
+authRouter.get('/me', authenticate, async (req, res) => {
   const u = req.user!;
+  const rows = await query<UserRow>(
+    `SELECT id, email, role, nom, prenom, fonction, institution_id, bailleur_id FROM utilisateurs WHERE id = $1`,
+    [u.id],
+  );
+  const user = rows[0] ?? u;
   res.json({
     user: {
       ...u,
+      institution_id: user.institution_id ?? null,
+      bailleur_id: user.bailleur_id ?? null,
+      fonction: (user as UserRow).fonction ?? null,
       badge: RBAC[u.role].badge,
       description: RBAC[u.role].description,
       permissions: permissionsFor(u.role),

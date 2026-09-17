@@ -9,6 +9,8 @@ export interface AuthUser {
   role: Role;
   nom: string;
   prenom: string;
+  institution_id?: string | null;
+  bailleur_id?: number | null;
 }
 
 // Augmente Request avec l'utilisateur authentifié.
@@ -48,6 +50,8 @@ export function authenticate(req: Request, res: Response, next: NextFunction): v
       role: payload.role,
       nom: payload.nom,
       prenom: payload.prenom,
+      institution_id: payload.institution_id ?? null,
+      bailleur_id: payload.bailleur_id ?? null,
     };
     next();
   } catch {

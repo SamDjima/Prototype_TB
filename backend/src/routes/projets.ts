@@ -258,6 +258,14 @@ projetsRouter.post('/', authenticate, requirePermission('projet:create'), async 
   try {
     await client.query('BEGIN');
 
+    // Vérification explicite de l'existence de l'institution
+    const instCheck = await client.query(`SELECT id FROM institutions WHERE id = $1`, [d.institution_id]);
+    if (!instCheck.rows[0]) {
+      await client.query('ROLLBACK');
+      res.status(400).json({ error: "L'institution sélectionnée est introuvable ou invalide." });
+      return;
+    }
+
     // NNO requise si le bailleur est GCF/FVC (déterminé d'après son code).
     let nnoRequise = false;
     if (d.bailleur_id) {
@@ -299,8 +307,13 @@ projetsRouter.post('/', authenticate, requirePermission('projet:create'), async 
     res.status(201).json({ projet });
   } catch (err) {
     await client.query('ROLLBACK');
-    if ((err as { code?: string }).code === '23505') {
+    const dbErr = err as { code?: string; detail?: string };
+    if (dbErr.code === '23505') {
       res.status(409).json({ error: 'Ce code projet est déjà utilisé. Choisissez-en un autre.' });
+      return;
+    }
+    if (dbErr.code === '23503') {
+      res.status(400).json({ error: "Une référence sélectionnée (institution, secteur, province ou bailleur) est invalide.", detail: dbErr.detail });
       return;
     }
     console.error('[projets] Échec création :', err);

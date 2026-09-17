@@ -1,104 +1,191 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { projetsApi, type DonneesReference, type NouveauProjet } from '../api/projets';
+import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { formatMontant } from '../lib/format';
+import type { AuthenticatedUser } from '../auth/types';
 
 const STATUTS_PROJET = ['Idée', 'Concept note', 'En recherche', 'Approuvé', 'En cours', 'Clôturé'];
 const TYPES_ACTION = ['Adaptation', 'Atténuation', 'Transversal'];
-const ETAPES = ['Identification', 'Financement', 'Résumé']; // étape « Entités » supprimée (Mod 10)
-const CLE_BROUILLON = 'agadev:brouillon-projet';
+const ETAPES = ['Identification', 'Financement', 'Résumé'];
 
-const FORM_VIDE: NouveauProjet = {
-  code_projet: '', nom: '', description: '', pipeline: 'amont_non_finance', statut_projet: 'Idée', type_action: 'Adaptation',
-  secteur_id: 0, bailleur_id: null, localisation_id: 0, institution_id: '', beneficiaire: '',
-  est_fvc: false, est_redd: false, montant_engage: 0, montant_approuve: 0, montant_decaisse: 0,
-  programme: '', code_partenaire: '', partenaire_execution: '',
-  date_debut: '', date_fin_prevue: '', resultats_attendus: '', recommandations: '', sources_biblio: '',
-  referent_nom: '', referent_tel: '', referent_email: '',
-};
+function creerFormulaireNeuf(reference: DonneesReference, u: AuthenticatedUser | null): NouveauProjet {
+  const userInstValide = u?.institution_id && reference.institutions.some((i) => i.id === u.institution_id);
+  const instParDefaut = userInstValide ? u!.institution_id! : (reference.institutions[0]?.id ?? '');
+
+  return {
+    code_projet: '',
+    nom: '',
+    description: '',
+    pipeline: 'amont_non_finance',
+    statut_projet: 'Idée',
+    type_action: 'Adaptation',
+    secteur_id: reference.secteurs[0]?.id ?? 0,
+    bailleur_id: null,
+    localisation_id: reference.provinces[0]?.id ?? 0,
+    institution_id: instParDefaut,
+    beneficiaire: '',
+    est_fvc: false,
+    est_redd: false,
+    montant_engage: 0,
+    montant_approuve: 0,
+    montant_decaisse: 0,
+    programme: '',
+    code_partenaire: '',
+    partenaire_execution: '',
+    date_debut: '',
+    date_fin_prevue: '',
+    resultats_attendus: '',
+    recommandations: '',
+    sources_biblio: '',
+    referent_nom: (u?.role === 'referent' || u?.role === 'point_focal') && u ? `${u.prenom} ${u.nom}`.trim() : '',
+    referent_tel: '',
+    referent_email: (u?.role === 'referent' || u?.role === 'point_focal') && u ? u.email : '',
+  };
+}
 
 export function DeclarerProjetPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const toast = useToast();
   const [ref, setRef] = useState<DonneesReference | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [brouillonExiste, setBrouillonExiste] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [etape, setEtape] = useState(0);
   const [erreurs, setErreurs] = useState<Set<keyof NouveauProjet>>(new Set());
-  const [form, setForm] = useState<NouveauProjet>(FORM_VIDE);
+  const [form, setForm] = useState<NouveauProjet | null>(null);
   const hautRef = useRef<HTMLDivElement>(null);
 
+  const cleBrouillon = user ? `agadev:brouillon:${user.id}` : null;
+
+  // Nettoyage de l'ancien brouillon global non partitionné
+  useEffect(() => {
+    try {
+      localStorage.removeItem('agadev:brouillon-projet');
+    } catch { /* ignore */ }
+  }, []);
+
+  // Chargement des données de référence et initialisation d'un formulaire NEUF
   useEffect(() => {
     projetsApi
       .reference()
       .then((r) => {
         setRef(r);
-        const brouillon = localStorage.getItem(CLE_BROUILLON);
-        if (brouillon) {
-          try {
-            setForm({ ...FORM_VIDE, ...(JSON.parse(brouillon) as NouveauProjet) });
-            setInfo('Brouillon précédent restauré.');
-            return;
-          } catch { /* ignore */ }
+        setForm(creerFormulaireNeuf(r, user));
+
+        // Vérification de l'existence d'un brouillon sauvegardé POUR CE COMPTE
+        if (cleBrouillon) {
+          const sauv = localStorage.getItem(cleBrouillon);
+          if (sauv) {
+            setBrouillonExiste(true);
+          }
         }
-        setForm((f) => ({
-          ...f,
-          secteur_id: r.secteurs[0]?.id ?? 0,
-          localisation_id: r.provinces[0]?.id ?? 0,
-          institution_id: r.institutions[0]?.id ?? '',
-        }));
       })
       .catch(() => setErreur('Impossible de charger les données de référence.'));
-  }, []);
+  }, [user, cleBrouillon]);
 
-  const formRef = useRef(form);
-  formRef.current = form;
-  useEffect(() => {
-    const t = setInterval(() => {
-      if (formRef.current.nom) localStorage.setItem(CLE_BROUILLON, JSON.stringify(formRef.current));
-    }, 30_000);
-    return () => clearInterval(t);
-  }, []);
+  function restaurerBrouillon() {
+    if (!cleBrouillon || !ref) return;
+    try {
+      const brut = localStorage.getItem(cleBrouillon);
+      if (!brut) return;
+      const parsed = JSON.parse(brut) as Partial<NouveauProjet>;
+
+      // Assainissement strict des clés étrangères pour garantir la cohérence
+      const secteurValide = ref.secteurs.some((s) => s.id === parsed.secteur_id)
+        ? parsed.secteur_id!
+        : (ref.secteurs[0]?.id ?? 0);
+
+      const provinceValide = ref.provinces.some((p) => p.id === parsed.localisation_id)
+        ? parsed.localisation_id!
+        : (ref.provinces[0]?.id ?? 0);
+
+      const instValide = ref.institutions.some((i) => i.id === parsed.institution_id)
+        ? parsed.institution_id!
+        : (ref.institutions[0]?.id ?? '');
+
+      const bailleurValide = parsed.bailleur_id && ref.bailleurs.some((b) => b.id === parsed.bailleur_id)
+        ? parsed.bailleur_id
+        : null;
+
+      const neuf = creerFormulaireNeuf(ref, user);
+      setForm({
+        ...neuf,
+        ...parsed,
+        secteur_id: secteurValide,
+        localisation_id: provinceValide,
+        institution_id: instValide,
+        bailleur_id: bailleurValide,
+      });
+      setBrouillonExiste(false);
+      toast.succes('Brouillon restauré pour ce profil.');
+    } catch {
+      toast.erreur('Échec de la restauration du brouillon.');
+    }
+  }
+
+  function supprimerBrouillon() {
+    if (cleBrouillon) {
+      localStorage.removeItem(cleBrouillon);
+    }
+    setBrouillonExiste(false);
+    toast.succes('Brouillon effacé.');
+  }
+
+  function reinitialiserFormulaire() {
+    if (!ref) return;
+    setForm(creerFormulaireNeuf(ref, user));
+    setErreurs(new Set());
+    setErreur(null);
+    setEtape(0);
+    toast.succes('Formulaire réinitialisé à neuf.');
+  }
 
   function set<K extends keyof NouveauProjet>(k: K, v: NouveauProjet[K]) {
-    setForm((f) => ({ ...f, [k]: v }));
+    setForm((f) => (f ? { ...f, [k]: v } : null));
     setErreurs((e) => { const n = new Set(e); n.delete(k); return n; });
   }
 
   function champsManquants(e: number): Set<keyof NouveauProjet> {
     const m = new Set<keyof NouveauProjet>();
+    if (!form || !ref) return m;
+
     if (e === 0) {
       if (!form.code_projet || form.code_projet.trim().length < 2) m.add('code_projet');
       if (!form.nom || form.nom.trim().length < 3) m.add('nom');
-      if (!form.secteur_id) m.add('secteur_id');
-      if (!form.localisation_id) m.add('localisation_id');
-      if (!form.institution_id) m.add('institution_id');
-      if (!form.date_debut) m.add('date_debut');           // BLOC 1 — obligatoire
-      if (!form.date_fin_prevue) m.add('date_fin_prevue'); // BLOC 1 — obligatoire
+      if (!form.secteur_id || !ref.secteurs.some((s) => s.id === form.secteur_id)) m.add('secteur_id');
+      if (!form.localisation_id || !ref.provinces.some((p) => p.id === form.localisation_id)) m.add('localisation_id');
+      if (!form.institution_id || !ref.institutions.some((i) => i.id === form.institution_id)) m.add('institution_id');
+      if (!form.date_debut) m.add('date_debut');
+      if (!form.date_fin_prevue) m.add('date_fin_prevue');
     }
     if (e === 1) {
-      if (!form.code_partenaire || form.code_partenaire.trim().length < 1) m.add('code_partenaire'); // Mod 8
-      if (form.pipeline === 'actif_finance' && !form.bailleur_id) m.add('bailleur_id');
-      if (!form.resultats_attendus || !form.resultats_attendus.trim()) m.add('resultats_attendus'); // BLOC 1 — obligatoire
+      if (!form.code_partenaire || form.code_partenaire.trim().length < 1) m.add('code_partenaire');
+      if (form.pipeline === 'actif_finance' && (!form.bailleur_id || !ref.bailleurs.some((b) => b.id === form.bailleur_id))) {
+        m.add('bailleur_id');
+      }
+      if (!form.resultats_attendus || !form.resultats_attendus.trim()) m.add('resultats_attendus');
     }
     return m;
   }
 
-  // Cohérence calendrier : la date de fin doit être postérieure à la date de début.
   function datesIncoherentes(): boolean {
+    if (!form) return false;
     return !!(form.date_debut && form.date_fin_prevue && form.date_fin_prevue < form.date_debut);
   }
 
   function montantsIncoherents(): boolean {
-    if (form.pipeline !== 'actif_finance') return false;
+    if (!form || form.pipeline !== 'actif_finance') return false;
     const { montant_engage: en = 0, montant_approuve: ap = 0, montant_decaisse: de = 0 } = form;
     return !(de <= ap && ap <= en);
   }
 
   function allerVers(cible: number) {
     setErreur(null);
+    if (!form) return;
     if (cible > etape) {
       const m = champsManquants(etape);
       if (m.size) {
@@ -124,12 +211,15 @@ export function DeclarerProjetPage() {
   }
 
   function enregistrerBrouillon() {
-    localStorage.setItem(CLE_BROUILLON, JSON.stringify(form));
-    setInfo('Brouillon enregistré localement.');
-    setTimeout(() => setInfo(null), 2500);
+    if (!form || !cleBrouillon) return;
+    localStorage.setItem(cleBrouillon, JSON.stringify(form));
+    setInfo('Brouillon enregistré pour votre profil.');
+    toast.succes('Brouillon enregistré.');
+    setTimeout(() => setInfo(null), 3000);
   }
 
   async function creer() {
+    if (!form || !ref) return;
     setErreur(null);
     for (let e = 0; e <= 1; e++) {
       const m = champsManquants(e);
@@ -143,24 +233,26 @@ export function DeclarerProjetPage() {
         ...form,
         bailleur_id: form.pipeline === 'actif_finance' ? form.bailleur_id : null,
       });
-      localStorage.removeItem(CLE_BROUILLON);
+      if (cleBrouillon) localStorage.removeItem(cleBrouillon);
+      try { localStorage.removeItem('agadev:brouillon-projet'); } catch { /* ignore */ }
       toast.succes(`Projet « ${projet.nom} » créé au statut Brouillon.`);
       setSuccesEtRedirige(projet.nom);
     } catch (e2) {
       const err = e2 as { response?: { data?: { error?: string } } };
-      const msg = err.response?.data?.error ?? 'Échec de la création.';
+      const msg = err.response?.data?.error ?? 'Échec de la création du projet.';
       setErreur(msg);
       toast.erreur(msg);
     } finally {
       setEnvoi(false);
     }
   }
+
   function setSuccesEtRedirige(nom: string) {
     setInfo(`Projet « ${nom} » créé. Redirection vers le registre…`);
     setTimeout(() => navigate('/registre'), 1200);
   }
 
-  if (!ref) {
+  if (!ref || !form) {
     return <div style={{ color: '#888', padding: '1rem' }}>{erreur ?? 'Chargement du formulaire…'}</div>;
   }
 
@@ -169,7 +261,7 @@ export function DeclarerProjetPage() {
   const messageNno = estGcfFvc(bfinanceur?.code);
   const err = (k: keyof NouveauProjet) => erreurs.has(k);
   const champStyle = (k: keyof NouveauProjet) => ({ ...S.input, ...(err(k) ? S.inputErr : {}) });
-  const selMontant = (e: React.FocusEvent<HTMLInputElement>) => e.currentTarget.select(); // Mod 9
+  const selMontant = (e: React.FocusEvent<HTMLInputElement>) => e.currentTarget.select();
 
   const nomSecteur = ref.secteurs.find((s) => s.id === form.secteur_id)?.nom ?? '—';
   const nomProvince = ref.provinces.find((p) => p.id === form.localisation_id)?.province ?? '—';
@@ -177,10 +269,70 @@ export function DeclarerProjetPage() {
 
   return (
     <div style={S.card} ref={hautRef}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+        <div style={{ fontSize: 14, fontWeight: 700, color: '#0F172A' }}>
+          Déclaration d'un nouveau projet
+        </div>
+        <button
+          type="button"
+          onClick={reinitialiserFormulaire}
+          style={{
+            fontSize: 11,
+            fontWeight: 600,
+            background: '#FFFFFF',
+            border: '1px solid #CBD5E1',
+            borderRadius: 6,
+            padding: '5px 12px',
+            color: '#475569',
+            cursor: 'pointer',
+          }}
+          title="Réinitialiser tous les champs à neuf"
+        >
+          🔄 Nouveau formulaire vierge
+        </button>
+      </div>
+
       <div style={S.notice}>
         <strong>Workflow 1 — Déclaration projet</strong> · Le projet est créé au statut{' '}
         <strong>Brouillon</strong> ; sa validation (technique puis nationale) suit dans le registre.
       </div>
+
+      {brouillonExiste && (
+        <div style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: 12,
+          flexWrap: 'wrap',
+          background: '#F0F9FF',
+          border: '1px solid #BAE6FD',
+          borderRadius: 8,
+          padding: '10px 14px',
+          marginBottom: 16,
+          fontSize: 12,
+          color: '#0369A1',
+        }}>
+          <div>
+            💾 <strong>Brouillon non finalisé détecté</strong> pour votre compte.
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              type="button"
+              onClick={restaurerBrouillon}
+              style={{ fontSize: 11, fontWeight: 600, background: '#0284C7', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 12px', cursor: 'pointer' }}
+            >
+              Reprendre ce brouillon
+            </button>
+            <button
+              type="button"
+              onClick={supprimerBrouillon}
+              style={{ fontSize: 11, fontWeight: 600, background: '#FFFFFF', color: '#475569', border: '1px solid #CBD5E1', borderRadius: 6, padding: '5px 12px', cursor: 'pointer' }}
+            >
+              Ignorer / Effacer
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Barre de progression (3 étapes) */}
       <div style={S.stepper}>

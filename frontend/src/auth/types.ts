@@ -50,6 +50,8 @@ export interface AuthenticatedUser {
   nom: string;
   prenom: string;
   fonction?: string | null;
+  institution_id?: string | null;
+  bailleur_id?: number | null;
   badge: string;
   description: string;
   permissions: Permission[];
