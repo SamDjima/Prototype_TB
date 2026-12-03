@@ -1,0 +1,11 @@
+node_modules/
+**/node_modules/
+.git/
+dist/
+**/dist/
+.env
+**/.env
+backend/uploads/
+captures/
+*.docx
+*.log

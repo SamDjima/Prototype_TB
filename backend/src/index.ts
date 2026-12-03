@@ -1,5 +1,7 @@
 import express from 'express';
 import cors from 'cors';
+import fs from 'node:fs';
+import path from 'node:path';
 import { config } from './config.js';
 import { pool } from './db.js';
 import { authRouter } from './routes/auth.js';
@@ -41,6 +43,21 @@ app.use('/api/entites', entitesRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/users', usersRouter);
 app.use('/api/referentiels', referentielsRouter);
+
+// Service du frontend SPA compilé en production (si STATIC_DIR est présent).
+const staticDir = process.env.STATIC_DIR
+  ? path.resolve(process.env.STATIC_DIR)
+  : path.resolve(process.cwd(), '../frontend/dist');
+
+if (fs.existsSync(path.join(staticDir, 'index.html'))) {
+  app.use(express.static(staticDir));
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) {
+      return next();
+    }
+    res.sendFile(path.join(staticDir, 'index.html'));
+  });
+}
 
 // Gestion d'erreurs centralisée
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

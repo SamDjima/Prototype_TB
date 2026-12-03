@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recueil des améliorations — Prototype Registre national & tableau de bord climat · AGADEV</title>
+<style>
+:root{--blue:#1A5276;--blue2:#21618C;--green:#1E8449;--lg:#E9F7EF;--lb:#EAF2F8;--ink:#1C2833;--mut:#5D6D7E;--line:#D5DBDF;--bg:#F4F6F7;--crit:#922B21;--high:#B9770E;--med:#1A5276}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font-family:"Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--bg);font-size:15px;line-height:1.5}
+header{background:linear-gradient(120deg,var(--blue),#154360 60%,var(--green));color:#fff;padding:28px 0 26px}
+.wrap{max-width:1180px;margin:0 auto;padding:0 22px}
+header small{letter-spacing:.08em;opacity:.8;font-weight:600;font-size:12px}
+header h1{margin:6px 0 6px;font-size:28px;font-weight:700}
+header p{margin:0;opacity:.9;max-width:760px}
+.warn{display:inline-block;margin-top:12px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);padding:4px 10px;border-radius:4px;font-size:13px}
+main{padding:22px 0 50px}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+.step{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px}
+.step b{display:flex;align-items:center;gap:8px;color:var(--blue)}
+.step b span{background:var(--blue);color:#fff;width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;font-size:12px}
+.step p{margin:6px 0 0;color:var(--mut);font-size:13.5px}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:20px;margin-bottom:18px}
+.card h2{margin:0 0 4px;font-size:19px;color:var(--blue)}
+.card .sub{margin:0 0 14px;color:var(--mut);font-size:13.5px}
+.proto{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end}
+.proto .f{flex:1;min-width:280px}
+label{display:block;font-size:12.5px;font-weight:600;color:var(--mut);margin:0 0 4px}
+input,select,textarea{width:100%;font:inherit;padding:8px 10px;border:1px solid #BFC9D1;border-radius:6px;background:#fff;color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:2px solid #AED6F1;border-color:var(--blue2)}
+textarea{min-height:92px;resize:vertical}
+.btn{font:inherit;font-weight:600;border:1px solid var(--blue);background:var(--blue);color:#fff;padding:9px 16px;border-radius:6px;cursor:pointer;text-decoration:none;display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.btn:hover{background:var(--blue2)}
+.btn.ghost{background:#fff;color:var(--blue)}
+.btn.ghost:hover{background:var(--lb)}
+.btn.green{background:var(--green);border-color:var(--green)}
+.btn.sm{padding:5px 10px;font-size:13px}
+.btn.danger{background:#fff;color:var(--crit);border-color:#E6B0AA}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.grid .c2{grid-column:span 2}.grid .c4{grid-column:span 4}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tab{border:1px solid var(--line);background:#fff;padding:6px 12px;border-radius:20px;cursor:pointer;font-size:13.5px}
+.tab.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.scen{display:none}.scen.on{display:block}
+.scen ol{margin:6px 0 0;padding-left:20px}.scen li{margin:3px 0}
+.scen .who{font-size:13px;color:var(--mut)}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{background:var(--blue);color:#fff;text-align:left;padding:8px;font-weight:600}
+td{border-bottom:1px solid var(--line);padding:8px;vertical-align:top}
+tr:nth-child(even) td{background:#FAFBFC}
+.pill{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:10px;white-space:nowrap}
+.p-Critique{background:#FADBD8;color:var(--crit)}.p-Haute{background:#FDEBD0;color:var(--high)}.p-Moyenne{background:var(--lb);color:var(--med)}.p-Basse{background:#EEE;color:#555}
+.t-Anomalie{background:#FADBD8;color:var(--crit)}.t-Amélioration{background:var(--lb);color:var(--med)}.t-Nouveau{background:var(--lg);color:var(--green)}
+.known{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.k{border:1px solid var(--line);border-left:4px solid var(--med);border-radius:6px;padding:10px 12px;font-size:13.5px}
+.k.Critique{border-left-color:var(--crit)}.k.Haute{border-left-color:var(--high)}
+.k b{color:var(--ink)}.k small{color:var(--mut);display:block;margin-top:3px}
+.k .act{margin-top:6px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:12px}
+.bar .l{display:flex;gap:8px;flex-wrap:wrap}
+.count{font-weight:700;color:var(--blue)}
+.empty{color:var(--mut);text-align:center;padding:26px}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:6px;opacity:0;transition:opacity .25s;pointer-events:none;font-size:14px}
+.toast.on{opacity:1}
+details summary{cursor:pointer;color:var(--blue);font-weight:600}
+@media (max-width:860px){.steps,.grid,.known{grid-template-columns:1fr}.grid .c2,.grid .c4{grid-column:auto}}
+@media print{header,.steps,.proto,#formCard,.bar .l,.noprint{display:none!important}body{background:#fff}.card{border:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <small>AGADEV — AUTORITÉ NATIONALE DÉSIGNÉE · GABON</small>
+  <h1>Recueil des améliorations du prototype</h1>
+  <p>Registre national des projets et financements climat & tableau de bord de suivi. Testez le prototype, puis notez ici vos remarques écran par écran : anomalies, ajustements, besoins nouveaux.</p>
+  <p style="margin-top:8px;font-size:13.5px">La maquette (V2) suit encore l'ancien modèle : profils Point focal, Référent, Chargé de suivi…, suivi trimestriel. Le modèle cible — Déclarant → Validateur de l'entité → DSO, mise à jour libre et bilan semestriel — est décrit dans le Harnais de cadrage.</p>
+  <span class="warn">Prototype de démonstration — données fictives, pas un système en production</span>
+</div></header>
+
+<main class="wrap">
+  <div class="steps">
+    <div class="step"><b><span>1</span>Ouvrir le prototype</b><p>Bouton ci-dessous. Aucun mot de passe : choisissez directement le profil à simuler.</p></div>
+    <div class="step"><b><span>2</span>Suivre un scénario</b><p>Choisissez le scénario de votre profil et parcourez les écrans.</p></div>
+    <div class="step"><b><span>3</span>Noter vos remarques</b><p>Une remarque par fiche, en citant si possible la question du Harnais (ex. C1).</p></div>
+    <div class="step"><b><span>4</span>Exporter et envoyer</b><p>Export Excel (CSV) ou JSON, à transmettre à la FAO (consultant international).</p></div>
+  </div>
+
+  <section class="card">
+    <h2>Accès au prototype</h2>
+    <p class="sub">Par défaut, le lien ouvre la maquette visuelle livrée avec le dossier. Si l'application complète est en ligne, collez son adresse : elle sera mémorisée sur ce poste.</p>
+    <div class="proto">
+      <div class="f"><label for="protoUrl">Adresse du prototype</label><input id="protoUrl" type="text"></div>
+      <button class="btn ghost sm" id="resetUrl" type="button">Rétablir la maquette</button>
+      <a class="btn green" id="openProto" target="_blank" rel="noopener">Ouvrir le prototype ↗</a>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Scénarios de test par profil</h2>
+    <p class="sub">Quelques minutes par scénario. Dans la maquette, sélectionnez le profil indiqué entre guillemets. Notez tout ce qui vous semble manquant, confus ou inutile.</p>
+    <div class="tabs" id="tabs"></div>
+    <div id="scenarios"></div>
+  </section>
+
+  <section class="card" id="formCard">
+    <h2 id="formTitle">Nouvelle remarque</h2>
+    <p class="sub">Vos coordonnées sont mémorisées et reprises dans chaque fiche.</p>
+    <form id="form" autocomplete="off">
+      <div class="grid">
+        <div><label for="nom">Nom et prénom *</label><input id="nom" required></div>
+        <div><label for="institution">Institution *</label><input id="institution" required></div>
+        <div><label for="profil">Profil *</label><select id="profil" required></select></div>
+        <div><label for="date">Date</label><input id="date" type="date"></div>
+        <div><label for="module">Écran / module *</label><select id="module" required></select></div>
+        <div><label for="axe">Axe du cahier des charges *</label><select id="axe" required></select></div>
+        <div><label for="type">Type *</label><select id="type" required></select></div>
+        <div><label for="priorite">Priorité *</label><select id="priorite" required></select></div>
+        <div class="c2"><label for="ref">Question du Harnais ou lacune liée</label><select id="ref"></select></div>
+        <div class="c2"><label for="titre">Titre court *</label><input id="titre" required maxlength="120" placeholder="Ex. : pouvoir saisir plusieurs bailleurs sur un projet"></div>
+        <div class="c2"><label for="constat">Constat — ce que vous observez *</label><textarea id="constat" required placeholder="Écran, action réalisée, ce qui se passe ou ce qui manque"></textarea></div>
+        <div class="c2"><label for="proposition">Proposition — ce que vous attendez</label><textarea id="proposition" placeholder="Comportement attendu, règle de gestion, donnée à ajouter…"></textarea></div>
+      </div>
+      <div style="margin-top:14px;display:flex;gap:8px">
+        <button class="btn" type="submit" id="submitBtn">Ajouter la remarque</button>
+        <button class="btn ghost" type="button" id="cancelEdit" hidden>Annuler la modification</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="bar">
+      <h2 style="margin:0">Mes remarques <span class="count" id="count">(0)</span></h2>
+      <div class="l">
+        <button class="btn sm" id="exportCsv" type="button">Exporter Excel (CSV)</button>
+        <button class="btn ghost sm" id="exportJson" type="button">Exporter JSON</button>
+        <button class="btn ghost sm" id="mail" type="button">Préparer un e-mail</button>
+        <label class="btn ghost sm" style="margin:0;color:var(--blue)">Importer (consolidation)<input type="file" id="importFile" accept=".json" hidden></label>
+        <button class="btn ghost sm" id="print" type="button">Imprimer</button>
+        <button class="btn danger sm" id="clear" type="button">Tout effacer</button>
+      </div>
+    </div>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>#</th><th>Module</th><th>Titre</th><th>Type</th><th>Priorité</th><th>Réf.</th><th>Auteur</th><th class="noprint"></th></tr></thead>
+      <tbody id="list"></tbody>
+    </table></div>
+  </section>
+
+  <section class="card">
+    <h2>Améliorations déjà identifiées</h2>
+    <p class="sub">Inutile de les signaler à nouveau. Vous pouvez en revanche les appuyer ou les préciser : le bouton pré-remplit une fiche.</p>
+    <div class="known" id="known"></div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const QUESTIONS = [{"id":"P1","q":"Quel est le problème prioritaire que le système doit résoudre pour votre institution ?"},{"id":"P2","q":"Quels projets le registre doit-il couvrir ?"},{"id":"P3","q":"Quel est le rôle exact de l'AGADEV vis-à-vis des projets enregistrés ?"},{"id":"P4","q":"Quels acteurs utiliseront le système, et avec quel rôle ?"},{"id":"P5","q":"À quel horizon et dans quelle phase vous situez-vous ?"},{"id":"A1","q":"Quelles décisions le tableau de bord doit-il éclairer, et pour qui ?"},{"id":"A2","q":"Quelles questions doivent trouver une réponse immédiate dans l'outil ?"},{"id":"A3","q":"À quels critères jugerez-vous que le système est réussi ?"},{"id":"A4","q":"L'enregistrement doit-il être obligatoire ? Par quel levier ?"},{"id":"A5","q":"Quelles données peuvent être publiques, et lesquelles restent internes ?"},{"id":"A6","q":"Que faut-il privilégier au démarrage : exhaustivité, fiabilité ou rapidité ?"},{"id":"B1","q":"Quelles informations d'identification d'un projet sont indispensables ?"},{"id":"B2","q":"Quelles données financières faut-il collecter, et dans quelle devise ?"},{"id":"B3","q":"Un projet peut-il avoir plusieurs bailleurs (cofinancement) ou couvrir plusieurs provinces ?"},{"id":"B4","q":"Quels indicateurs de résultats (MRV) faut-il suivre ?"},{"id":"B5","q":"Quelles informations faut-il tenir sur les entités (porteurs, partenaires) ?"},{"id":"B6","q":"Quelles pièces justificatives faut-il joindre ?"},{"id":"B7","q":"Quelles sources existantes doivent alimenter le système ?"},{"id":"B8","q":"Quels référentiels (listes de valeurs) faut-il administrer ?"},{"id":"C1","q":"Quels indicateurs (KPI) le tableau de bord doit-il afficher ?"},{"id":"C2","q":"Selon quels axes faut-il pouvoir filtrer et analyser ?"},{"id":"C3","q":"Quels rapports produire, pour qui et à quelle fréquence ?"},{"id":"C4","q":"Quels formats d'export sont nécessaires ?"},{"id":"C5","q":"Quelles vues du registre sont attendues ?"},{"id":"C6","q":"Quelles alertes doivent être produites ?"},{"id":"C7","q":"Quels bilans périodiques faut-il produire ?"},{"id":"D1","q":"Déclaration guidée d'un projet"},{"id":"D2","q":"Validation à plusieurs niveaux et rejet motivé"},{"id":"D3","q":"Suivi des projets (financier, MRV, statut, narration)"},{"id":"D4","q":"Tableau de bord adapté à chaque profil"},{"id":"D5","q":"Gestion des entités"},{"id":"D6","q":"Gestion des NNO et correspondance des codes"},{"id":"D7","q":"Administration et traçabilité"},{"id":"D8","q":"Notifications"},{"id":"D9","q":"Quelles fonctionnalités manquent selon vous ?"},{"id":"D10","q":"Lecture sectorielle pour les ministères"},{"id":"E1","q":"Comment se déroule l'enregistrement d'un nouveau projet ?"},{"id":"E2","q":"Comment traiter la lettre de non-objection ?"},{"id":"E3","q":"Comment se déroule le suivi d'un projet déjà au registre ?"},{"id":"E4","q":"Quel calendrier pour le suivi ?"},{"id":"E5","q":"À qui part une demande de validation ?"},{"id":"E6","q":"Que faire si l'entité n'a qu'une seule personne (déclarant ou validateur) ?"},{"id":"E7","q":"Quel rôle pour le ministère sectoriel ?"},{"id":"E8","q":"Que se passe-t-il en cas de rejet ?"},{"id":"E9","q":"Comment gérer la modification d'une entité ?"},{"id":"E10","q":"Comment corriger une donnée déjà validée ou figée par un arrêté ?"},{"id":"E11","q":"Quels délais maximum pour chaque étape de validation ?"},{"id":"F1","q":"La répartition des droits par profil vous convient-elle ?"},{"id":"F2","q":"Où le système doit-il être hébergé ?"},{"id":"F3","q":"Quelles exigences de sécurité ?"},{"id":"F4","q":"Langue, accessibilité et terminaux ?"},{"id":"F5","q":"Avec quels systèmes faut-il échanger des données ?"},{"id":"F6","q":"Qui administrera, formera et financera le système dans la durée ?"}];
+const LACUNES = [{"id":"L1","titre":"Prototype non aligné sur le modèle cible","prio":"Critique","piste":"Finaliser d'abord le schéma : profils Déclarant, Validateur et Consultation ; table des mises à jour datées (plus d'unicité projet/période) ; instantanés semestriels ; liste des champs soumis à validation ; mention « sans validation entité ». Puis propager en une seule passe (données de démo, routes, interface)."},{"id":"L2","titre":"Notifications inachevées","prio":"Critique","piste":"Panneau cliquable, envoi par e-mail, demandes de validation adressées à tous les validateurs de l'entité, rappel J-30 avant chaque arrêté semestriel."},{"id":"L3","titre":"Hébergement local et sécurité minimale","prio":"Critique","piste":"Mise en ligne (Supabase ou VPS), sauvegardes automatiques, politique de mots de passe, double authentification pour les profils Admin et DSO."},{"id":"L4","titre":"Indicateurs REDD+ incomplets","prio":"Haute","piste":"Référentiel des 4 éléments REDD+ (stratégie nationale, niveau de référence, système de surveillance des forêts, système d'information sur les garanties) avec leur statut, et un registre des paiements basés sur les résultats (source, période, tCO₂, montant)."},{"id":"L5","titre":"Indicateurs FVC incomplets","prio":"Haute","piste":"Calcul de ces KPI à partir des données existantes (statut « Concept note », drapeaux NNO) et ajout d'un statut « candidate à l'accréditation », distinct de « accréditée »."},{"id":"L6","titre":"Cofinancements et projets multi-provinces non gérés","prio":"Haute","piste":"Ventilation des financements par bailleur et des localisations par projet, avec une option « National »."},{"id":"L7","titre":"Pas de circuit de demande de NNO","prio":"Haute","piste":"Formulaire de demande lié au code projet, instruction par le DSO, délais, modèle de lettre ; liste paramétrable des bailleurs soumis à NNO."},{"id":"L8","titre":"Pas d'import en masse","prio":"Haute","piste":"Modèle Excel standard et import contrôlé (pré-validation, détection des doublons, rapport d'erreurs)."},{"id":"L9","titre":"Narration du suivi incomplète","prio":"Haute","piste":"Ajout des deux champs manquants (gain rapide)."},{"id":"L10","titre":"Pas de vue détaillée d'une mise à jour","prio":"Haute","piste":"Page de détail de chaque mise à jour, avec historique, valeurs avant / après et motif de rejet."},{"id":"L11","titre":"Devise unique (USD)","prio":"Moyenne","piste":"Devise de saisie, taux de référence et conversion automatique en USD."},{"id":"L12","titre":"Indicateurs MRV figés","prio":"Moyenne","piste":"Référentiel d'indicateurs paramétrable (code, unité, secteur, lien CDN)."},{"id":"L13","titre":"Reporting non normalisé","prio":"Moyenne","piste":"Bilan semestriel PDF généré à partir de l'instantané, avec comparaison S1 / S2, et export bailleur standard."},{"id":"L14","titre":"Aucun délai de traitement défini","prio":"Moyenne","piste":"Délai cible par étape, relance automatique et escalade."},{"id":"L15","titre":"Incohérences entre documents et code","prio":"Moyenne","piste":"Aligner Feuille de route, manuel et code sur le modèle cible avant diffusion du cahier des charges."}];
+const DEFAULT_URL = 'agadev-dashboard/AGADEV_Dashboard_Prototype_v2.html';
+const PROFILS = ['Déclarant (point focal / référent projet)','Validateur de l\'entité (technique / opérationnel)','DSO / AGADEV','DG AND','Bailleur','Consultation','Administrateur','Autre'];
+const MODULES = ['Connexion & navigation','Tableau de bord (KPI, graphiques, filtres)','Registre — vue Projets','Registre — Entités / Membres / Accréditées','Fiche projet','Déclarer un projet (wizard)','Suivi / mises à jour & MRV','Validation & rejets',
+'Bilan semestriel & projets dormants','NNO & correspondance des codes','Notifications','Administration (utilisateurs, référentiels, audit)','Exports & rapports','Général / autre'];
+const AXES = ['Attentes','Inputs (données)','Outputs (restitutions)','Fonctionnalités','Workflows','Accès & contraintes'];
+const TYPES = ['Anomalie','Amélioration','Nouveau besoin'];
+const PRIOS = ['Critique','Haute','Moyenne','Basse'];
+const SCEN = [
+  {k:'ref', t:'Déclarant', who:'Point focal ou référent projet — dans la maquette : profils « Référent projet » et « Chargée de suivi »', s:['Simuler le profil « Référent projet » et repérer le badge de rôle et le menu.','Déclarer un projet : Identification → Financement → Résumé. Les champs demandés sont-ils les bons ?','Enregistrer un brouillon, le reprendre, puis le soumettre.','Ouvrir le Suivi et saisir une mise à jour (décaissement, MRV, difficultés). Le rythme trimestriel du prototype sera remplacé par une mise à jour libre avec bilan semestriel : dites si cela vous convient.','Vérifier ce que vous voyez dans le registre et sur votre tableau de bord.']},
+  {k:'pf', t:'Validateur', who:'Validateur technique ou opérationnel de l\'entité — dans la maquette : profil « Point focal »', s:['Repérer les soumissions en attente de votre validation.','Valider une déclaration ou une mise à jour, en rejeter une autre avec motif.','Modifier la fiche de votre entité et constater qu\'elle repasse « En attente ».','Le tableau de bord vous donne-t-il une vue suffisante de votre périmètre ?']},
+  {k:'dso', t:'DSO', who:'Cellule AGADEV — dans la maquette : profil « DSO »', s:['Valider nationalement un projet ; tester un projet FVC sans NNO (blocage « En attente NNO »).','Téléverser une NNO et gérer une correspondance de codes.','Créer et valider une entité ; valider les statuts membre / accréditée.','Exporter le registre ; vérifier les filtres et les KPI des 4 blocs.']},
+  {k:'dg', t:'DG AND', who:'Direction AGADEV — dans la maquette : profil « Directrice Générale »', s:['Lire les KPI : mobilisé, approuvé, décaissé, taux de décaissement.','Filtrer par année, bailleur, secteur, province.','Les indicateurs FVC et REDD+ répondent-ils à vos besoins de pilotage ?','Imprimer ou exporter une synthèse : est-elle présentable en CODIR ?']},
+  {k:'bai', t:'Bailleur', who:'FVC, FEM, BM… — dans la maquette : profil « Représentant FVC »', s:['Vérifier que seuls vos projets financés apparaissent.','Consulter une fiche projet et l\'historique du suivi.','Les données et indicateurs correspondent-ils à vos exigences de reporting ?']},
+  {k:'con', t:'Consultation', who:'Partenaires, observateurs — profil à créer ; simuler avec « Directrice Générale » en se limitant au registre', s:['Parcourir le registre en lecture seule.','Les informations visibles sont-elles suffisantes ? Lesquelles devraient rester internes ?']},
+  {k:'adm', t:'Administrateur', who:'Service informatique AGADEV — dans la maquette : profil « Super Admin »', s:['Créer un utilisateur, lui attribuer un rôle, le désactiver.','Gérer les référentiels (bailleurs, secteurs, programmes, provinces).','Consulter le journal d\'audit : les actions de test y figurent-elles ?']},
+];
+const KEY='agadev_recueil_v1', KEY_ME='agadev_recueil_me', KEY_URL='agadev_recueil_url';
+const store = {get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}, set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let items = store.get(KEY, []);
+let editing = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),2200)}
+function fill(id, arr, ph){$(id).innerHTML=(ph?`<option value="">${ph}</option>`:'')+arr.map(v=>typeof v==='string'?`<option>${esc(v)}</option>`:`<option value="${esc(v.v)}">${esc(v.l)}</option>`).join('')}
+
+// Prototype URL
+function setUrl(u){$('protoUrl').value=u;$('openProto').href=u||DEFAULT_URL}
+setUrl(store.get(KEY_URL, DEFAULT_URL));
+$('protoUrl').addEventListener('change',e=>{const u=e.target.value.trim()||DEFAULT_URL;setUrl(u);store.set(KEY_URL,u);toast('Adresse mémorisée')});
+$('resetUrl').onclick=()=>{setUrl(DEFAULT_URL);store.set(KEY_URL,DEFAULT_URL)};
+
+// Scenarios
+$('tabs').innerHTML=SCEN.map((s,i)=>`<button type="button" class="tab${i?'':' on'}" data-k="${s.k}">${esc(s.t)}</button>`).join('');
+$('scenarios').innerHTML=SCEN.map((s,i)=>`<div class="scen${i?'':' on'}" id="sc-${s.k}"><div class="who">${esc(s.who)}</div><ol>${s.s.map(x=>`<li>${esc(x)}</li>`).join('')}</ol></div>`).join('');
+$('tabs').onclick=e=>{const b=e.target.closest('.tab');if(!b)return;document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.scen').forEach(x=>x.classList.toggle('on',x.id==='sc-'+b.dataset.k))};
+
+// Form
+fill('profil',PROFILS,'Choisir…');fill('module',MODULES,'Choisir…');fill('axe',AXES,'Choisir…');fill('type',TYPES,'Choisir…');fill('priorite',PRIOS,'Choisir…');
+const refOpts=[{v:'',l:'— Aucune —'},...QUESTIONS.map(q=>({v:q.id,l:`${q.id} · ${q.q}`})),...LACUNES.map(l=>({v:l.id,l:`${l.id} · ${l.titre} (déjà identifiée)`}))];
+fill('ref',refOpts);
+const me=store.get(KEY_ME,{});['nom','institution','profil'].forEach(k=>{if(me[k])$(k).value=me[k]});
+$('date').value=new Date().toISOString().slice(0,10);
+const FIELDS=['nom','institution','profil','date','module','axe','type','priorite','ref','titre','constat','proposition'];
+
+$('form').addEventListener('submit',e=>{
+  e.preventDefault();
+  const o={};FIELDS.forEach(k=>o[k]=$(k).value.trim());
+  store.set(KEY_ME,{nom:o.nom,institution:o.institution,profil:o.profil});
+  if(editing){Object.assign(items.find(x=>x.id===editing),o);toast('Remarque modifiée')}
+  else{o.id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);o.cree=new Date().toISOString();items.push(o);toast('Remarque ajoutée')}
+  store.set(KEY,items);resetForm();render();
+});
+function resetForm(){editing=null;['module','axe','type','priorite','ref','titre','constat','proposition'].forEach(k=>$(k).value='');$('formTitle').textContent='Nouvelle remarque';$('submitBtn').textContent='Ajouter la remarque';$('cancelEdit').hidden=true}
+$('cancelEdit').onclick=resetForm;
+
+function render(){
+  $('count').textContent=`(${items.length})`;
+  if(!items.length){$('list').innerHTML='<tr><td colspan="8" class="empty">Aucune remarque pour l\'instant.</td></tr>';return}
+  const order={Critique:0,Haute:1,Moyenne:2,Basse:3};
+  $('list').innerHTML=items.map((x,i)=>({x,i})).sort((a,b)=>(order[a.x.priorite]-order[b.x.priorite])||a.i-b.i).map(({x,i})=>`<tr>
+    <td>${i+1}</td><td>${esc(x.module)}</td>
+    <td><b>${esc(x.titre)}</b><details><summary>Détail</summary><div><b>Constat :</b> ${esc(x.constat)}</div>${x.proposition?`<div><b>Proposition :</b> ${esc(x.proposition)}</div>`:''}<div style="color:var(--mut)">${esc(x.axe)}</div></details></td>
+    <td><span class="pill t-${esc(x.type.split(' ')[0])}">${esc(x.type)}</span></td>
+    <td><span class="pill p-${esc(x.priorite)}">${esc(x.priorite)}</span></td>
+    <td>${esc(x.ref||'—')}</td><td>${esc(x.nom)}<br><small style="color:var(--mut)">${esc(x.institution)}</small></td>
+    <td class="noprint" style="white-space:nowrap"><button class="btn ghost sm" data-e="${x.id}" type="button">Modifier</button> <button class="btn danger sm" data-d="${x.id}" type="button">✕</button></td></tr>`).join('');
+}
+$('list').onclick=e=>{
+  const d=e.target.dataset;
+  if(d.d){if(confirmBox('Supprimer cette remarque ?')){items=items.filter(x=>x.id!==d.d);store.set(KEY,items);render()}}
+  if(d.e){const x=items.find(y=>y.id===d.e);FIELDS.forEach(k=>$(k).value=x[k]||'');editing=x.id;$('formTitle').textContent='Modifier la remarque';$('submitBtn').textContent='Enregistrer';$('cancelEdit').hidden=false;$('formCard').scrollIntoView({behavior:'smooth'})}
+};
+// confirmation sans boîte de dialogue bloquante : double clic dans les 3 s
+let pending=null;function confirmBox(msg){const now=Date.now();if(pending&&pending.msg===msg&&now-pending.t<3000){pending=null;return true}pending={msg,t:now};toast(msg+' Cliquez à nouveau pour confirmer.');return false}
+
+// Known gaps
+$('known').innerHTML=LACUNES.map(l=>`<div class="k ${l.prio}"><b>${l.id} · ${esc(l.titre)}</b> <span class="pill p-${l.prio}">${l.prio}</span><small>${esc(l.piste)}</small><div class="act"><button class="btn ghost sm" type="button" data-l="${l.id}">J'appuie / je précise</button></div></div>`).join('');
+$('known').onclick=e=>{const id=e.target.dataset.l;if(!id)return;const l=LACUNES.find(x=>x.id===id);resetForm();$('ref').value=id;$('type').value='Amélioration';$('titre').value=l.titre;$('formCard').scrollIntoView({behavior:'smooth'});$('constat').focus()};
+
+// Exports
+const COLS=[['id','ID'],['cree','Créé le'],['date','Date'],['nom','Nom'],['institution','Institution'],['profil','Profil'],['module','Module'],['axe','Axe'],['type','Type'],['priorite','Priorité'],['ref','Réf. Harnais / lacune'],['titre','Titre'],['constat','Constat'],['proposition','Proposition']];
+function download(name,content,mime){const b=new Blob([content],{type:mime});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+function fname(ext){const me=store.get(KEY_ME,{});const who=(me.institution||'anonyme').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'_');return `Retours_prototype_AGADEV_${who}_${new Date().toISOString().slice(0,10)}.${ext}`}
+$('exportCsv').onclick=()=>{if(!items.length)return toast('Aucune remarque à exporter');const q=v=>'"'+String(v??'').replace(/"/g,'""').replace(/\r?\n/g,' ')+'"';const csv='﻿'+COLS.map(c=>q(c[1])).join(';')+'\r\n'+items.map(x=>COLS.map(c=>q(x[c[0]])).join(';')).join('\r\n');download(fname('csv'),csv,'text/csv;charset=utf-8')};
+$('exportJson').onclick=()=>{if(!items.length)return toast('Aucune remarque à exporter');download(fname('json'),JSON.stringify({source:'Recueil des améliorations — prototype AGADEV',version:1,exporte:new Date().toISOString(),remarques:items},null,2),'application/json')};
+$('importFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result);const arr=Array.isArray(d)?d:d.remarques;if(!Array.isArray(arr))throw 0;const ids=new Set(items.map(x=>x.id));let n=0;arr.forEach(x=>{if(x&&x.titre&&!ids.has(x.id)){items.push(x);n++}});store.set(KEY,items);render();toast(n+' remarque(s) importée(s)')}catch(err){toast('Fichier non reconnu')}e.target.value=''};rd.readAsText(f)};
+$('mail').onclick=()=>{if(!items.length)return toast('Aucune remarque');const me=store.get(KEY_ME,{});let body=`Retours sur le prototype — ${me.nom||''} (${me.institution||''}, ${me.profil||''})\n\n`;items.forEach((x,i)=>{body+=`${i+1}. [${x.priorite}] [${x.type}] ${x.module} — ${x.titre}${x.ref?' ('+x.ref+')':''}\n   ${x.constat}${x.proposition?'\n   Proposition : '+x.proposition:''}\n\n`});body+='Le fichier d\'export (CSV ou JSON) est joint.';if(body.length>1800)body=body.slice(0,1750)+'\n… (liste complète dans le fichier joint)';location.href='mailto:?subject='+encodeURIComponent('Retours prototype Registre national climat — '+(me.institution||''))+'&body='+encodeURIComponent(body)};
+$('print').onclick=()=>window.print();
+$('clear').onclick=()=>{if(!items.length)return;if(confirmBox('Effacer toutes les remarques de ce poste ?')){items=[];store.set(KEY,items);render();resetForm()}};
+render();
+</script>
+</body>
+</html>
