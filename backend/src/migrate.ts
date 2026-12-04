@@ -15,7 +15,7 @@ async function migrate(): Promise<void> {
   try {
     const sql = await readFile(schemaPath, 'utf8');
     await pool.query(sql);
-    console.log('[migrate] Schéma appliqué avec succès (9 tables, types, index, vues).');
+    console.log('[migrate] Schéma appliqué avec succès (tables, types, index, vues).');
   } catch (err) {
     console.error('[migrate] Échec de la migration :', err);
     process.exitCode = 1;

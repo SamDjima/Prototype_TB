@@ -21,6 +21,9 @@ DROP TABLE IF EXISTS historique              CASCADE;
 DROP TABLE IF EXISTS instantanes_semestriels CASCADE;
 DROP TABLE IF EXISTS indicateurs_mrv         CASCADE;
 DROP TABLE IF EXISTS mises_a_jour            CASCADE;
+DROP TABLE IF EXISTS projet_financements     CASCADE;
+DROP TABLE IF EXISTS projet_localisations    CASCADE;
+DROP TABLE IF EXISTS taux_change             CASCADE;
 DROP TABLE IF EXISTS suivi_trimestriel       CASCADE;  -- ancien modèle (supprimé)
 DROP TABLE IF EXISTS projets                 CASCADE;
 DROP TABLE IF EXISTS utilisateurs            CASCADE;
@@ -332,8 +335,13 @@ CREATE TABLE projets (
   type_action        type_action,
 
   secteur_id         INTEGER NOT NULL REFERENCES secteurs(id)     ON DELETE RESTRICT,
+  -- Valeurs CALCULÉES à partir des tables filles (lot B, décision du 04/12/2026) :
+  --   bailleur_id     = bailleur de la ligne « principal » de projet_financements ;
+  --   localisation_id = province de plus forte part dans projet_localisations (NULL si « National »).
+  -- Jamais saisies directement : recalculées par le serveur dans la même transaction.
   bailleur_id        INTEGER REFERENCES bailleurs(id)             ON DELETE SET NULL,
-  localisation_id    INTEGER NOT NULL REFERENCES localisation(id) ON DELETE RESTRICT,
+  localisation_id    INTEGER REFERENCES localisation(id)          ON DELETE RESTRICT,
+  est_national       BOOLEAN NOT NULL DEFAULT FALSE,  -- projet « National » : catégorie à part, sans province
   institution_id     UUID    NOT NULL REFERENCES institutions(id) ON DELETE RESTRICT,
 
   -- --- Circuit de validation du nouveau projet (§6) -------------------------
@@ -379,7 +387,7 @@ CREATE TABLE projets (
   nno_validee_par    UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
   nno_validee_le     TIMESTAMPTZ,
 
-  -- --- Montants en USD (dernières valeurs validées) -------------------------
+  -- --- Montants en USD : TOTAUX CALCULÉS = somme des lignes de projet_financements -
   montant_engage     NUMERIC(16,2) NOT NULL DEFAULT 0 CHECK (montant_engage   >= 0),
   montant_approuve   NUMERIC(16,2) NOT NULL DEFAULT 0 CHECK (montant_approuve >= 0),
   montant_decaisse   NUMERIC(16,2) NOT NULL DEFAULT 0 CHECK (montant_decaisse >= 0),  -- cumul décaissé
@@ -427,6 +435,64 @@ CREATE INDEX idx_projets_institution ON projets(institution_id);
 CREATE INDEX idx_projets_cree_par    ON projets(cree_par);
 CREATE INDEX idx_projets_fvc         ON projets(est_fvc) WHERE est_fvc;
 CREATE INDEX idx_projets_redd        ON projets(est_redd) WHERE est_redd;
+
+-- =============================================================================
+-- 6 bis. PROJET_FINANCEMENTS  (cofinancement — une ligne par bailleur et par projet)
+-- =============================================================================
+-- Les montants du projet sont la somme des parts de ses bailleurs (§9). Un seul bailleur
+-- « principal » par projet. Seules les valeurs validées figurent ici : une mise à jour
+-- propose la liste complète des lignes, appliquée à la validation DSO.
+CREATE TABLE projet_financements (
+  id                 SERIAL PRIMARY KEY,
+  projet_id          UUID    NOT NULL REFERENCES projets(id)   ON DELETE CASCADE,
+  bailleur_id        INTEGER NOT NULL REFERENCES bailleurs(id) ON DELETE RESTRICT,
+  principal          BOOLEAN NOT NULL DEFAULT FALSE,
+  montant_engage     NUMERIC(16,2) NOT NULL DEFAULT 0 CHECK (montant_engage   >= 0),
+  montant_approuve   NUMERIC(16,2) NOT NULL DEFAULT 0 CHECK (montant_approuve >= 0),
+  montant_decaisse   NUMERIC(16,2) NOT NULL DEFAULT 0 CHECK (montant_decaisse >= 0),
+  CONSTRAINT uq_financement UNIQUE (projet_id, bailleur_id),
+  CONSTRAINT chk_financement_coherent CHECK (
+    montant_decaisse <= montant_approuve AND montant_approuve <= montant_engage
+  )
+);
+COMMENT ON TABLE projet_financements IS 'Cofinancement : part de chaque bailleur dans un projet (USD, valeurs validées).';
+CREATE UNIQUE INDEX uq_financement_principal ON projet_financements(projet_id) WHERE principal;
+CREATE INDEX idx_financements_bailleur ON projet_financements(bailleur_id);
+
+-- =============================================================================
+-- 6 ter. PROJET_LOCALISATIONS  (projet multi-provinces)
+-- =============================================================================
+-- Une ligne par province couverte, avec la part du projet (%) qui lui revient : les KPI
+-- financiers par province reprennent cette part (décision du 04/12/2026, écart assumé avec
+-- §9 qui ne répartit pas les montants). Total des parts = 100 %. Un projet « National »
+-- (projets.est_national) n'a aucune ligne.
+CREATE TABLE projet_localisations (
+  projet_id          UUID    NOT NULL REFERENCES projets(id)      ON DELETE CASCADE,
+  localisation_id    INTEGER NOT NULL REFERENCES localisation(id) ON DELETE RESTRICT,
+  part_pct           NUMERIC(5,2) NOT NULL CHECK (part_pct > 0 AND part_pct <= 100),
+  PRIMARY KEY (projet_id, localisation_id)
+);
+COMMENT ON TABLE projet_localisations IS 'Provinces couvertes par un projet et part (%) de chacune ; total 100 %.';
+CREATE INDEX idx_localisations_province ON projet_localisations(localisation_id);
+
+-- =============================================================================
+-- 6 quater. TAUX_CHANGE  (conversion d'affichage uniquement)
+-- =============================================================================
+-- Tous les montants sont saisis et stockés en USD. La conversion en XAF ou en EUR n'a lieu
+-- qu'à l'affichage. Taux exprimé en XAF pour une unité de devise ; le taux en vigueur est le
+-- plus récent dont la date d'effet est passée. EUR/XAF est fixe (parité 655,957) ; USD/XAF
+-- est saisi par le DSO.
+CREATE TABLE taux_change (
+  id                 SERIAL PRIMARY KEY,
+  devise             CHAR(3) NOT NULL CHECK (devise IN ('USD', 'EUR')),
+  xaf_par_unite      NUMERIC(12,4) NOT NULL CHECK (xaf_par_unite > 0),
+  date_effet         DATE NOT NULL,
+  source             VARCHAR(200),
+  saisi_par          UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
+  cree_le            TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT uq_taux UNIQUE (devise, date_effet)
+);
+COMMENT ON TABLE taux_change IS 'Taux de conversion d''affichage (XAF par unité). Les montants restent en USD.';
 
 -- =============================================================================
 -- 7. MISES_A_JOUR  (Workflow 2 — mise à jour libre, datée, sans limite de nombre)
@@ -519,6 +585,12 @@ CREATE TABLE instantanes_semestriels (
   superficie_ha         NUMERIC(14,2) NOT NULL,
   beneficiaires_directs INTEGER       NOT NULL,
   beneficiaires_femmes  INTEGER       NOT NULL,
+
+  -- Cofinancement et provinces figés : [{bailleur_id, principal, montant_engage, montant_approuve,
+  -- montant_decaisse}] et [{localisation_id, part_pct}] ; est_national à part.
+  financements          JSONB   NOT NULL DEFAULT '[]'::jsonb,
+  localisations         JSONB   NOT NULL DEFAULT '[]'::jsonb,
+  est_national          BOOLEAN NOT NULL DEFAULT FALSE,
 
   nb_maj_validees       INTEGER NOT NULL DEFAULT 0,  -- mises à jour validées dans le semestre
   etat                  etat_suivi NOT NULL,
@@ -648,15 +720,20 @@ CREATE OR REPLACE VIEW v_kpi_global AS
 SELECT
   count(*) FILTER (WHERE p.pipeline = 'actif_finance')                         AS projets_actifs,
   count(*) FILTER (WHERE p.pipeline = 'amont_non_finance')                     AS projets_amont,
-  count(*) FILTER (WHERE b.code IN ('FVC', 'GCF') OR p.est_fvc)                AS projets_fvc,
-  count(*) FILTER (WHERE (b.code IN ('FVC', 'GCF') OR p.est_fvc)
+  count(*) FILTER (WHERE fvc.present OR p.est_fvc)                             AS projets_fvc,
+  count(*) FILTER (WHERE (fvc.present OR p.est_fvc)
                      AND p.statut_projet = 'Concept note')                     AS fvc_notes_conceptuelles,
   count(*) FILTER (WHERE p.est_redd)                                           AS projets_redd,
   COALESCE(sum(p.montant_engage)   FILTER (WHERE p.pipeline = 'actif_finance'), 0) AS total_mobilise,
   COALESCE(sum(p.montant_approuve) FILTER (WHERE p.pipeline = 'actif_finance'), 0) AS total_approuve,
   COALESCE(sum(p.montant_decaisse) FILTER (WHERE p.pipeline = 'actif_finance'), 0) AS total_decaisse
 FROM projets p
-LEFT JOIN bailleurs b ON b.id = p.bailleur_id
+CROSS JOIN LATERAL (
+  SELECT EXISTS (
+    SELECT 1 FROM projet_financements f JOIN bailleurs b ON b.id = f.bailleur_id
+     WHERE f.projet_id = p.id AND b.code IN ('FVC', 'GCF')
+  ) AS present
+) fvc
 WHERE p.statut_registre = 'Actif';
 
 -- Demandes de NNO (KPI FVC) : tous les projets soumis à NNO, hors brouillons en saisie.
@@ -669,27 +746,29 @@ FROM projets
 WHERE nno_requise
   AND NOT (statut_registre = 'Brouillon' AND date_soumission IS NULL);
 
--- Portefeuille par bailleur (projets actifs ; MRV = cumuls validés portés par le projet).
+-- Portefeuille par bailleur (projets actifs) : un projet cofinancé compte pour chacun de ses
+-- bailleurs ; les montants sont la PART du bailleur (§9). MRV = cumuls du projet entier.
 CREATE OR REPLACE VIEW v_portefeuille_bailleur AS
 WITH agg AS (
   SELECT
-    bailleur_id,
-    count(*)                                               AS nb_projets,
-    count(*) FILTER (WHERE pipeline = 'actif_finance')     AS nb_projets_actifs,
-    count(*) FILTER (WHERE pipeline = 'amont_non_finance') AS nb_projets_amont,
-    count(*) FILTER (WHERE est_fvc)                        AS nb_projets_fvc,
-    count(*) FILTER (WHERE est_redd)                       AS nb_projets_redd,
-    count(*) FILTER (WHERE statut_projet = 'En cours')     AS nb_en_cours,
-    count(*) FILTER (WHERE statut_projet = 'Clôturé')      AS nb_clotures,
-    COALESCE(sum(montant_engage),   0)                     AS total_engage,
-    COALESCE(sum(montant_approuve), 0)                     AS total_approuve,
-    COALESCE(sum(montant_decaisse), 0)                     AS total_decaisse,
-    COALESCE(sum(co2_evite_tco2),   0)                     AS total_co2_evite,
-    COALESCE(sum(superficie_ha),    0)                     AS total_superficie_ha,
-    COALESCE(sum(beneficiaires_directs), 0)                AS total_beneficiaires
-  FROM projets
-  WHERE bailleur_id IS NOT NULL AND statut_registre = 'Actif'
-  GROUP BY bailleur_id
+    f.bailleur_id,
+    count(*)                                                 AS nb_projets,
+    count(*) FILTER (WHERE p.pipeline = 'actif_finance')     AS nb_projets_actifs,
+    count(*) FILTER (WHERE p.pipeline = 'amont_non_finance') AS nb_projets_amont,
+    count(*) FILTER (WHERE p.est_fvc)                        AS nb_projets_fvc,
+    count(*) FILTER (WHERE p.est_redd)                       AS nb_projets_redd,
+    count(*) FILTER (WHERE p.statut_projet = 'En cours')     AS nb_en_cours,
+    count(*) FILTER (WHERE p.statut_projet = 'Clôturé')      AS nb_clotures,
+    COALESCE(sum(f.montant_engage),   0)                     AS total_engage,
+    COALESCE(sum(f.montant_approuve), 0)                     AS total_approuve,
+    COALESCE(sum(f.montant_decaisse), 0)                     AS total_decaisse,
+    COALESCE(sum(p.co2_evite_tco2),   0)                     AS total_co2_evite,
+    COALESCE(sum(p.superficie_ha),    0)                     AS total_superficie_ha,
+    COALESCE(sum(p.beneficiaires_directs), 0)                AS total_beneficiaires
+  FROM projet_financements f
+  JOIN projets p ON p.id = f.projet_id
+  WHERE p.statut_registre = 'Actif'
+  GROUP BY f.bailleur_id
 )
 SELECT
   b.id AS bailleur_id, b.code AS bailleur_code, b.nom AS bailleur_nom, b.type AS bailleur_type,
@@ -771,8 +850,9 @@ WHERE p.statut_registre = 'Actif';
 COMMIT;
 
 -- =============================================================================
--- Fin du schéma — 15 tables : secteurs, bailleurs, localisation, programmes,
+-- Fin du schéma — 18 tables : secteurs, bailleurs, localisation, programmes,
 -- partenaires_execution, institutions, institution_secteurs, utilisateurs, projets,
+-- projet_financements, projet_localisations, taux_change,
 -- mises_a_jour, indicateurs_mrv, instantanes_semestriels, historique, notifications,
 -- correspondances_codes
 -- Vues : v_kpi_global, v_kpi_nno, v_portefeuille_bailleur, v_admin_stats,
