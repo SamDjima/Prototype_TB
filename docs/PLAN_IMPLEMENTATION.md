@@ -53,10 +53,10 @@
 
 ### Lot A — étapes (un commit par étape, §12 de la Feuille de route BIS)
 
-- [ ] 1. Schéma : rôles, mises à jour datées, instantanés, champs soumis à validation, drapeaux
-- [ ] 2. Données de démonstration
-- [ ] 3. Moteur de workflow (circuit unique, raccourcis, envoi groupé, auto-validation interdite, NNO)
-- [ ] 4. RBAC et menus, profil Consultation, lecture sectorielle
+- [x] 1. Schéma : rôles, mises à jour datées, instantanés, champs soumis à validation, drapeaux — 90c3bff
+- [x] 2. Données de démonstration — 46c451f
+- [x] 3. Moteur de workflow (circuit unique, raccourcis, envoi groupé, auto-validation interdite, NNO) — b6b149a (+ routes projets/suivi, acces.ts, transaction.ts)
+- [x] 4. RBAC et menus, profil Consultation, lecture sectorielle — 69ba0b0
 - [ ] 5. Écran de mise à jour, détail d'une mise à jour, arrêté semestriel automatique
 - [ ] 6. Tableau de bord : filtre semestre, KPI FVC, indicateurs de suivi, dormants
 - [ ] 7. Notifications : panneau cliquable, rappel J-30, alerte dormant
