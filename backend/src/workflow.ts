@@ -135,6 +135,11 @@ export function libelleEtatProjet(statut: StatutRegistre, soumis: boolean): stri
 // =============================================================================
 // Workflow 2 — mise à jour libre
 // =============================================================================
+import {
+  calculerLignes, financementsEgaux, localisationsEgales,
+  type LigneFinancement, type LigneFinancementMaj, type Localisations,
+} from './financement.js';
+
 export type StatutMaj = 'brouillon' | 'publiee' | 'en_attente_entite' | 'en_attente_dso' | 'validee' | 'rejetee';
 export type ActionMaj = 'soumettre' | 'valider-entite' | 'valider-dso' | 'rejeter';
 
@@ -146,11 +151,14 @@ export const CHAMPS_LIBRES = [
   'partenaire_execution', 'programme', 'resultats_attendus', 'recommandations', 'sources_biblio',
 ] as const;
 // Soumis à validation (entité puis DSO) : alimentent les KPI ou une obligation réglementaire.
-// decaissement_periode s'ajoute au cumul décaissé ; les MRV sont portés par indicateurs_mrv.
+//  • financements : liste complète des bailleurs (lot B) ; le décaissement de la période
+//    de chaque ligne s'ajoute à son cumul ;
+//  • localisations : provinces et parts (%), ou « National » ;
+//  • les MRV sont portés par indicateurs_mrv.
 export const CHAMPS_VALIDES = [
-  'montant_engage', 'montant_approuve', 'decaissement_periode',
-  'statut_projet', 'pipeline', 'bailleur_id', 'est_fvc', 'est_redd',
-  'secteur_id', 'localisation_id', 'type_action',
+  'financements', 'localisations',
+  'statut_projet', 'pipeline', 'est_fvc', 'est_redd',
+  'secteur_id', 'type_action',
 ] as const;
 export const CHAMPS_MRV = ['co2_evite_tco2', 'superficie_ha', 'beneficiaires_directs', 'beneficiaires_femmes'] as const;
 
@@ -172,8 +180,14 @@ export function calculerTypeMaj(
 ): 'libre' | 'soumise' {
   for (const c of CHAMPS_VALIDES) {
     if (!(c in proposees) || proposees[c] === undefined) continue;
-    if (c === 'decaissement_periode') {
-      if (Number(proposees[c]) > 0) return 'soumise';
+    if (c === 'financements') {
+      const propose = proposees[c] as LigneFinancementMaj[];
+      const actuel = (courant.financements ?? []) as LigneFinancement[];
+      if (!financementsEgaux(calculerLignes(propose, actuel), actuel)) return 'soumise';
+      continue;
+    }
+    if (c === 'localisations') {
+      if (!localisationsEgales(proposees[c] as Localisations, courant.localisations as Localisations)) return 'soumise';
       continue;
     }
     if (!egal(proposees[c], courant[c])) return 'soumise';

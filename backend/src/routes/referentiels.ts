@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { query } from '../db.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
+import { journaliser } from '../audit.js';
+import { avecTransaction } from '../transaction.js';
 
 export const referentielsRouter = Router();
 
@@ -256,4 +258,53 @@ referentielsRouter.delete('/provinces/:id', authenticate, requirePermission(PERM
     }
     throw e;
   }
+});
+
+// =============================================================================
+// Taux de change d'affichage (lot B). Les montants restent saisis et stockés en USD ;
+// ces taux ne servent qu'à l'affichage en XAF ou en EUR. EUR/XAF est une parité fixe
+// (655,957) : seul le taux USD/XAF est saisi. Historique conservé (pas de suppression).
+// =============================================================================
+const tauxSchema = z.object({
+  devise: z.literal('USD'),
+  xaf_par_unite: z.number().positive().max(100000),
+  date_effet: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  source: z.string().trim().min(3).max(200),
+});
+
+referentielsRouter.get('/taux', authenticate, requirePermission(PERM), async (_req, res) => {
+  const rows = await query(
+    `SELECT t.id, t.devise, t.xaf_par_unite::float8 AS xaf_par_unite, to_char(t.date_effet, 'YYYY-MM-DD') AS date_effet,
+            t.source, u.prenom || ' ' || u.nom AS saisi_par_nom, t.cree_le
+       FROM taux_change t LEFT JOIN utilisateurs u ON u.id = t.saisi_par
+      ORDER BY t.devise, t.date_effet DESC`,
+  );
+  res.json({ items: rows });
+});
+
+referentielsRouter.post('/taux', authenticate, requirePermission(PERM), async (req, res) => {
+  const parsed = tauxSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Taux invalide : devise USD, taux positif, date AAAA-MM-JJ et source obligatoires.' });
+    return;
+  }
+  const d = parsed.data;
+  await avecTransaction(res, req.user, async (client, acteur) => {
+    const r = await client.query(
+      `INSERT INTO taux_change (devise, xaf_par_unite, date_effet, source, saisi_par)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (devise, date_effet) DO NOTHING
+       RETURNING id`,
+      [d.devise, d.xaf_par_unite, d.date_effet, d.source, acteur.id],
+    );
+    if (!r.rows[0]) {
+      res.status(409).json({ error: 'Un taux existe déjà pour cette date.' });
+      return;
+    }
+    await journaliser(client, {
+      table: 'taux_change', enregistrementId: String(r.rows[0].id), action: 'CREATION', utilisateurId: acteur.id,
+      details: d,
+    });
+    res.status(201).json({ taux: { id: r.rows[0].id, ...d } });
+  });
 });

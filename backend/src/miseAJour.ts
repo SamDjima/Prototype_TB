@@ -8,6 +8,20 @@
 import type { PoolClient } from 'pg';
 import { journaliser } from './audit.js';
 import { CHAMPS_LIBRES, CHAMPS_MRV, CHAMPS_VALIDES, nnoEstRequise } from './workflow.js';
+import {
+  calculerLignes, controlerFinancements, controlerLocalisations, ecrireFinancements, ecrireLocalisations,
+  lireFinancements, lireLocalisations,
+  type LigneFinancement, type LigneFinancementMaj, type Localisations,
+} from './financement.js';
+
+type Executeur = Pick<PoolClient, 'query'>;
+
+// Le FVC/GCF figure-t-il parmi ces bailleurs ? (NNO exigée, principal ou cofinanceur — §9.)
+export async function nnoRequisePourBailleurs(db: Executeur, bailleurIds: number[]): Promise<boolean> {
+  if (bailleurIds.length === 0) return false;
+  const { rows } = await db.query(`SELECT code FROM bailleurs WHERE id = ANY($1::int[])`, [bailleurIds]);
+  return rows.some((r) => nnoEstRequise(r.code));
+}
 
 export class ErreurMetier extends Error {
   constructor(public readonly code: number, message: string) {
@@ -15,11 +29,13 @@ export class ErreurMetier extends Error {
   }
 }
 
-// Colonnes projet lisibles pour comparaison / application.
+// Colonnes projet lisibles pour comparaison / application. Totaux, bailleur principal et
+// province principale sont des valeurs calculées (lecture seule) ; financements et
+// localisations sont lus dans leurs tables.
 const COLONNES_PROJET = [
   ...CHAMPS_LIBRES.filter((c) => c !== 'date_debut' && c !== 'date_fin_prevue'),
-  'montant_engage', 'montant_approuve', 'montant_decaisse',
-  'statut_projet', 'pipeline', 'bailleur_id', 'est_fvc', 'est_redd', 'secteur_id', 'localisation_id', 'type_action',
+  'montant_engage', 'montant_approuve', 'montant_decaisse', 'bailleur_id', 'localisation_id',
+  'statut_projet', 'pipeline', 'est_fvc', 'est_redd', 'secteur_id', 'type_action',
   ...CHAMPS_MRV,
   'nno_requise', 'nno_validee',
 ];
@@ -33,7 +49,11 @@ export async function lireValeursProjet(client: PoolClient, projetId: string, ve
     [projetId],
   );
   if (!rows[0]) throw new ErreurMetier(404, 'Projet introuvable.');
-  return rows[0];
+  return {
+    ...rows[0],
+    financements: await lireFinancements(client, projetId),
+    localisations: await lireLocalisations(client, projetId),
+  };
 }
 
 // Contrôles de cohérence d'une proposition au regard des valeurs courantes validées.
@@ -42,12 +62,15 @@ export function controlerCoherence(
   mrv: Record<string, unknown> | null,
   courant: Record<string, unknown>,
 ): string | null {
-  const n = (k: string): number => Number(proposees[k] ?? courant[k] ?? 0);
-  const engage = n('montant_engage');
-  const approuve = n('montant_approuve');
-  const decaisse = Number(courant.montant_decaisse ?? 0) + Number(proposees.decaissement_periode ?? 0);
-  if (!(decaisse <= approuve && approuve <= engage)) {
-    return 'Montants incohérents : le cumul décaissé doit rester ≤ approuvé ≤ engagé.';
+  const lignesActuelles = (courant.financements ?? []) as LigneFinancement[];
+  const lignes = proposees.financements !== undefined
+    ? calculerLignes(proposees.financements as LigneFinancementMaj[], lignesActuelles)
+    : lignesActuelles;
+  const erreurFin = controlerFinancements(lignes, String(proposees.pipeline ?? courant.pipeline));
+  if (erreurFin) return erreurFin;
+  if (proposees.localisations !== undefined) {
+    const erreurLoc = controlerLocalisations(proposees.localisations as Localisations);
+    if (erreurLoc) return erreurLoc;
   }
   const debut = (proposees.date_debut ?? courant.date_debut) as string | null;
   const fin = (proposees.date_fin_prevue ?? courant.date_fin_prevue) as string | null;
@@ -100,30 +123,34 @@ export async function appliquerMiseAJour(
   }
 
   let nnoDevenueRequise = false;
+  let lignesAEcrire: LigneFinancement[] | null = null;
+  let localisationsAEcrire: Localisations | null = null;
   if (toutApplique) {
     for (const c of CHAMPS_VALIDES) {
-      if (proposees[c] === undefined) continue;
-      if (c === 'decaissement_periode') {
-        const periode = Number(proposees[c]);
-        if (periode > 0) set('montant_decaisse', Number(courant.montant_decaisse) + periode);
-        continue;
-      }
+      if (proposees[c] === undefined || c === 'financements' || c === 'localisations') continue;
       set(c, proposees[c]);
     }
-    // Changement de bailleur : la NNO redevient exigée si le nouveau bailleur y est soumis (§9).
-    if (proposees.bailleur_id !== undefined && proposees.bailleur_id !== courant.bailleur_id) {
-      const b = await client.query(`SELECT code FROM bailleurs WHERE id = $1`, [proposees.bailleur_id]);
-      const requise = nnoEstRequise(b.rows[0]?.code);
+    // Bailleurs : la NNO redevient exigée dès que le FVC/GCF figure parmi eux, principal ou
+    // cofinanceur (§9) ; la validation est refusée tant que la NNO n'est pas validée.
+    if (proposees.financements !== undefined) {
+      const lignes = calculerLignes(proposees.financements as LigneFinancementMaj[], courant.financements as LigneFinancement[]);
+      const requise = await nnoRequisePourBailleurs(client, lignes.map((l) => l.bailleur_id));
       if (requise && !courant.nno_validee) {
         throw new ErreurMetier(
           409,
-          'Le nouveau bailleur exige une lettre de non-objection (NNO) : déposez et validez la NNO du projet avant de valider cette mise à jour.',
+          'Le FVC/GCF figure parmi les bailleurs : déposez et validez la lettre de non-objection (NNO) du projet avant de valider cette mise à jour.',
         );
       }
       if (requise !== Boolean(courant.nno_requise)) {
         set('nno_requise', requise);
         nnoDevenueRequise = requise;
       }
+      avant.financements = courant.financements;
+      lignesAEcrire = lignes;
+    }
+    if (proposees.localisations !== undefined) {
+      avant.localisations = courant.localisations;
+      localisationsAEcrire = proposees.localisations as Localisations;
     }
     for (const c of CHAMPS_MRV) {
       if (mrv && mrv[c] !== null && mrv[c] !== undefined) set(c, mrv[c]);
@@ -134,6 +161,8 @@ export async function appliquerMiseAJour(
     vals.push(maj.projet_id);
     await client.query(`UPDATE projets SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals);
   }
+  if (lignesAEcrire) await ecrireFinancements(client, maj.projet_id, lignesAEcrire);
+  if (localisationsAEcrire) await ecrireLocalisations(client, maj.projet_id, localisationsAEcrire);
   if (toutApplique) await client.query(`UPDATE indicateurs_mrv SET verifie = TRUE WHERE mise_a_jour_id = $1`, [maj.id]);
   await client.query(
     `UPDATE mises_a_jour SET valeurs_avant = $1, date_application = now() WHERE id = $2`,

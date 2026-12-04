@@ -11,6 +11,7 @@
 import type { PoolClient } from 'pg';
 import { pool } from './db.js';
 import { journaliser } from './audit.js';
+import { SQL_FINANCEMENTS_JSON, SQL_LOCALISATIONS_JSON } from './financement.js';
 import {
   dateArrete, debutSemestre, etatALArrete, libelleSemestre, semestreDe, semestrePrecedent, type Semestre,
 } from './workflow.js';
@@ -44,7 +45,9 @@ export async function executerArrete(
             (SELECT i.etat FROM instantanes_semestriels i
               WHERE i.projet_id = p.id AND i.annee = $3 AND i.semestre = $4) AS etat_precedent,
             EXISTS (SELECT 1 FROM instantanes_semestriels i
-              WHERE i.projet_id = p.id AND i.annee = $5 AND i.semestre = $6) AS deja
+              WHERE i.projet_id = p.id AND i.annee = $5 AND i.semestre = $6) AS deja,
+            ${SQL_FINANCEMENTS_JSON} AS financements,
+            (${SQL_LOCALISATIONS_JSON})->'provinces' AS localisations, p.est_national
        FROM projets p
       WHERE p.statut_registre = 'Actif'
         AND (p.date_publication IS NULL OR p.date_publication::date <= $2::date)
@@ -67,13 +70,13 @@ export async function executerArrete(
          (projet_id, annee, semestre, date_arrete, statut_projet, pipeline,
           montant_engage, montant_approuve, montant_decaisse, avancement_pct,
           co2_evite_tco2, superficie_ha, beneficiaires_directs, beneficiaires_femmes,
-          nb_maj_validees, etat)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+          nb_maj_validees, etat, financements, localisations, est_national)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
        ON CONFLICT (projet_id, annee, semestre) DO NOTHING`,
       [p.id, s.annee, s.semestre, fin, p.statut_projet, p.pipeline,
        p.montant_engage, p.montant_approuve, p.montant_decaisse, p.avancement_pct,
        p.co2_evite_tco2, p.superficie_ha, p.beneficiaires_directs, p.beneficiaires_femmes,
-       p.nb_maj, etat],
+       p.nb_maj, etat, JSON.stringify(p.financements), JSON.stringify(p.localisations), p.est_national],
     );
     crees += r.rowCount ?? 0;
   }

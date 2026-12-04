@@ -20,9 +20,15 @@ import {
 import { notifierDecision, synchroniserValidations } from '../notifications.js';
 import { avecTransaction } from '../transaction.js';
 import {
+  SQL_FINANCEMENTS_JSON, SQL_LOCALISATIONS_JSON,
+  controlerFinancements, controlerLocalisations, ecrireFinancements, ecrireLocalisations,
+  ligneFinancementSchema, lireFinancements, localisationsSchema,
+  type LigneFinancement, type Localisations,
+} from '../financement.js';
+import { nnoRequisePourBailleurs } from '../miseAJour.js';
+import {
   MOTIF_MIN,
   libelleEtatProjet,
-  nnoEstRequise,
   verifierTransitionProjet,
   type ActionProjet,
   type StatutRegistre,
@@ -62,12 +68,13 @@ const COLONNES_REGISTRE = `
   to_char(p.date_debut, 'YYYY-MM-DD')      AS date_debut,
   to_char(p.date_fin_prevue, 'YYYY-MM-DD') AS date_fin_prevue,
   ${SQL_PROLONGE} AS prolonge,
-  es.etat AS etat_suivi`;
+  es.etat AS etat_suivi,
+  p.est_national, ${SQL_FINANCEMENTS_JSON} AS financements, ${SQL_LOCALISATIONS_JSON} AS localisations`;
 
 const JOINTURES_REGISTRE = `
   FROM projets p
   JOIN secteurs s     ON s.id = p.secteur_id
-  JOIN localisation l ON l.id = p.localisation_id
+  LEFT JOIN localisation l ON l.id = p.localisation_id
   JOIN institutions i ON i.id = p.institution_id
   LEFT JOIN bailleurs b ON b.id = p.bailleur_id
   LEFT JOIN v_projets_etat_suivi es ON es.projet_id = p.id`;
@@ -134,7 +141,8 @@ projetsRouter.get('/dataset', authenticate, requirePermission('dashboard:read'),
             to_char(p.date_publication, 'YYYY-MM-DD') AS date_publication,
             to_char(p.date_fin_prevue, 'YYYY-MM-DD') AS date_fin_prevue, ${SQL_PROLONGE} AS prolonge,
             s.nom AS secteur, s.couleur AS secteur_couleur, b.code AS bailleur, l.province,
-            es.etat AS etat_suivi
+            es.etat AS etat_suivi, p.est_national,
+            ${SQL_FINANCEMENTS_JSON} AS financements, ${SQL_LOCALISATIONS_JSON} AS localisations
        ${JOINTURES_REGISTRE}
       WHERE ${where}
       ORDER BY p.code_projet`,
@@ -157,7 +165,8 @@ projetsRouter.get('/dataset', authenticate, requirePermission('dashboard:read'),
   const instantanes = await query(
     `SELECT i.projet_id, i.annee, i.semestre, i.etat, i.nb_maj_validees,
             i.montant_engage, i.montant_approuve, i.montant_decaisse, i.avancement_pct,
-            i.co2_evite_tco2, i.superficie_ha, i.beneficiaires_directs
+            i.co2_evite_tco2, i.superficie_ha, i.beneficiaires_directs,
+            i.financements, i.localisations, i.est_national
        FROM instantanes_semestriels i JOIN projets p ON p.id = i.projet_id
       WHERE ${where3}
       ORDER BY i.annee, i.semestre`,
@@ -189,10 +198,11 @@ projetsRouter.get('/:id', authenticate, requirePermission('registre:read'), asyn
             ${SQL_PROLONGE} AS prolonge,
             es.etat AS etat_suivi,
             to_char(p.date_debut, 'YYYY-MM-DD')      AS date_debut,
-            to_char(p.date_fin_prevue, 'YYYY-MM-DD') AS date_fin_prevue
+            to_char(p.date_fin_prevue, 'YYYY-MM-DD') AS date_fin_prevue,
+            ${SQL_FINANCEMENTS_JSON} AS financements, ${SQL_LOCALISATIONS_JSON} AS localisations
        FROM projets p
        JOIN secteurs s      ON s.id = p.secteur_id
-       JOIN localisation l  ON l.id = p.localisation_id
+       LEFT JOIN localisation l  ON l.id = p.localisation_id
        JOIN institutions i  ON i.id = p.institution_id
        LEFT JOIN bailleurs b      ON b.id = p.bailleur_id
        LEFT JOIN utilisateurs ua  ON ua.id = p.cree_par
@@ -246,13 +256,12 @@ const champsProjet = {
   statut_projet: z.enum(['Idée', 'Concept note', 'En recherche', 'Approuvé', 'En cours', 'Clôturé']),
   type_action: z.enum(['Adaptation', 'Atténuation', 'Transversal']).nullable().optional(),
   secteur_id: z.number().int().positive(),
-  bailleur_id: z.number().int().positive().nullable().optional(),
-  localisation_id: z.number().int().positive(),
+  // Cofinancement (lot B) : une ligne par bailleur, un principal ; montants en USD.
+  financements: z.array(ligneFinancementSchema).max(20),
+  // Provinces et parts (%), ou « National ».
+  localisations: localisationsSchema,
   est_fvc: z.boolean().optional(),
   est_redd: z.boolean().optional(),
-  montant_engage: z.number().nonnegative().optional(),
-  montant_approuve: z.number().nonnegative().optional(),
-  montant_decaisse: z.number().nonnegative().optional(),
   annee_declaration: z.number().int().min(2015).max(2100).optional(),
   date_debut: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   date_fin_prevue: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
@@ -278,12 +287,18 @@ const brouillonSchema = z.object(champsProjet).partial();
 
 type DonneesProjet = Partial<z.infer<typeof creationSchema>>;
 
+// Colonnes de `projets` saisies directement (financements et localisations ont leurs tables).
+const CHAMPS_TABLES_FILLES = new Set(['financements', 'localisations']);
+
 function controlerProjet(d: DonneesProjet): string | null {
-  if (d.pipeline === 'actif_finance' && !d.bailleur_id) return 'Un projet du pipeline actif (financé) doit avoir un bailleur.';
-  const engage = d.montant_engage ?? 0;
-  const approuve = d.montant_approuve ?? 0;
-  const decaisse = d.montant_decaisse ?? 0;
-  if (!(decaisse <= approuve && approuve <= engage)) return 'Les montants doivent vérifier : décaissé ≤ approuvé ≤ engagé.';
+  if (d.financements) {
+    const e = controlerFinancements(d.financements as LigneFinancement[], d.pipeline);
+    if (e) return e;
+  }
+  if (d.localisations) {
+    const e = controlerLocalisations(d.localisations as Localisations);
+    if (e) return e;
+  }
   if (d.date_debut && d.date_fin_prevue && d.date_fin_prevue < d.date_debut) {
     return 'La date de fin prévisionnelle doit être postérieure à la date de début.';
   }
@@ -299,11 +314,8 @@ async function controlerValidateurDesigne(client: PoolClient, id: string | null 
   return (r.rowCount ?? 0) > 0;
 }
 
-async function nnoRequisePour(client: PoolClient, bailleurId: number | null | undefined): Promise<boolean> {
-  if (!bailleurId) return false;
-  const b = await client.query(`SELECT code FROM bailleurs WHERE id = $1`, [bailleurId]);
-  return nnoEstRequise(b.rows[0]?.code);
-}
+const nnoRequisePour = (client: PoolClient, lignes: LigneFinancement[]): Promise<boolean> =>
+  nnoRequisePourBailleurs(client, lignes.map((l) => l.bailleur_id));
 
 // POST /api/projets — déclare un projet (Brouillon, dans l'entité du déclarant).
 projetsRouter.post('/', authenticate, requirePermission('projet:create'), async (req, res) => {
@@ -336,24 +348,25 @@ projetsRouter.post('/', authenticate, requirePermission('projet:create'), async 
       res.status(400).json({ error: 'Le validateur désigné doit être un validateur actif de votre entité.' });
       return;
     }
-    const nnoRequise = await nnoRequisePour(client, d.bailleur_id);
+    const nnoRequise = await nnoRequisePour(client, d.financements);
     const { rows } = await client.query(
       `INSERT INTO projets
         (code_projet, nom, description, pipeline, statut_projet, statut_registre, type_action,
-         secteur_id, bailleur_id, localisation_id, institution_id, cree_par, validateur_designe_id,
+         secteur_id, bailleur_id, institution_id, cree_par, validateur_designe_id,
          referent_nom, referent_tel, referent_email, beneficiaire,
-         est_fvc, est_redd, montant_engage, montant_approuve, montant_decaisse, annee_declaration,
+         est_fvc, est_redd, annee_declaration,
          programme, code_partenaire, partenaire_execution, nno_requise,
          date_debut, date_fin_prevue, resultats_attendus, recommandations, sources_biblio)
-       VALUES ($1,$2,$3,$4,$5,'Brouillon',$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,
-               $23,$24,$25,$26,$27,$28,$29,$30,$31)
+       VALUES ($1,$2,$3,$4,$5,'Brouillon',$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,
+               $19,$20,$21,$22,$23,$24,$25,$26,$27)
        RETURNING id, code_projet, nom, statut_registre`,
       [
         d.code_projet, d.nom, d.description ?? null, d.pipeline, d.statut_projet, d.type_action ?? null,
-        d.secteur_id, d.bailleur_id ?? null, d.localisation_id, acteur.institution_id, acteur.id,
+        // Bailleur principal posé dès l'insertion (contrainte pipeline actif), puis recalculé.
+        d.secteur_id, d.financements.find((l) => l.principal)?.bailleur_id ?? null, acteur.institution_id, acteur.id,
         d.validateur_designe_id ?? null,
         d.referent_nom ?? null, d.referent_tel ?? null, d.referent_email ?? null, d.beneficiaire ?? null,
-        d.est_fvc ?? false, d.est_redd ?? false, d.montant_engage ?? 0, d.montant_approuve ?? 0, d.montant_decaisse ?? 0,
+        d.est_fvc ?? false, d.est_redd ?? false,
         d.annee_declaration ?? new Date().getFullYear(),
         d.programme ?? null, d.code_partenaire, d.partenaire_execution ?? null, nnoRequise,
         d.date_debut ?? null, d.date_fin_prevue ?? null,
@@ -361,9 +374,12 @@ projetsRouter.post('/', authenticate, requirePermission('projet:create'), async 
       ],
     );
     const projet = rows[0];
+    await ecrireFinancements(client, projet.id, d.financements);
+    await ecrireLocalisations(client, projet.id, d.localisations);
     await journaliser(client, {
       table: 'projets', enregistrementId: projet.id, action: 'CREATION', utilisateurId: acteur.id,
-      nouveauStatut: 'Brouillon', details: { nom: projet.nom, code_projet: projet.code_projet },
+      nouveauStatut: 'Brouillon',
+      details: { nom: projet.nom, code_projet: projet.code_projet, financements: d.financements, localisations: d.localisations },
     });
     res.status(201).json({ projet: { ...projet, nno_requise: nnoRequise } });
   });
@@ -391,8 +407,7 @@ projetsRouter.put('/:id/brouillon', authenticate, requirePermission('projet:crea
     const fusion = { ...p, ...d } as DonneesProjet;
     const incoherence = controlerProjet({
       ...fusion,
-      montant_engage: Number(fusion.montant_engage), montant_approuve: Number(fusion.montant_approuve),
-      montant_decaisse: Number(fusion.montant_decaisse),
+      financements: (d.financements as LigneFinancement[] | undefined) ?? await lireFinancements(client, p.id),
       date_debut: fusion.date_debut ? String(fusion.date_debut).slice(0, 10) : null,
       date_fin_prevue: fusion.date_fin_prevue ? String(fusion.date_fin_prevue).slice(0, 10) : null,
     });
@@ -404,21 +419,27 @@ projetsRouter.put('/:id/brouillon', authenticate, requirePermission('projet:crea
       res.status(400).json({ error: 'Le validateur désigné doit être un validateur actif de votre entité.' });
       return;
     }
-    const cols = Object.keys(champsProjet).filter((c) => d[c] !== undefined);
-    if (d.bailleur_id !== undefined) {
-      d.nno_requise = await nnoRequisePour(client, d.bailleur_id as number | null);
+    const cols = Object.keys(champsProjet).filter((c) => d[c] !== undefined && !CHAMPS_TABLES_FILLES.has(c));
+    if (d.financements !== undefined) {
+      d.nno_requise = await nnoRequisePour(client, d.financements as LigneFinancement[]);
       cols.push('nno_requise');
     }
-    if (cols.length === 0) {
+    if (cols.length === 0 && d.financements === undefined && d.localisations === undefined) {
       res.status(400).json({ error: 'Aucun champ à mettre à jour.' });
       return;
     }
     const vals = cols.map((c) => d[c] ?? null);
     vals.push(p.id);
-    await client.query(`UPDATE projets SET ${cols.map((c, i) => `${c} = $${i + 1}`).join(', ')} WHERE id = $${vals.length}`, vals);
+    if (cols.length > 0) {
+      await client.query(`UPDATE projets SET ${cols.map((c, i) => `${c} = $${i + 1}`).join(', ')} WHERE id = $${vals.length}`, vals);
+    }
+    if (d.financements !== undefined) await ecrireFinancements(client, p.id, d.financements as LigneFinancement[]);
+    if (d.localisations !== undefined) await ecrireLocalisations(client, p.id, d.localisations as Localisations);
     await journaliser(client, {
       table: 'projets', enregistrementId: p.id, action: 'MODIFICATION', utilisateurId: acteur.id,
-      details: { champs: cols, origine: 'brouillon' },
+      details: {
+        champs: [...cols, ...[...CHAMPS_TABLES_FILLES].filter((c) => d[c] !== undefined)], origine: 'brouillon',
+      },
     });
     res.json({ projet: { id: p.id } });
   });
@@ -561,8 +582,7 @@ projetsRouter.post('/:id/transition', authenticate, async (req, res) => {
 // Corrections exceptionnelles (Administrateur, sur erreur documentée — §9)
 // =============================================================================
 const EDITABLES_ADMIN = [
-  'code_projet', 'nom', 'description', 'statut_projet', 'pipeline', 'type_action', 'secteur_id', 'bailleur_id',
-  'localisation_id', 'montant_engage', 'montant_approuve', 'montant_decaisse', 'avancement_pct',
+  'code_projet', 'nom', 'description', 'statut_projet', 'pipeline', 'type_action', 'secteur_id', 'avancement_pct',
   'date_debut', 'date_fin_prevue', 'programme', 'code_partenaire', 'partenaire_execution', 'bailleur_principal',
   'resultats_attendus', 'recommandations', 'sources_biblio', 'est_fvc', 'est_redd',
 ];
@@ -575,11 +595,8 @@ const editSchema = z.object({
   pipeline: z.enum(['actif_finance', 'amont_non_finance']).optional(),
   type_action: z.enum(['Adaptation', 'Atténuation', 'Transversal']).nullable().optional(),
   secteur_id: z.number().int().positive().optional(),
-  bailleur_id: z.number().int().positive().nullable().optional(),
-  localisation_id: z.number().int().positive().optional(),
-  montant_engage: z.number().nonnegative().optional(),
-  montant_approuve: z.number().nonnegative().optional(),
-  montant_decaisse: z.number().nonnegative().optional(),
+  financements: z.array(ligneFinancementSchema).max(20).optional(),
+  localisations: localisationsSchema.optional(),
   avancement_pct: z.number().min(0).max(100).optional(),
   date_debut: z.string().nullable().optional(),
   date_fin_prevue: z.string().nullable().optional(),
@@ -601,7 +618,7 @@ projetsRouter.put('/:id', authenticate, requirePermission('projet:edit:all'), as
   }
   const d = parsed.data as Record<string, unknown>;
   const cols = EDITABLES_ADMIN.filter((c) => d[c] !== undefined);
-  if (cols.length === 0) {
+  if (cols.length === 0 && d.financements === undefined && d.localisations === undefined) {
     res.status(400).json({ error: 'Aucun champ à mettre à jour.' });
     return;
   }
@@ -611,17 +628,35 @@ projetsRouter.put('/:id', authenticate, requirePermission('projet:edit:all'), as
       res.status(404).json({ error: 'Projet introuvable.' });
       return;
     }
-    const avant = Object.fromEntries(cols.map((c) => [c, cur.rows[0][c]]));
+    const lignes = d.financements as LigneFinancement[] | undefined;
+    const incoherence = controlerProjet({
+      pipeline: (d.pipeline ?? cur.rows[0].pipeline) as DonneesProjet['pipeline'],
+      financements: lignes ?? await lireFinancements(client, String(req.params.id)),
+      localisations: d.localisations as Localisations | undefined,
+    });
+    if (incoherence) {
+      res.status(400).json({ error: incoherence });
+      return;
+    }
+    const avant: Record<string, unknown> = Object.fromEntries(cols.map((c) => [c, cur.rows[0][c]]));
     const vals = cols.map((c) => d[c]);
-    if (d.bailleur_id !== undefined) {
+    if (lignes) {
+      avant.financements = await lireFinancements(client, String(req.params.id));
       cols.push('nno_requise');
-      vals.push(await nnoRequisePour(client, d.bailleur_id as number | null));
+      vals.push(await nnoRequisePour(client, lignes));
     }
     vals.push(req.params.id);
-    await client.query(`UPDATE projets SET ${cols.map((c, i) => `${c} = $${i + 1}`).join(', ')} WHERE id = $${vals.length}`, vals);
+    if (cols.length > 0) {
+      await client.query(`UPDATE projets SET ${cols.map((c, i) => `${c} = $${i + 1}`).join(', ')} WHERE id = $${vals.length}`, vals);
+    }
+    if (lignes) await ecrireFinancements(client, String(req.params.id), lignes);
+    if (d.localisations) await ecrireLocalisations(client, String(req.params.id), d.localisations as Localisations);
     await journaliser(client, {
       table: 'projets', enregistrementId: String(req.params.id), action: 'CORRECTION', utilisateurId: acteur.id,
-      details: { motif: d.motif, champs: cols, avant, apres: Object.fromEntries(cols.map((c, i) => [c, vals[i]])) },
+      details: {
+        motif: d.motif, champs: cols, avant,
+        apres: { ...Object.fromEntries(cols.map((c, i) => [c, vals[i]])), financements: lignes, localisations: d.localisations },
+      },
     });
     res.json({ projet: { id: req.params.id } });
   });

@@ -62,7 +62,7 @@ export async function raccourciDso(db: Executeur, institutionId: string, auteurI
 // Périmètre de lecture des projets — renvoie une condition SQL (alias `a`) et
 // ajoute ses paramètres à `params`.
 //   • tous (Admin, DSO, DG)  : tout le registre, sauf les brouillons non soumis d'autrui ;
-//   • bailleur               : projets actifs qu'il finance ;
+//   • bailleur               : projets actifs qu'il finance ou cofinance ;
 //   • consultation           : projets actifs (registre en lecture seule) ;
 //   • membres d'entité       : projets de leur entité (brouillons d'autrui exclus)
 //                              + option « lecture sectorielle » (projets actifs de leurs secteurs).
@@ -82,8 +82,11 @@ export function perimetreProjets(user: Pick<AuthUser, 'id' | 'role'>, params: un
                                      AND ${a}.cree_par IS DISTINCT FROM ${me})`;
   if (hasPermission(user.role, 'registre:read:all')) return sansBrouillonsAutrui;
   if (hasPermission(user.role, 'registre:read:bailleur')) {
+    // Projets qu'il finance ou COFINANCE (lot B, §9).
     return `(${a}.statut_registre = 'Actif'
-             AND ${a}.bailleur_id = (SELECT bailleur_id FROM utilisateurs WHERE id = ${me}))`;
+             AND EXISTS (SELECT 1 FROM projet_financements pf
+                          WHERE pf.projet_id = ${a}.id
+                            AND pf.bailleur_id = (SELECT bailleur_id FROM utilisateurs WHERE id = ${me})))`;
   }
   if (hasPermission(user.role, 'registre:read:own')) {
     return `((${a}.institution_id = (SELECT institution_id FROM utilisateurs WHERE id = ${me} AND actif)

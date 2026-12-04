@@ -21,6 +21,9 @@ import { notifierDecision, synchroniserValidations } from '../notifications.js';
 import { appliquerMiseAJour, controlerCoherence, lireValeursProjet } from '../miseAJour.js';
 import { avecTransaction } from '../transaction.js';
 import {
+  SQL_FINANCEMENTS_JSON, SQL_LOCALISATIONS_JSON, ligneFinancementMajSchema, localisationsSchema,
+} from '../financement.js';
+import {
   CHAMPS_MRV,
   MOTIF_MIN,
   calculerTypeMaj,
@@ -53,16 +56,14 @@ const valeursSchema = z
     recommandations: texte(4000),
     sources_biblio: texte(4000),
     // Soumis à validation
-    montant_engage: z.number().nonnegative().optional(),
-    montant_approuve: z.number().nonnegative().optional(),
-    decaissement_periode: z.number().nonnegative().optional(),
+    // Liste COMPLÈTE des bailleurs (ajout / retrait d'un cofinanceur, principal, montants).
+    financements: z.array(ligneFinancementMajSchema).max(20).optional(),
+    localisations: localisationsSchema.optional(),
     statut_projet: z.enum(['Idée', 'Concept note', 'En recherche', 'Approuvé', 'En cours', 'Clôturé']).optional(),
     pipeline: z.enum(['actif_finance', 'amont_non_finance']).optional(),
-    bailleur_id: z.number().int().positive().nullable().optional(),
     est_fvc: z.boolean().optional(),
     est_redd: z.boolean().optional(),
     secteur_id: z.number().int().positive().optional(),
-    localisation_id: z.number().int().positive().optional(),
     type_action: z.enum(['Adaptation', 'Atténuation', 'Transversal']).nullable().optional(),
   })
   .strict();
@@ -157,6 +158,7 @@ suiviRouter.get('/projets-suivables', authenticate, requirePermission('suivi:cre
   const rows = await query(
     `SELECT p.id, p.nom, p.code_projet, p.statut_projet, p.pipeline, p.type_action,
             p.secteur_id, p.localisation_id, p.bailleur_id, b.code AS bailleur_code, p.est_fvc, p.est_redd,
+            ${SQL_FINANCEMENTS_JSON} AS financements, ${SQL_LOCALISATIONS_JSON} AS localisations,
             p.montant_engage, p.montant_approuve, p.montant_decaisse, p.avancement_pct,
             p.co2_evite_tco2, p.superficie_ha, p.beneficiaires_directs, p.beneficiaires_femmes,
             p.description, p.beneficiaire, p.referent_nom, p.referent_tel, p.referent_email,
