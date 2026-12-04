@@ -1,5 +1,6 @@
 // Types partagés côté backend.
 
+// Miroir de l'énuméré SQL action_historique (db/schema.sql).
 export type action_historique =
   | 'CREATION'
   | 'MODIFICATION'
@@ -7,4 +8,7 @@ export type action_historique =
   | 'VALIDATION'
   | 'REJET'
   | 'SUPPRESSION'
-  | 'CONNEXION';
+  | 'CONNEXION'
+  | 'PUBLICATION'
+  | 'CORRECTION'
+  | 'ARRETE';

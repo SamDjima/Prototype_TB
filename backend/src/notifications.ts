@@ -1,171 +1,115 @@
 // =============================================================================
-// Moteur de notifications — Workflow 2 (suivi trimestriel)
-//  1. Rappels d'échéance J-30 / J-25 / J-15 avant date_limite (chargé de suivi + référent).
-//  2. Notifications de validation en attente (briefing §P4) :
-//     « soumis_point_focal » → points focaux de l'entité ; « soumis_dso » → profils DSO.
+// Notifications in-app — Feuille de route BIS.
+//  1. VALIDATION_REQUISE (§6, §7.2) : chaque dossier en attente est notifié à TOUS
+//     les validateurs actifs de l'entité (sauf l'auteur), ou à tous les DSO.
+//     Dès qu'un dossier change d'état, ses notifications sont retirées chez tous :
+//     le premier qui agit traite, les autres ne voient plus la demande.
+//  2. DECISION : l'auteur est informé d'une validation, d'une publication ou d'un rejet.
 //
-// Idempotent : jalons d'échéance via flags notif_jXX_envoyee + ON CONFLICT ;
-// notifications de validation via garde NOT EXISTS (et nettoyage des rapports déjà traités).
+// Idempotence : clé unique (destinataire, cle). La synchronisation des validations
+// est appelée dans la transaction de chaque action de workflow, puis par le
+// planificateur.
 // =============================================================================
+import type { PoolClient } from 'pg';
 import { pool } from './db.js';
-import { JALONS_NOTIFICATION, type Jalon } from './workflow.js';
 
-interface RapportEcheance {
-  id: string;
-  saisi_par: string | null;
-  referent_id: string | null;
-  projet_id: string;
-  projet_nom: string;
-  trimestre: string;
-  annee: number;
-  date_limite: string; // 'AAAA-MM-JJ' (forcé en texte par to_char)
-  jours_restants: number;
-  notif_j30_envoyee: boolean;
-  notif_j25_envoyee: boolean;
-  notif_j15_envoyee: boolean;
+// Dossiers « à valider » attendus : (cle, destinataire, ...). Source unique de vérité,
+// utilisée pour créer les notifications manquantes ET retirer les caduques.
+const SQL_VALIDATIONS_ATTENDUES = `
+  -- Nouveaux projets soumis à l'entité → validateurs de l'entité (sauf l'auteur)
+  SELECT 'valid:projet:' || p.id || ':entite' AS cle, u.id AS destinataire_id, p.id AS projet_id,
+         NULL::uuid AS mise_a_jour_id,
+         'Projet à valider — ' || p.code_projet AS titre,
+         'Le projet « ' || p.nom || ' » a été soumis par votre entité et attend une validation. '
+           || 'Tous les validateurs de l''entité sont notifiés : le premier qui agit traite le dossier.' AS message,
+         '/projets/' || p.id AS lien
+    FROM projets p
+    JOIN utilisateurs u ON u.institution_id = p.institution_id AND u.role = 'validateur' AND u.actif
+   WHERE p.statut_registre = 'Brouillon' AND p.date_soumission IS NOT NULL
+     AND u.id IS DISTINCT FROM p.cree_par
+  UNION ALL
+  -- Projets au niveau national → DSO
+  SELECT 'valid:projet:' || p.id || ':' || replace(p.statut_registre::text, ' ', '_'), u.id, p.id, NULL::uuid,
+         CASE p.statut_registre
+           WHEN 'Validé nat.'    THEN 'Projet à intégrer au registre — ' || p.code_projet
+           WHEN 'En attente NNO' THEN 'NNO attendue — ' || p.code_projet
+           ELSE 'Projet à valider (DSO) — ' || p.code_projet END,
+         'Le projet « ' || p.nom || ' » attend une action du DSO ('
+           || p.statut_registre::text
+           || CASE WHEN p.sans_validation_entite THEN ', sans validation entité' ELSE '' END || ').',
+         '/projets/' || p.id
+    FROM projets p
+    JOIN utilisateurs u ON u.role = 'dso' AND u.actif
+   WHERE p.statut_registre IN ('Validé tech.', 'En attente NNO', 'Validé nat.')
+  UNION ALL
+  -- Mises à jour en attente de l'entité → validateurs de l'entité (sauf l'auteur)
+  SELECT 'valid:maj:' || m.id || ':entite', u.id, p.id, m.id,
+         'Mise à jour à valider — ' || p.code_projet,
+         'Une mise à jour du projet « ' || p.nom || ' » (date d''effet '
+           || to_char(m.date_effet, 'DD/MM/YYYY') || ') attend la validation de l''entité.',
+         '/suivi/' || m.id
+    FROM mises_a_jour m
+    JOIN projets p ON p.id = m.projet_id
+    JOIN utilisateurs u ON u.institution_id = p.institution_id AND u.role = 'validateur' AND u.actif
+   WHERE m.statut = 'en_attente_entite' AND u.id IS DISTINCT FROM m.auteur_id
+  UNION ALL
+  -- Mises à jour en attente du DSO → DSO
+  SELECT 'valid:maj:' || m.id || ':dso', u.id, p.id, m.id,
+         'Mise à jour à valider (DSO) — ' || p.code_projet,
+         'Une mise à jour du projet « ' || p.nom || ' » attend la validation nationale'
+           || CASE WHEN m.sans_validation_entite THEN ' (sans validation entité).' ELSE '.' END,
+         '/suivi/' || m.id
+    FROM mises_a_jour m
+    JOIN projets p ON p.id = m.projet_id
+    JOIN utilisateurs u ON u.role = 'dso' AND u.actif
+   WHERE m.statut = 'en_attente_dso'`;
+
+// Aligne les notifications VALIDATION_REQUISE sur l'état réel des dossiers.
+export async function synchroniserValidations(client: PoolClient): Promise<number> {
+  await client.query(
+    `DELETE FROM notifications n
+      WHERE n.type = 'VALIDATION_REQUISE'
+        AND NOT EXISTS (SELECT 1 FROM (${SQL_VALIDATIONS_ATTENDUES}) a
+                         WHERE a.cle = n.cle AND a.destinataire_id = n.destinataire_id)`,
+  );
+  const ins = await client.query(
+    `INSERT INTO notifications (destinataire_id, type, cle, titre, message, lien, projet_id, mise_a_jour_id)
+     SELECT a.destinataire_id, 'VALIDATION_REQUISE', a.cle, a.titre, a.message, a.lien, a.projet_id, a.mise_a_jour_id
+       FROM (${SQL_VALIDATIONS_ATTENDUES}) a
+     ON CONFLICT (destinataire_id, cle) DO NOTHING`,
+  );
+  return ins.rowCount ?? 0;
 }
 
-// Colonne-drapeau d'un jalon. Le jalon provient d'une liste constante : pas d'injection.
-function colonneFlag(jalon: Jalon): string {
-  return `notif_j${jalon}_envoyee`;
+// Informe l'auteur d'une décision (validation, publication, rejet).
+export async function notifierDecision(
+  client: PoolClient,
+  params: {
+    destinataireId: string | null;
+    cle: string;
+    titre: string;
+    message: string;
+    lien: string;
+    projetId?: string | null;
+    miseAJourId?: string | null;
+  },
+): Promise<void> {
+  if (!params.destinataireId) return;
+  await client.query(
+    `INSERT INTO notifications (destinataire_id, type, cle, titre, message, lien, projet_id, mise_a_jour_id)
+     VALUES ($1, 'DECISION', $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (destinataire_id, cle) DO NOTHING`,
+    [params.destinataireId, params.cle, params.titre, params.message, params.lien,
+     params.projetId ?? null, params.miseAJourId ?? null],
+  );
 }
 
-// 'AAAA-MM-JJ' → 'JJ/MM/AAAA'
-function formaterDateFr(iso: string): string {
-  const [a, m, j] = iso.split('-');
-  return `${j}/${m}/${a}`;
-}
-
-function construireContenu(
-  r: RapportEcheance,
-  jalon: Jalon,
-  jours: number,
-): { titre: string; message: string; lien: string } {
-  const periode = `${r.trimestre} ${r.annee}`;
-  const dateFr = formaterDateFr(r.date_limite);
-  const pluriel = (n: number) => (Math.abs(n) > 1 ? 's' : '');
-
-  let echeance: string;
-  if (jours > 0) {
-    echeance = `Il reste ${jours} jour${pluriel(jours)} avant l'échéance du ${dateFr}.`;
-  } else if (jours === 0) {
-    echeance = `L'échéance est aujourd'hui (${dateFr}).`;
-  } else {
-    echeance = `L'échéance du ${dateFr} est dépassée de ${Math.abs(jours)} jour${pluriel(jours)}.`;
-  }
-
-  return {
-    titre: `Suivi ${periode} — rappel J-${jalon}`,
-    message: `Le rapport de suivi ${periode} du projet « ${r.projet_nom} » est en attente de validation. ${echeance}`,
-    lien: '/suivi',
-  };
-}
-
-// Scanne les rapports « brouillon » à échéance et crée les notifications dues.
-// Retourne le nombre de notifications effectivement créées.
+// Balayage complet (planificateur / déclenchement manuel).
 export async function executerMoteurNotifications(): Promise<number> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-
-    const { rows } = await client.query<RapportEcheance>(
-      `SELECT st.id, st.saisi_par, st.trimestre, st.annee,
-              to_char(st.date_limite, 'YYYY-MM-DD') AS date_limite,
-              (st.date_limite - CURRENT_DATE)        AS jours_restants,
-              st.notif_j30_envoyee, st.notif_j25_envoyee, st.notif_j15_envoyee,
-              p.id AS projet_id, p.nom AS projet_nom, p.referent_id
-         FROM suivi_trimestriel st
-         JOIN projets p ON p.id = st.projet_id
-        WHERE st.statut = 'brouillon'
-          AND st.date_limite IS NOT NULL
-          AND (NOT st.notif_j30_envoyee
-               OR NOT st.notif_j25_envoyee
-               OR NOT st.notif_j15_envoyee)
-        FOR UPDATE OF st`,
-    );
-
-    let creees = 0;
-
-    for (const r of rows) {
-      const jours = Number(r.jours_restants);
-      const dejaEnvoye: Record<Jalon, boolean> = {
-        30: r.notif_j30_envoyee,
-        25: r.notif_j25_envoyee,
-        15: r.notif_j15_envoyee,
-      };
-      // Destinataires distincts et non nuls : auteur de la saisie + référent du projet.
-      const destinataires = [
-        ...new Set([r.saisi_par, r.referent_id].filter((x): x is string => Boolean(x))),
-      ];
-
-      for (const jalon of JALONS_NOTIFICATION) {
-        if (dejaEnvoye[jalon]) continue;   // jalon déjà émis
-        if (jours > jalon) continue;       // jalon pas encore atteint
-
-        const { titre, message, lien } = construireContenu(r, jalon, jours);
-        for (const dest of destinataires) {
-          const ins = await client.query(
-            `INSERT INTO notifications
-               (destinataire_id, type, jalon, titre, message, lien, suivi_id, projet_id)
-             VALUES ($1, 'ECHEANCE_SUIVI', $2, $3, $4, $5, $6, $7)
-             ON CONFLICT (suivi_id, destinataire_id, jalon) DO NOTHING`,
-            [dest, jalon, titre, message, lien, r.id, r.projet_id],
-          );
-          creees += ins.rowCount ?? 0;
-        }
-
-        // Marque le jalon comme traité (même sans destinataire, pour ne pas rescanner indéfiniment).
-        await client.query(
-          `UPDATE suivi_trimestriel SET ${colonneFlag(jalon)} = TRUE WHERE id = $1`,
-          [r.id],
-        );
-      }
-    }
-
-    // --- Notifications de validation en attente (briefing §P4 : actives pour tous) -----
-    // Nettoyage : retire les notifications de validation devenues caduques (rapport validé/rejeté).
-    await client.query(
-      `DELETE FROM notifications
-        WHERE type = 'VALIDATION_REQUISE'
-          AND suivi_id IN (SELECT id FROM suivi_trimestriel WHERE statut NOT IN ('soumis_point_focal','soumis_dso'))`,
-    );
-
-    // Rapports « soumis_point_focal » → points focaux de l'entité porteuse du projet.
-    const pf = await client.query(
-      `INSERT INTO notifications (destinataire_id, type, titre, message, lien, suivi_id, projet_id)
-       SELECT u.id, 'VALIDATION_REQUISE',
-              'Rapport à réviser — ' || st.trimestre || ' ' || st.annee,
-              'Le rapport ' || st.trimestre || ' ' || st.annee || ' du projet « ' || p.nom ||
-                ' » attend votre révision (Point focal).',
-              '/suivi', st.id, p.id
-         FROM suivi_trimestriel st
-         JOIN projets p      ON p.id = st.projet_id
-         JOIN utilisateurs u ON u.role = 'point_focal' AND u.actif AND u.institution_id = p.institution_id
-        WHERE st.statut = 'soumis_point_focal'
-          AND NOT EXISTS (
-            SELECT 1 FROM notifications n
-             WHERE n.suivi_id = st.id AND n.destinataire_id = u.id AND n.type = 'VALIDATION_REQUISE')`,
-    );
-    creees += pf.rowCount ?? 0;
-
-    // Rapports « soumis_dso » → tous les profils DSO.
-    const dso = await client.query(
-      `INSERT INTO notifications (destinataire_id, type, titre, message, lien, suivi_id, projet_id)
-       SELECT u.id, 'VALIDATION_REQUISE',
-              'Rapport à valider (DSO) — ' || st.trimestre || ' ' || st.annee,
-              'Le rapport ' || st.trimestre || ' ' || st.annee || ' du projet « ' || p.nom ||
-                ' » attend la validation DSO.',
-              '/suivi', st.id, p.id
-         FROM suivi_trimestriel st
-         JOIN projets p      ON p.id = st.projet_id
-         JOIN utilisateurs u ON u.role = 'dso' AND u.actif
-        WHERE st.statut = 'soumis_dso'
-          AND NOT EXISTS (
-            SELECT 1 FROM notifications n
-             WHERE n.suivi_id = st.id AND n.destinataire_id = u.id AND n.type = 'VALIDATION_REQUISE')`,
-    );
-    creees += dso.rowCount ?? 0;
-
+    const creees = await synchroniserValidations(client);
     await client.query('COMMIT');
     return creees;
   } catch (err) {

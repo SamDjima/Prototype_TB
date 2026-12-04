@@ -1,5 +1,7 @@
 import { Router, type RequestHandler } from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
+import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { pool, query } from '../db.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
@@ -7,9 +9,22 @@ import { hasPermission } from '../rbac.js';
 import { journaliser } from '../audit.js';
 import { uploadNno, DOSSIER_NNO } from '../upload.js';
 import {
-  verifierTransition,
+  acteurWorkflow,
+  chargerActeur,
+  estMembreEntite,
+  masquerNnoInterne,
+  perimetreProjets,
+  raccourciDso,
+  type ActeurDb,
+} from '../acces.js';
+import { notifierDecision, synchroniserValidations } from '../notifications.js';
+import { avecTransaction } from '../transaction.js';
+import {
+  MOTIF_MIN,
+  libelleEtatProjet,
   nnoEstRequise,
-  type ActionWorkflow,
+  verifierTransitionProjet,
+  type ActionProjet,
   type StatutRegistre,
 } from '../workflow.js';
 
@@ -27,133 +42,151 @@ const gererUpload =
       next();
     });
 
-interface ProjetRow {
-  id: string;
-  code_projet: string;
-  nom: string;
-  pipeline: string;
-  statut_projet: string;
-  statut_registre: string;
-  secteur: string;
-  bailleur: string | null;
-  province: string;
-  montant_engage: string;
-  montant_approuve: string;
-  montant_decaisse: string;
-  partenaire_execution: string | null;
-  programme: string | null;
-  code_partenaire: string | null;
-  nno_requise: boolean;
-  nno_validee: boolean;
-  date_debut: string | null;
-  date_fin_prevue: string | null;
-  prolonge: boolean;      // une prolongation (motif « Prolongation projet ») figure au journal d'audit
-}
-
-// Sous-requête réutilisable : le projet a-t-il fait l'objet d'une prolongation (BLOC 3) ?
+// Sous-requête : le projet a-t-il fait l'objet d'une prolongation ?
 const SQL_PROLONGE = `EXISTS (
   SELECT 1 FROM historique h
    WHERE h.table_concernee = 'projets' AND h.enregistrement_id = p.id::text
      AND h.action = 'MODIFICATION' AND h.details->>'motif' = 'Prolongation projet'
 )`;
 
-// Construit le filtre de périmètre RBAC commun (lecture du registre).
-function perimetreRbac(role: string, userId: string): { where: string; params: unknown[] } {
-  const params: unknown[] = [];
-  let where = '';
-  if (hasPermission(role as never, 'registre:read:all')) {
-    // admin, dg, dso : aucun filtre.
-  } else if (hasPermission(role as never, 'registre:read:bailleur')) {
-    params.push(userId);
-    where = `p.bailleur_id = (SELECT bailleur_id FROM utilisateurs WHERE id = $${params.length})`;
-  } else if (hasPermission(role as never, 'registre:read:own')) {
-    params.push(userId);
-    where = `(p.referent_id = $${params.length}
-      OR p.institution_id = (SELECT institution_id FROM utilisateurs WHERE id = $${params.length}))`;
-  }
-  return { where, params };
-}
+// Colonnes communes du registre (aucun champ NNO interne).
+const COLONNES_REGISTRE = `
+  p.id, p.code_projet, p.nom, p.pipeline, p.statut_projet, p.statut_registre,
+  (p.date_soumission IS NOT NULL) AS soumis, p.sans_validation_entite,
+  p.type_action, p.annee_declaration, p.institution_id, i.nom AS institution_nom,
+  s.nom AS secteur, b.code AS bailleur, l.province,
+  p.montant_engage, p.montant_approuve, p.montant_decaisse, p.avancement_pct,
+  p.partenaire_execution, p.programme, p.code_partenaire,
+  p.nno_requise, p.nno_validee, (p.nno_fichier_pdf IS NOT NULL) AS nno_fournie,
+  p.est_fvc, p.est_redd, p.cree_par,
+  to_char(p.date_debut, 'YYYY-MM-DD')      AS date_debut,
+  to_char(p.date_fin_prevue, 'YYYY-MM-DD') AS date_fin_prevue,
+  ${SQL_PROLONGE} AS prolonge,
+  es.etat AS etat_suivi`;
 
-// GET /api/projets — registre filtré selon le périmètre RBAC.
+const JOINTURES_REGISTRE = `
+  FROM projets p
+  JOIN secteurs s     ON s.id = p.secteur_id
+  JOIN localisation l ON l.id = p.localisation_id
+  JOIN institutions i ON i.id = p.institution_id
+  LEFT JOIN bailleurs b ON b.id = p.bailleur_id
+  LEFT JOIN v_projets_etat_suivi es ON es.projet_id = p.id`;
+
+// GET /api/projets — registre filtré selon le périmètre du profil.
 projetsRouter.get('/', authenticate, requirePermission('registre:read'), async (req, res) => {
-  const user = req.user!;
-  const { where, params } = perimetreRbac(user.role, user.id);
-  // NB : nno_fichier_pdf et date_nno sont volontairement EXCLUS du registre (usage interne DSO).
-  const sql = `
-    SELECT p.id, p.code_projet, p.nom, p.pipeline, p.statut_projet, p.statut_registre,
-           p.type_action, p.annee_declaration,
-           s.nom AS secteur, b.code AS bailleur, l.province,
-           p.montant_engage, p.montant_approuve, p.montant_decaisse,
-           p.partenaire_execution, p.programme, p.code_partenaire,
-           p.nno_requise, p.nno_validee,
-           to_char(p.date_debut, 'YYYY-MM-DD')      AS date_debut,
-           to_char(p.date_fin_prevue, 'YYYY-MM-DD') AS date_fin_prevue,
-           ${SQL_PROLONGE} AS prolonge
-      FROM projets p
-      JOIN secteurs s     ON s.id = p.secteur_id
-      JOIN localisation l ON l.id = p.localisation_id
-      LEFT JOIN bailleurs b ON b.id = p.bailleur_id
-      ${where ? 'WHERE ' + where : ''}
-      ORDER BY p.code_projet, p.nom`;
-  const rows = await query<ProjetRow>(sql, params);
+  const params: unknown[] = [];
+  const where = perimetreProjets(req.user!, params);
+  const rows = await query(
+    `SELECT ${COLONNES_REGISTRE} ${JOINTURES_REGISTRE} WHERE ${where} ORDER BY p.code_projet`,
+    params,
+  );
   res.json({ projets: rows, count: rows.length });
 });
 
-// GET /api/projets/kpi — agrégats du tableau de bord.
-projetsRouter.get('/kpi', authenticate, requirePermission('dashboard:read'), async (_req, res) => {
-  const [kpi] = await query(`SELECT * FROM v_kpi_global`);
-  res.json({ kpi });
+// GET /api/projets/a-traiter — projets qui attendent une action de l'utilisateur.
+projetsRouter.get('/a-traiter', authenticate, async (req, res) => {
+  const user = req.user!;
+  const conditions: string[] = [];
+  const params: unknown[] = [user.id];
+  if (hasPermission(user.role, 'projet:validate:tech')) {
+    conditions.push(`(p.statut_registre = 'Brouillon' AND p.date_soumission IS NOT NULL
+      AND p.cree_par IS DISTINCT FROM $1
+      AND p.institution_id = (SELECT institution_id FROM utilisateurs WHERE id = $1 AND actif))`);
+  }
+  if (hasPermission(user.role, 'projet:validate:nat')) {
+    conditions.push(`p.statut_registre IN ('Validé tech.', 'En attente NNO', 'Validé nat.')`);
+  }
+  if (hasPermission(user.role, 'projet:create')) {
+    // Brouillons de l'auteur (dont les dossiers rejetés à corriger).
+    conditions.push(`(p.statut_registre = 'Brouillon' AND p.date_soumission IS NULL AND p.cree_par = $1)`);
+  }
+  if (conditions.length === 0) {
+    res.json({ projets: [] });
+    return;
+  }
+  const rows = await query(
+    `SELECT ${COLONNES_REGISTRE}, p.motif_rejet ${JOINTURES_REGISTRE}
+      WHERE ${conditions.join(' OR ')} ORDER BY p.modifie_le DESC`,
+    params,
+  );
+  res.json({ projets: rows });
 });
 
-// NB : l'ancien endpoint GET /api/projets/graphiques (agrégats globaux NON scopés RBAC)
-// a été supprimé. Les graphiques sont désormais calculés côté client à partir de
-// GET /api/projets/dataset, qui applique le périmètre RBAC de l'utilisateur.
+// GET /api/projets/kpi — agrégats globaux (profils à lecture globale uniquement).
+projetsRouter.get('/kpi', authenticate, requirePermission('registre:read:all'), async (_req, res) => {
+  const [kpi] = await query(`SELECT * FROM v_kpi_global`);
+  const [nno] = await query(`SELECT * FROM v_kpi_nno`);
+  res.json({ kpi, nno });
+});
 
-// GET /api/projets/dataset — jeu de données complet (scopé RBAC) pour le calcul
-// RÉACTIF des KPIs/graphiques côté client (briefing §6 : recalcul instantané aux filtres).
+// GET /api/projets/dataset — données du tableau de bord (périmètre RBAC, projets actifs).
 projetsRouter.get('/dataset', authenticate, requirePermission('dashboard:read'), async (req, res) => {
-  const user = req.user!;
-  const { where, params } = perimetreRbac(user.role, user.id);
+  const params: unknown[] = [];
+  const where = perimetreProjets(req.user!, params);
   const projets = await query(
     `SELECT p.id, p.code_projet, p.nom, p.pipeline, p.statut_registre, p.statut_projet, p.type_action,
-            p.secteur_id, p.bailleur_id, p.localisation_id, p.annee_declaration,
-            p.montant_engage, p.montant_approuve, p.montant_decaisse, p.est_fvc, p.est_redd,
-            p.referent_id, p.institution_id,
+            p.secteur_id, p.bailleur_id, p.localisation_id, p.institution_id, p.annee_declaration,
+            p.montant_engage, p.montant_approuve, p.montant_decaisse, p.avancement_pct,
+            p.co2_evite_tco2, p.superficie_ha, p.beneficiaires_directs, p.beneficiaires_femmes,
+            p.est_fvc, p.est_redd, p.nno_requise, p.nno_validee, (p.nno_fichier_pdf IS NOT NULL) AS nno_fournie,
+            (p.date_soumission IS NOT NULL) AS soumis,
+            to_char(p.date_publication, 'YYYY-MM-DD') AS date_publication,
             to_char(p.date_fin_prevue, 'YYYY-MM-DD') AS date_fin_prevue, ${SQL_PROLONGE} AS prolonge,
-            s.nom AS secteur, s.couleur AS secteur_couleur, b.code AS bailleur, l.province
-       FROM projets p
-       JOIN secteurs s     ON s.id = p.secteur_id
-       JOIN localisation l ON l.id = p.localisation_id
-       LEFT JOIN bailleurs b ON b.id = p.bailleur_id
-       ${where ? 'WHERE ' + where : ''}
-       ORDER BY p.code_projet, p.nom`,
+            s.nom AS secteur, s.couleur AS secteur_couleur, b.code AS bailleur, l.province,
+            es.etat AS etat_suivi
+       ${JOINTURES_REGISTRE}
+      WHERE ${where}
+      ORDER BY p.code_projet`,
     params,
   );
-  const suivis = await query(
-    `SELECT st.projet_id, st.annee, st.trimestre, st.statut,
-            st.decaissement_periode, st.decaissement_cumule, st.avancement_pct,
-            m.co2_evite_tco2, m.superficie_ha, m.beneficiaires_directs
-       FROM suivi_trimestriel st
-       JOIN projets p ON p.id = st.projet_id
-       LEFT JOIN indicateurs_mrv m ON m.suivi_id = st.id
-       ${where ? 'WHERE ' + where : ''}
-       ORDER BY st.annee, st.trimestre`,
-    params,
+  // Mises à jour validées (actualisations), datées par leur validation DSO.
+  const params2: unknown[] = [];
+  const where2 = perimetreProjets(req.user!, params2);
+  const actualisations = await query(
+    `SELECT m.projet_id, m.id, to_char(m.date_validation_dso, 'YYYY-MM-DD') AS date_validation,
+            date_part('year', m.date_validation_dso)::int AS annee,
+            (CASE WHEN date_part('month', m.date_validation_dso) <= 6 THEN 1 ELSE 2 END) AS semestre
+       FROM mises_a_jour m JOIN projets p ON p.id = m.projet_id
+      WHERE m.statut = 'validee' AND ${where2}
+      ORDER BY m.date_validation_dso`,
+    params2,
   );
-  res.json({ projets, suivis });
+  const params3: unknown[] = [];
+  const where3 = perimetreProjets(req.user!, params3);
+  const instantanes = await query(
+    `SELECT i.projet_id, i.annee, i.semestre, i.etat, i.nb_maj_validees,
+            i.montant_engage, i.montant_approuve, i.montant_decaisse, i.avancement_pct,
+            i.co2_evite_tco2, i.superficie_ha, i.beneficiaires_directs
+       FROM instantanes_semestriels i JOIN projets p ON p.id = i.projet_id
+      WHERE ${where3}
+      ORDER BY i.annee, i.semestre`,
+    params3,
+  );
+  const [entites] = await query(
+    `SELECT count(*) FILTER (WHERE candidate_accreditation)::int AS candidates,
+            count(*) FILTER (WHERE statut_accreditee)::int      AS accreditees
+       FROM institutions WHERE statut = 'Validée'`,
+  );
+  res.json({ projets, actualisations, instantanes, entites });
 });
 
-// GET /api/projets/:id — détail d'un projet.
+// GET /api/projets/:id — fiche projet (périmètre RBAC ; NNO interne masquée selon le profil).
 projetsRouter.get('/:id', authenticate, requirePermission('registre:read'), async (req, res) => {
-  // Le périmètre RBAC s'applique aussi à la fiche détaillée (bailleur strict, référent/PF/CS « own »).
-  const { where, params } = perimetreRbac(req.user!.role, req.user!.id);
+  const user = req.user!;
+  const params: unknown[] = [];
+  const where = perimetreProjets(user, params);
   params.push(req.params.id);
-  const idIdx = params.length;
   const rows = await query(
     `SELECT p.*, s.nom AS secteur_nom, b.code AS bailleur_code, b.nom AS bailleur_nom,
             l.province, l.chef_lieu, i.nom AS institution_nom,
-            ur.prenom AS referent_compte_prenom, ur.nom AS referent_compte_nom,
+            (p.date_soumission IS NOT NULL) AS soumis,
+            ua.prenom || ' ' || ua.nom AS auteur_nom,
+            ue.prenom || ' ' || ue.nom AS valide_entite_nom,
+            un.prenom || ' ' || un.nom AS valide_nat_nom,
+            ur.prenom || ' ' || ur.nom AS rejete_nom,
+            ud.prenom || ' ' || ud.nom AS validateur_designe_nom,
             ${SQL_PROLONGE} AS prolonge,
+            es.etat AS etat_suivi,
             to_char(p.date_debut, 'YYYY-MM-DD')      AS date_debut,
             to_char(p.date_fin_prevue, 'YYYY-MM-DD') AS date_fin_prevue
        FROM projets p
@@ -161,39 +194,51 @@ projetsRouter.get('/:id', authenticate, requirePermission('registre:read'), asyn
        JOIN localisation l  ON l.id = p.localisation_id
        JOIN institutions i  ON i.id = p.institution_id
        LEFT JOIN bailleurs b      ON b.id = p.bailleur_id
-       LEFT JOIN utilisateurs ur  ON ur.id = p.referent_id
-      WHERE p.id = $${idIdx}${where ? ' AND ' + where : ''}`,
+       LEFT JOIN utilisateurs ua  ON ua.id = p.cree_par
+       LEFT JOIN utilisateurs ue  ON ue.id = p.valide_entite_par
+       LEFT JOIN utilisateurs un  ON un.id = p.valide_nat_par
+       LEFT JOIN utilisateurs ur  ON ur.id = p.rejete_par
+       LEFT JOIN utilisateurs ud  ON ud.id = p.validateur_designe_id
+       LEFT JOIN v_projets_etat_suivi es ON es.projet_id = p.id
+      WHERE p.id = $${params.length} AND ${where}`,
     params,
   );
   if (!rows[0]) {
     res.status(404).json({ error: 'Projet introuvable ou hors de votre périmètre.' });
     return;
   }
-  const projet = rows[0] as Record<string, unknown>;
-  // Les champs NNO internes ne sont visibles que des profils habilités (DSO/admin).
-  if (!hasPermission(req.user!.role, 'nno:manage')) {
-    delete projet.nno_fichier_pdf;
-    delete projet.date_nno;
+  const acteur = await chargerActeur(pool, user);
+  const membre = acteur ? estMembreEntite(acteur, rows[0].institution_id as string) : false;
+  const projet = masquerNnoInterne(rows[0] as Record<string, unknown>, user.role, membre);
+  // Bailleur et Consultation ne voient que le registre : pas d'historique interne du circuit.
+  if (!hasPermission(user.role, 'registre:read:all') && !membre) {
+    for (const k of ['motif_rejet', 'rejete_par', 'rejete_nom', 'date_rejet', 'cree_par', 'auteur_nom']) delete projet[k];
   }
-  // Historique des rapports de suivi (pour la fiche détaillée).
-  const suivis = await query(
-    `SELECT st.id, st.annee, st.trimestre, st.statut,
-            st.decaissement_periode, st.decaissement_cumule, st.avancement_pct,
-            st.date_soumission, st.date_validation_dso, st.date_archivage,
-            m.co2_evite_tco2, m.beneficiaires_directs
-       FROM suivi_trimestriel st
-       LEFT JOIN indicateurs_mrv m ON m.suivi_id = st.id
-      WHERE st.projet_id = $1
-      ORDER BY st.annee, st.trimestre`,
+  // Mises à jour du projet : les profils sans lien avec le circuit ne voient que les publiées / validées.
+  const voitCircuit = hasPermission(user.role, 'registre:read:all') || membre;
+  const mises_a_jour = await query(
+    `SELECT m.id, to_char(m.date_effet, 'YYYY-MM-DD') AS date_effet, m.annee, m.semestre, m.type, m.statut,
+            m.sans_validation_entite, m.narration_avancement, m.narration_difficultes, m.narration_mesures,
+            to_char(m.date_validation_dso, 'YYYY-MM-DD') AS date_validation_dso,
+            to_char(m.date_application, 'YYYY-MM-DD') AS date_application,
+            u.prenom || ' ' || u.nom AS auteur_nom
+       FROM mises_a_jour m LEFT JOIN utilisateurs u ON u.id = m.auteur_id
+      WHERE m.projet_id = $1 ${voitCircuit ? `AND (m.statut <> 'brouillon' OR m.auteur_id = $2)` : `AND m.statut IN ('publiee', 'validee')`}
+      ORDER BY m.date_effet DESC, m.cree_le DESC`,
+    voitCircuit ? [req.params.id, user.id] : [req.params.id],
+  );
+  const instantanes = await query(
+    `SELECT annee, semestre, to_char(date_arrete, 'YYYY-MM-DD') AS date_arrete, etat, nb_maj_validees,
+            montant_approuve, montant_decaisse, avancement_pct, co2_evite_tco2, beneficiaires_directs,
+            corrige_le IS NOT NULL AS corrige
+       FROM instantanes_semestriels WHERE projet_id = $1 ORDER BY annee DESC, semestre DESC`,
     [req.params.id],
   );
-  res.json({ projet, suivis });
+  res.json({ projet, mises_a_jour, instantanes, membre_entite: membre });
 });
 
-// --- Création (Workflow 1, étape Brouillon) --------------------------------
-const creationSchema = z.object({
-  // Code projet : identifiant unique saisi à la création (présent dès le brouillon).
-  code_projet: z.string().min(2).max(40),
+// --- Création (déclarant / validateur de l'entité ; le DSO ne déclare pas) ----------
+const champsProjet = {
   nom: z.string().min(3).max(200),
   description: z.string().max(4000).optional(),
   pipeline: z.enum(['actif_finance', 'amont_non_finance']),
@@ -202,33 +247,64 @@ const creationSchema = z.object({
   secteur_id: z.number().int().positive(),
   bailleur_id: z.number().int().positive().nullable().optional(),
   localisation_id: z.number().int().positive(),
-  institution_id: z.string().uuid(),
   est_fvc: z.boolean().optional(),
   est_redd: z.boolean().optional(),
   montant_engage: z.number().nonnegative().optional(),
   montant_approuve: z.number().nonnegative().optional(),
   montant_decaisse: z.number().nonnegative().optional(),
   annee_declaration: z.number().int().min(2015).max(2100).optional(),
-  // Calendrier (BLOC 1) — format AAAA-MM-JJ. Obligatoires côté wizard, nullable en base.
-  date_debut: z.string().optional(),
-  date_fin_prevue: z.string().optional(),
-  // Résultats & documentation (BLOC 1).
+  date_debut: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  date_fin_prevue: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   resultats_attendus: z.string().max(4000).optional(),
   recommandations: z.string().max(4000).optional(),
   sources_biblio: z.string().max(4000).optional(),
-  // Bénéficiaire (étape Identification, Mod 12).
   beneficiaire: z.string().max(200).optional(),
-  // Financement / partenariat (listes prédéfinies + « Autre »). Code partenaire désormais obligatoire (Mod 8).
   programme: z.string().max(160).optional(),
   code_partenaire: z.string().min(1).max(60),
   partenaire_execution: z.string().max(160).optional(),
-  // Bloc « Référent projet » (Mod 7) — contact libre.
   referent_nom: z.string().max(160).optional(),
   referent_tel: z.string().max(40).optional(),
   referent_email: z.string().max(160).optional(),
+  validateur_designe_id: z.string().uuid().nullable().optional(),
+};
+const creationSchema = z.object({
+  code_projet: z.string().trim().min(2).max(40),
+  // Toléré pour compatibilité ; doit être l'entité du déclarant.
+  institution_id: z.string().uuid().optional(),
+  ...champsProjet,
 });
+const brouillonSchema = z.object(champsProjet).partial();
 
-// POST /api/projets — déclare un nouveau projet au statut Brouillon.
+type DonneesProjet = Partial<z.infer<typeof creationSchema>>;
+
+function controlerProjet(d: DonneesProjet): string | null {
+  if (d.pipeline === 'actif_finance' && !d.bailleur_id) return 'Un projet du pipeline actif (financé) doit avoir un bailleur.';
+  const engage = d.montant_engage ?? 0;
+  const approuve = d.montant_approuve ?? 0;
+  const decaisse = d.montant_decaisse ?? 0;
+  if (!(decaisse <= approuve && approuve <= engage)) return 'Les montants doivent vérifier : décaissé ≤ approuvé ≤ engagé.';
+  if (d.date_debut && d.date_fin_prevue && d.date_fin_prevue < d.date_debut) {
+    return 'La date de fin prévisionnelle doit être postérieure à la date de début.';
+  }
+  return null;
+}
+
+async function controlerValidateurDesigne(client: PoolClient, id: string | null | undefined, institutionId: string): Promise<boolean> {
+  if (!id) return true;
+  const r = await client.query(
+    `SELECT 1 FROM utilisateurs WHERE id = $1 AND institution_id = $2 AND role = 'validateur' AND actif`,
+    [id, institutionId],
+  );
+  return (r.rowCount ?? 0) > 0;
+}
+
+async function nnoRequisePour(client: PoolClient, bailleurId: number | null | undefined): Promise<boolean> {
+  if (!bailleurId) return false;
+  const b = await client.query(`SELECT code FROM bailleurs WHERE id = $1`, [bailleurId]);
+  return nnoEstRequise(b.rows[0]?.code);
+}
+
+// POST /api/projets — déclare un projet (Brouillon, dans l'entité du déclarant).
 projetsRouter.post('/', authenticate, requirePermission('projet:create'), async (req, res) => {
   const parsed = creationSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -236,58 +312,47 @@ projetsRouter.post('/', authenticate, requirePermission('projet:create'), async 
     return;
   }
   const d = parsed.data;
-
-  // Cohérence métier : un projet « actif » exige un bailleur.
-  if (d.pipeline === 'actif_finance' && !d.bailleur_id) {
-    res.status(400).json({ error: 'Un projet du pipeline actif (financé) doit avoir un bailleur.' });
+  const incoherence = controlerProjet(d);
+  if (incoherence) {
+    res.status(400).json({ error: incoherence });
     return;
   }
-  const engage = d.montant_engage ?? 0;
-  const approuve = d.montant_approuve ?? 0;
-  const decaisse = d.montant_decaisse ?? 0;
-  if (!(decaisse <= approuve && approuve <= engage)) {
-    res.status(400).json({ error: 'Les montants doivent vérifier : décaissé ≤ approuvé ≤ engagé.' });
-    return;
-  }
-  if (d.date_debut && d.date_fin_prevue && d.date_fin_prevue < d.date_debut) {
-    res.status(400).json({ error: 'La date de fin prévisionnelle doit être postérieure à la date de début.' });
-    return;
-  }
-
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-
-    // Vérification explicite de l'existence de l'institution
-    const instCheck = await client.query(`SELECT id FROM institutions WHERE id = $1`, [d.institution_id]);
-    if (!instCheck.rows[0]) {
-      await client.query('ROLLBACK');
-      res.status(400).json({ error: "L'institution sélectionnée est introuvable ou invalide." });
+  await avecTransaction(res, req.user, async (client, acteur) => {
+    if (!acteur.institution_id || !estMembreEntite(acteur, acteur.institution_id)) {
+      res.status(403).json({ error: 'Seuls les déclarants et validateurs d’une entité peuvent déclarer un projet.' });
       return;
     }
-
-    // NNO requise si le bailleur est GCF/FVC (déterminé d'après son code).
-    let nnoRequise = false;
-    if (d.bailleur_id) {
-      const b = await client.query(`SELECT code FROM bailleurs WHERE id = $1`, [d.bailleur_id]);
-      nnoRequise = nnoEstRequise(b.rows[0]?.code);
+    if (d.institution_id && d.institution_id !== acteur.institution_id) {
+      res.status(403).json({ error: 'Vous ne pouvez déclarer un projet que pour votre propre entité.' });
+      return;
     }
-
+    const inst = await client.query(`SELECT statut FROM institutions WHERE id = $1`, [acteur.institution_id]);
+    if (inst.rows[0]?.statut !== 'Validée') {
+      res.status(409).json({ error: 'Votre entité doit être validée par le DSO avant de déclarer un projet.' });
+      return;
+    }
+    if (!(await controlerValidateurDesigne(client, d.validateur_designe_id, acteur.institution_id))) {
+      res.status(400).json({ error: 'Le validateur désigné doit être un validateur actif de votre entité.' });
+      return;
+    }
+    const nnoRequise = await nnoRequisePour(client, d.bailleur_id);
     const { rows } = await client.query(
       `INSERT INTO projets
         (code_projet, nom, description, pipeline, statut_projet, statut_registre, type_action,
-         secteur_id, bailleur_id, localisation_id, institution_id, referent_id,
+         secteur_id, bailleur_id, localisation_id, institution_id, cree_par, validateur_designe_id,
          referent_nom, referent_tel, referent_email, beneficiaire,
          est_fvc, est_redd, montant_engage, montant_approuve, montant_decaisse, annee_declaration,
          programme, code_partenaire, partenaire_execution, nno_requise,
          date_debut, date_fin_prevue, resultats_attendus, recommandations, sources_biblio)
-       VALUES ($1,$2,$3,$4,$5,'Brouillon',$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30)
+       VALUES ($1,$2,$3,$4,$5,'Brouillon',$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,
+               $23,$24,$25,$26,$27,$28,$29,$30,$31)
        RETURNING id, code_projet, nom, statut_registre`,
       [
         d.code_projet, d.nom, d.description ?? null, d.pipeline, d.statut_projet, d.type_action ?? null,
-        d.secteur_id, d.bailleur_id ?? null, d.localisation_id, d.institution_id, req.user!.id,
+        d.secteur_id, d.bailleur_id ?? null, d.localisation_id, acteur.institution_id, acteur.id,
+        d.validateur_designe_id ?? null,
         d.referent_nom ?? null, d.referent_tel ?? null, d.referent_email ?? null, d.beneficiaire ?? null,
-        d.est_fvc ?? false, d.est_redd ?? false, engage, approuve, decaisse,
+        d.est_fvc ?? false, d.est_redd ?? false, d.montant_engage ?? 0, d.montant_approuve ?? 0, d.montant_decaisse ?? 0,
         d.annee_declaration ?? new Date().getFullYear(),
         d.programme ?? null, d.code_partenaire, d.partenaire_execution ?? null, nnoRequise,
         d.date_debut ?? null, d.date_fin_prevue ?? null,
@@ -296,133 +361,216 @@ projetsRouter.post('/', authenticate, requirePermission('projet:create'), async 
     );
     const projet = rows[0];
     await journaliser(client, {
-      table: 'projets',
-      enregistrementId: projet.id,
-      action: 'CREATION',
-      utilisateurId: req.user!.id,
-      nouveauStatut: 'Brouillon',
-      details: { nom: projet.nom, code_projet: projet.code_projet },
+      table: 'projets', enregistrementId: projet.id, action: 'CREATION', utilisateurId: acteur.id,
+      nouveauStatut: 'Brouillon', details: { nom: projet.nom, code_projet: projet.code_projet },
     });
-    await client.query('COMMIT');
-    res.status(201).json({ projet });
-  } catch (err) {
-    await client.query('ROLLBACK');
-    const dbErr = err as { code?: string; detail?: string };
-    if (dbErr.code === '23505') {
-      res.status(409).json({ error: 'Ce code projet est déjà utilisé. Choisissez-en un autre.' });
-      return;
-    }
-    if (dbErr.code === '23503') {
-      res.status(400).json({ error: "Une référence sélectionnée (institution, secteur, province ou bailleur) est invalide.", detail: dbErr.detail });
-      return;
-    }
-    console.error('[projets] Échec création :', err);
-    res.status(500).json({ error: 'Échec de la création du projet.' });
-  } finally {
-    client.release();
+    res.status(201).json({ projet: { ...projet, nno_requise: nnoRequise } });
+  });
+});
+
+// PUT /api/projets/:id/brouillon — l'auteur corrige son brouillon (y compris après rejet).
+projetsRouter.put('/:id/brouillon', authenticate, requirePermission('projet:create'), async (req, res) => {
+  const parsed = brouillonSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Données invalides.', details: parsed.error.flatten() });
+    return;
   }
+  const d = parsed.data as Record<string, unknown>;
+  await avecTransaction(res, req.user, async (client, acteur) => {
+    const cur = await client.query(`SELECT * FROM projets WHERE id = $1 FOR UPDATE`, [req.params.id]);
+    const p = cur.rows[0];
+    if (!p || p.cree_par !== acteur.id || !estMembreEntite(acteur, p.institution_id)) {
+      res.status(404).json({ error: 'Brouillon introuvable.' });
+      return;
+    }
+    if (p.statut_registre !== 'Brouillon' || p.date_soumission) {
+      res.status(409).json({ error: 'Seul un brouillon non soumis peut être modifié.' });
+      return;
+    }
+    const fusion = { ...p, ...d } as DonneesProjet;
+    const incoherence = controlerProjet({
+      ...fusion,
+      montant_engage: Number(fusion.montant_engage), montant_approuve: Number(fusion.montant_approuve),
+      montant_decaisse: Number(fusion.montant_decaisse),
+      date_debut: fusion.date_debut ? String(fusion.date_debut).slice(0, 10) : null,
+      date_fin_prevue: fusion.date_fin_prevue ? String(fusion.date_fin_prevue).slice(0, 10) : null,
+    });
+    if (incoherence) {
+      res.status(400).json({ error: incoherence });
+      return;
+    }
+    if (!(await controlerValidateurDesigne(client, d.validateur_designe_id as string | null, p.institution_id))) {
+      res.status(400).json({ error: 'Le validateur désigné doit être un validateur actif de votre entité.' });
+      return;
+    }
+    const cols = Object.keys(champsProjet).filter((c) => d[c] !== undefined);
+    if (d.bailleur_id !== undefined) {
+      d.nno_requise = await nnoRequisePour(client, d.bailleur_id as number | null);
+      cols.push('nno_requise');
+    }
+    if (cols.length === 0) {
+      res.status(400).json({ error: 'Aucun champ à mettre à jour.' });
+      return;
+    }
+    const vals = cols.map((c) => d[c] ?? null);
+    vals.push(p.id);
+    await client.query(`UPDATE projets SET ${cols.map((c, i) => `${c} = $${i + 1}`).join(', ')} WHERE id = $${vals.length}`, vals);
+    await journaliser(client, {
+      table: 'projets', enregistrementId: p.id, action: 'MODIFICATION', utilisateurId: acteur.id,
+      details: { champs: cols, origine: 'brouillon' },
+    });
+    res.json({ projet: { id: p.id } });
+  });
 });
 
-// --- Transitions de workflow ------------------------------------------------
+// --- Transitions du circuit (§6) ---------------------------------------------
 const transitionSchema = z.object({
-  action: z.enum(['valider-tech', 'valider-nat', 'publier', 'rejeter']),
-  commentaire: z.string().max(1000).optional(),
+  action: z.enum(['soumettre', 'valider-tech', 'valider-nat', 'publier', 'rejeter']),
+  motif: z.string().trim().max(1000).optional(),
+  commentaire: z.string().trim().max(1000).optional(), // ancien nom du champ motif
 });
 
-// POST /api/projets/:id/transition — fait avancer (ou rejette) le workflow 1.
 projetsRouter.post('/:id/transition', authenticate, async (req, res) => {
   const parsed = transitionSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Action invalide.' });
     return;
   }
-  const action = parsed.data.action as ActionWorkflow;
-  const user = req.user!;
+  const action = parsed.data.action as ActionProjet;
+  const motif = parsed.data.motif ?? parsed.data.commentaire ?? '';
+  if (action === 'rejeter' && motif.length < MOTIF_MIN) {
+    res.status(400).json({ error: `Un motif de rejet d’au moins ${MOTIF_MIN} caractères est obligatoire.` });
+    return;
+  }
 
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    // Verrouille la ligne le temps de la transition.
+  await avecTransaction(res, req.user, async (client, acteur) => {
     const { rows } = await client.query(
-      `SELECT id, code_projet, statut_registre, nno_requise, nno_validee
+      `SELECT id, code_projet, nom, statut_registre, date_soumission, cree_par, institution_id,
+              nno_requise, nno_validee
          FROM projets WHERE id = $1 FOR UPDATE`,
       [req.params.id],
     );
     const projet = rows[0];
     if (!projet) {
-      await client.query('ROLLBACK');
       res.status(404).json({ error: 'Projet introuvable.' });
       return;
     }
-
-    const verif = verifierTransition(action, projet.statut_registre as StatutRegistre, {
-      nnoRequise: projet.nno_requise,
-      nnoValidee: projet.nno_validee,
-    });
-    if (!verif.ok || !verif.transition) {
-      await client.query('ROLLBACK');
-      res.status(409).json({ error: verif.erreur });
+    const raccourci = action === 'soumettre' && projet.cree_par
+      ? await raccourciDso(client, projet.institution_id, projet.cree_par)
+      : false;
+    const verif = verifierTransitionProjet(
+      action,
+      {
+        statut: projet.statut_registre as StatutRegistre,
+        soumis: projet.date_soumission !== null,
+        auteurId: projet.cree_par,
+        raccourciDso: raccourci,
+        nnoRequise: projet.nno_requise,
+        nnoValidee: projet.nno_validee,
+      },
+      acteurWorkflow(acteur, projet.institution_id),
+    );
+    if (!verif.ok) {
+      res.status(verif.code).json({ error: verif.erreur });
       return;
     }
 
-    // Contrôle de permission propre à l'action.
-    if (!hasPermission(user.role, verif.transition.permission)) {
-      await client.query('ROLLBACK');
-      res.status(403).json({ error: `Permission requise : ${verif.transition.permission}.` });
-      return;
+    const ancien = libelleEtatProjet(projet.statut_registre, projet.date_soumission !== null);
+    const nouveau = libelleEtatProjet(verif.vers, verif.soumis);
+    switch (action) {
+      case 'soumettre':
+        await client.query(
+          `UPDATE projets SET statut_registre = $1, date_soumission = now(), sans_validation_entite = $2,
+                  valide_entite_par = NULL, date_validation_entite = NULL
+            WHERE id = $3`,
+          [verif.vers, verif.sansValidationEntite ?? false, projet.id],
+        );
+        break;
+      case 'valider-tech':
+        await client.query(
+          `UPDATE projets SET statut_registre = 'Validé tech.', valide_entite_par = $1, date_validation_entite = now()
+            WHERE id = $2`,
+          [acteur.id, projet.id],
+        );
+        break;
+      case 'valider-nat':
+        await client.query(
+          `UPDATE projets SET statut_registre = $1,
+                  valide_nat_par = CASE WHEN $1 = 'Validé nat.' THEN $2::uuid ELSE valide_nat_par END,
+                  date_validation_nat = CASE WHEN $1 = 'Validé nat.' THEN now() ELSE date_validation_nat END
+            WHERE id = $3`,
+          [verif.vers, acteur.id, projet.id],
+        );
+        break;
+      case 'publier':
+        await client.query(`UPDATE projets SET statut_registre = 'Actif', date_publication = now() WHERE id = $1`, [projet.id]);
+        break;
+      case 'rejeter':
+        await client.query(
+          `UPDATE projets SET statut_registre = 'Brouillon', date_soumission = NULL, sans_validation_entite = FALSE,
+                  valide_entite_par = NULL, date_validation_entite = NULL,
+                  rejete_par = $1, date_rejet = now(), motif_rejet = $2
+            WHERE id = $3`,
+          [acteur.id, motif, projet.id],
+        );
+        break;
     }
-
-    const ancien = projet.statut_registre as string;
-    const nouveau = verif.transition.vers;
-
-    // La validation DSO ne génère plus aucun identifiant (le code projet existe dès la création).
-    await client.query(`UPDATE projets SET statut_registre = $1 WHERE id = $2`, [nouveau, projet.id]);
 
     await journaliser(client, {
-      table: 'projets',
-      enregistrementId: projet.id,
-      action: action === 'rejeter' ? 'REJET' : verif.nnoManquante ? 'CHANGEMENT_STATUT' : 'VALIDATION',
-      utilisateurId: user.id,
-      ancienStatut: ancien,
-      nouveauStatut: nouveau,
+      table: 'projets', enregistrementId: projet.id,
+      action: action === 'rejeter' ? 'REJET' : action === 'soumettre' || verif.nnoManquante ? 'CHANGEMENT_STATUT' : 'VALIDATION',
+      utilisateurId: acteur.id, ancienStatut: ancien, nouveauStatut: nouveau,
       details: {
-        action,
-        commentaire: parsed.data.commentaire ?? null,
-        code_projet: projet.code_projet,
-        nno_manquante: verif.nnoManquante ?? false,
+        action, code_projet: projet.code_projet,
+        motif: action === 'rejeter' ? motif : undefined,
+        sans_validation_entite: verif.sansValidationEntite ?? undefined,
+        nno_manquante: verif.nnoManquante ?? undefined,
+        niveau: verif.niveau,
       },
     });
-    await client.query('COMMIT');
+
+    // Information de l'auteur.
+    if (action === 'rejeter' || action === 'publier') {
+      const stamp = Date.now();
+      await notifierDecision(client, {
+        destinataireId: projet.cree_par,
+        cle: `decision:projet:${projet.id}:${action}:${stamp}`,
+        titre: action === 'rejeter' ? `Projet rejeté — ${projet.code_projet}` : `Projet intégré au registre — ${projet.code_projet}`,
+        message: action === 'rejeter'
+          ? `Votre projet « ${projet.nom} » a été renvoyé en brouillon. Motif : ${motif}`
+          : `Votre projet « ${projet.nom} » est désormais actif au registre.`,
+        lien: `/projets/${projet.id}`,
+        projetId: projet.id,
+      });
+    }
+    await synchroniserValidations(client);
+
     res.json({
-      projet: { id: projet.id, statut_registre: nouveau, code_projet: projet.code_projet },
+      projet: { id: projet.id, statut_registre: verif.vers, soumis: verif.soumis, code_projet: projet.code_projet },
+      ...(verif.sansValidationEntite ? { information: 'Dossier transmis directement au DSO (sans validation entité).' } : {}),
       ...(verif.nnoManquante
-        ? { avertissement: 'Lettre de non-objection (NNO) requise avant la validation nationale : projet placé « En attente NNO ».' }
+        ? { avertissement: 'Lettre de non-objection (NNO) requise : projet placé « En attente NNO » jusqu’à la validation de la NNO.' }
         : {}),
     });
-  } catch (err) {
-    await client.query('ROLLBACK');
-    console.error('[projets] Échec transition :', err);
-    res.status(500).json({ error: 'Échec de la transition.' });
-  } finally {
-    client.release();
-  }
+  });
 });
 
 // =============================================================================
-// Administration du registre (Phase 4)
+// Corrections exceptionnelles (Administrateur, sur erreur documentée — §9)
 // =============================================================================
-
-// PUT /api/projets/:id — modifier tout projet (Super Admin).
-const EDITABLES = [
-  'nom', 'description', 'statut_projet', 'type_action', 'secteur_id', 'bailleur_id',
-  'localisation_id', 'montant_engage', 'montant_approuve', 'montant_decaisse',
+const EDITABLES_ADMIN = [
+  'code_projet', 'nom', 'description', 'statut_projet', 'pipeline', 'type_action', 'secteur_id', 'bailleur_id',
+  'localisation_id', 'montant_engage', 'montant_approuve', 'montant_decaisse', 'avancement_pct',
   'date_debut', 'date_fin_prevue', 'programme', 'code_partenaire', 'partenaire_execution', 'bailleur_principal',
-  'resultats_attendus', 'recommandations', 'sources_biblio',
+  'resultats_attendus', 'recommandations', 'sources_biblio', 'est_fvc', 'est_redd',
 ];
 const editSchema = z.object({
+  motif: z.string().trim().min(MOTIF_MIN).max(1000),
+  code_projet: z.string().trim().min(2).max(40).optional(),
   nom: z.string().min(3).max(200).optional(),
   description: z.string().max(4000).nullable().optional(),
   statut_projet: z.enum(['Idée', 'Concept note', 'En recherche', 'Approuvé', 'En cours', 'Clôturé']).optional(),
+  pipeline: z.enum(['actif_finance', 'amont_non_finance']).optional(),
   type_action: z.enum(['Adaptation', 'Atténuation', 'Transversal']).nullable().optional(),
   secteur_id: z.number().int().positive().optional(),
   bailleur_id: z.number().int().positive().nullable().optional(),
@@ -430,6 +578,7 @@ const editSchema = z.object({
   montant_engage: z.number().nonnegative().optional(),
   montant_approuve: z.number().nonnegative().optional(),
   montant_decaisse: z.number().nonnegative().optional(),
+  avancement_pct: z.number().min(0).max(100).optional(),
   date_debut: z.string().nullable().optional(),
   date_fin_prevue: z.string().nullable().optional(),
   programme: z.string().max(160).nullable().optional(),
@@ -439,64 +588,48 @@ const editSchema = z.object({
   resultats_attendus: z.string().max(4000).nullable().optional(),
   recommandations: z.string().max(4000).nullable().optional(),
   sources_biblio: z.string().max(4000).nullable().optional(),
+  est_fvc: z.boolean().optional(),
+  est_redd: z.boolean().optional(),
 });
 projetsRouter.put('/:id', authenticate, requirePermission('projet:edit:all'), async (req, res) => {
   const parsed = editSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: 'Données invalides.', details: parsed.error.flatten() });
+    res.status(400).json({ error: `Données invalides (un motif de correction d’au moins ${MOTIF_MIN} caractères est obligatoire).`, details: parsed.error.flatten() });
     return;
   }
   const d = parsed.data as Record<string, unknown>;
-  const cols = EDITABLES.filter((c) => d[c] !== undefined);
+  const cols = EDITABLES_ADMIN.filter((c) => d[c] !== undefined);
   if (cols.length === 0) {
     res.status(400).json({ error: 'Aucun champ à mettre à jour.' });
     return;
   }
-  const set = cols.map((c, i) => `${c} = $${i + 1}`).join(', ');
-  const vals = cols.map((c) => d[c]);
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const rows = await client.query(
-      `UPDATE projets SET ${set} WHERE id = $${cols.length + 1} RETURNING id, nom`,
-      [...vals, req.params.id],
-    );
-    if (rows.rowCount === 0) {
-      await client.query('ROLLBACK');
+  await avecTransaction(res, req.user, async (client, acteur) => {
+    const cur = await client.query(`SELECT * FROM projets WHERE id = $1 FOR UPDATE`, [req.params.id]);
+    if (!cur.rows[0]) {
       res.status(404).json({ error: 'Projet introuvable.' });
       return;
     }
-    await journaliser(client, {
-      table: 'projets',
-      enregistrementId: String(req.params.id),
-      action: 'MODIFICATION',
-      utilisateurId: req.user!.id,
-      details: { champs: cols },
-    });
-    await client.query('COMMIT');
-    res.json({ projet: rows.rows[0] });
-  } catch (err) {
-    await client.query('ROLLBACK');
-    if ((err as { code?: string }).code === '23514') {
-      res.status(400).json({ error: 'Contrainte violée (cohérence montants ou dates).' });
-      return;
+    const avant = Object.fromEntries(cols.map((c) => [c, cur.rows[0][c]]));
+    const vals = cols.map((c) => d[c]);
+    if (d.bailleur_id !== undefined) {
+      cols.push('nno_requise');
+      vals.push(await nnoRequisePour(client, d.bailleur_id as number | null));
     }
-    console.error('[projets] Échec édition :', err);
-    res.status(500).json({ error: 'Échec de la mise à jour.' });
-  } finally {
-    client.release();
-  }
+    vals.push(req.params.id);
+    await client.query(`UPDATE projets SET ${cols.map((c, i) => `${c} = $${i + 1}`).join(', ')} WHERE id = $${vals.length}`, vals);
+    await journaliser(client, {
+      table: 'projets', enregistrementId: String(req.params.id), action: 'CORRECTION', utilisateurId: acteur.id,
+      details: { motif: d.motif, champs: cols, avant, apres: Object.fromEntries(cols.map((c, i) => [c, vals[i]])) },
+    });
+    res.json({ projet: { id: req.params.id } });
+  });
 });
 
-// PATCH /api/projets/:id/dates — mise à jour opérationnelle des dates (BLOC 4), HORS workflow.
-// Ne touche QUE date_debut / date_fin_prevue (aucun effet de bord sur le statut). Accessible à
-// Admin/DSO (tous projets) et Point focal/Référent (leur périmètre, via perimetreRbac). Chaque
-// changement est tracé : date_fin_prevue → motif « Prolongation projet » (déclenche le badge
-// orange) ; date_debut → motif « Ajustement date de début ».
+// PATCH /api/projets/:id/dates — dates hors circuit (§8 : membres de l'entité, DSO, Admin).
 const datesSchema = z
   .object({
-    date_debut: z.string().nullable().optional(),
-    date_fin_prevue: z.string().nullable().optional(),
+    date_debut: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+    date_fin_prevue: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   })
   .refine((d) => d.date_debut !== undefined || d.date_fin_prevue !== undefined, {
     message: 'Au moins une date doit être fournie.',
@@ -508,165 +641,231 @@ projetsRouter.patch('/:id/dates', authenticate, requirePermission('projet:edit:d
     return;
   }
   const d = parsed.data;
-  const user = req.user!;
-  // Périmètre RBAC : PF/Référent restreints à leurs projets ; Admin/DSO à tous.
-  const { where, params } = perimetreRbac(user.role, user.id);
-  params.push(req.params.id);
-  const idIdx = params.length;
-
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
+  await avecTransaction(res, req.user, async (client, acteur) => {
     const rows = await client.query(
-      `SELECT p.id, to_char(p.date_debut, 'YYYY-MM-DD') AS date_debut,
-              to_char(p.date_fin_prevue, 'YYYY-MM-DD') AS date_fin_prevue
-         FROM projets p
-        WHERE p.id = $${idIdx}${where ? ' AND ' + where : ''} FOR UPDATE`,
-      params,
+      `SELECT id, institution_id, to_char(date_debut, 'YYYY-MM-DD') AS date_debut,
+              to_char(date_fin_prevue, 'YYYY-MM-DD') AS date_fin_prevue
+         FROM projets WHERE id = $1 FOR UPDATE`,
+      [req.params.id],
     );
     const projet = rows.rows[0];
-    if (!projet) {
-      await client.query('ROLLBACK');
-      res.status(404).json({ error: 'Projet introuvable ou hors de votre périmètre.' });
+    const global = hasPermission(acteur.role, 'registre:read:all');
+    if (!projet || (!global && !estMembreEntite(acteur, projet.institution_id))) {
+      res.status(404).json({ error: 'Projet introuvable ou hors de votre entité.' });
       return;
     }
-    const iso = (v: unknown) => (v == null ? null : String(v).slice(0, 10));
-    const nouveauDebut = d.date_debut !== undefined ? d.date_debut || null : iso(projet.date_debut);
-    const nouvelleFin = d.date_fin_prevue !== undefined ? d.date_fin_prevue || null : iso(projet.date_fin_prevue);
+    const nouveauDebut = d.date_debut !== undefined ? d.date_debut || null : projet.date_debut;
+    const nouvelleFin = d.date_fin_prevue !== undefined ? d.date_fin_prevue || null : projet.date_fin_prevue;
     if (nouveauDebut && nouvelleFin && nouvelleFin < nouveauDebut) {
-      await client.query('ROLLBACK');
       res.status(400).json({ error: 'La date de fin prévisionnelle doit être postérieure à la date de début.' });
       return;
     }
-
-    // N'applique que les champs fournis.
-    const sets: string[] = [];
-    const vals: unknown[] = [];
-    if (d.date_debut !== undefined) { vals.push(d.date_debut || null); sets.push(`date_debut = $${vals.length}`); }
-    if (d.date_fin_prevue !== undefined) { vals.push(d.date_fin_prevue || null); sets.push(`date_fin_prevue = $${vals.length}`); }
-    vals.push(projet.id);
-    await client.query(`UPDATE projets SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals);
-
-    // Journal d'audit : une entrée par date modifiée, avec le motif approprié.
+    await client.query(`UPDATE projets SET date_debut = $1, date_fin_prevue = $2 WHERE id = $3`, [nouveauDebut, nouvelleFin, projet.id]);
     if (d.date_debut !== undefined) {
       await journaliser(client, {
-        table: 'projets', enregistrementId: projet.id, action: 'MODIFICATION', utilisateurId: user.id,
-        details: { motif: 'Ajustement date de début', champ: 'date_debut', ancienne_date: iso(projet.date_debut), nouvelle_date: d.date_debut || null },
+        table: 'projets', enregistrementId: projet.id, action: 'MODIFICATION', utilisateurId: acteur.id,
+        details: { motif: 'Ajustement date de début', champ: 'date_debut', ancienne_date: projet.date_debut, nouvelle_date: nouveauDebut },
       });
     }
     if (d.date_fin_prevue !== undefined) {
       await journaliser(client, {
-        table: 'projets', enregistrementId: projet.id, action: 'MODIFICATION', utilisateurId: user.id,
-        details: { motif: 'Prolongation projet', champ: 'date_fin_prevue', ancienne_date: iso(projet.date_fin_prevue), nouvelle_date: d.date_fin_prevue || null },
+        table: 'projets', enregistrementId: projet.id, action: 'MODIFICATION', utilisateurId: acteur.id,
+        details: { motif: 'Prolongation projet', champ: 'date_fin_prevue', ancienne_date: projet.date_fin_prevue, nouvelle_date: nouvelleFin },
       });
     }
-    await client.query('COMMIT');
     res.json({ projet: { id: projet.id, date_debut: nouveauDebut, date_fin_prevue: nouvelleFin } });
-  } catch (err) {
-    await client.query('ROLLBACK');
-    if ((err as { code?: string }).code === '23514') {
-      res.status(400).json({ error: 'Contrainte de cohérence des dates violée.' });
-      return;
-    }
-    console.error('[projets] Échec MAJ dates :', err);
-    res.status(500).json({ error: 'Échec de la mise à jour des dates.' });
-  } finally {
-    client.release();
-  }
+  });
 });
 
-// DELETE /api/projets/:id — supprimer un projet (commentaire de traçabilité obligatoire).
+// DELETE /api/projets/:id — suppression (Administrateur, motif obligatoire).
 projetsRouter.delete('/:id', authenticate, requirePermission('projet:delete'), async (req, res) => {
-  const parsed = z.object({ commentaire: z.string().min(3).max(1000) }).safeParse(req.body);
+  const parsed = z.object({ commentaire: z.string().trim().min(MOTIF_MIN).max(1000) }).safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: 'Un commentaire de traçabilité (≥ 3 caractères) est obligatoire.' });
+    res.status(400).json({ error: `Un commentaire de traçabilité (≥ ${MOTIF_MIN} caractères) est obligatoire.` });
     return;
   }
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
+  await avecTransaction(res, req.user, async (client, acteur) => {
     const rows = await client.query(`DELETE FROM projets WHERE id = $1 RETURNING nom, code_projet`, [req.params.id]);
     if (rows.rowCount === 0) {
-      await client.query('ROLLBACK');
       res.status(404).json({ error: 'Projet introuvable.' });
       return;
     }
     await journaliser(client, {
-      table: 'projets',
-      enregistrementId: String(req.params.id),
-      action: 'SUPPRESSION',
-      utilisateurId: req.user!.id,
+      table: 'projets', enregistrementId: String(req.params.id), action: 'SUPPRESSION', utilisateurId: acteur.id,
       details: { nom: rows.rows[0].nom, code_projet: rows.rows[0].code_projet, commentaire: parsed.data.commentaire },
     });
-    await client.query('COMMIT');
     res.json({ supprime: true });
-  } catch (err) {
-    await client.query('ROLLBACK');
-    console.error('[projets] Échec suppression :', err);
-    res.status(500).json({ error: 'Échec de la suppression.' });
+  });
+});
+
+// =============================================================================
+// NNO — dépôt par l'entité ou le DSO, validation par le DSO (décisions du 04/12/2026)
+// =============================================================================
+// Accès au PDF : DSO / Admin (nno:manage) ou membre de l'entité du projet (nno:deposit).
+async function accesNno(
+  client: PoolClient,
+  acteur: ActeurDb,
+  projetId: string,
+  ecriture: boolean,
+): Promise<{ projet: Record<string, unknown> } | { code: number; erreur: string }> {
+  const r = await client.query(
+    `SELECT id, code_projet, institution_id, nno_fichier_pdf, nno_validee, nno_requise
+       FROM projets WHERE id = $1 ${ecriture ? 'FOR UPDATE' : ''}`,
+    [projetId],
+  );
+  const projet = r.rows[0];
+  if (!projet) return { code: 404, erreur: 'Projet introuvable.' };
+  if (hasPermission(acteur.role, 'nno:manage')) return { projet };
+  if (hasPermission(acteur.role, 'nno:deposit') && estMembreEntite(acteur, projet.institution_id)) {
+    if (ecriture && projet.nno_validee) {
+      return { code: 409, erreur: 'La NNO a été validée par le DSO : elle ne peut plus être modifiée par l’entité.' };
+    }
+    return { projet };
+  }
+  return { code: 403, erreur: 'Accès à la lettre NNO non autorisé.' };
+}
+
+const supprimerFichierNno = (nom: unknown) => {
+  if (typeof nom !== 'string' || !nom) return;
+  const chemin = path.join(DOSSIER_NNO, path.basename(nom));
+  fs.promises.unlink(chemin).catch(() => {});
+};
+
+// POST /api/projets/:id/nno — dépose / remplace la lettre NNO (PDF).
+projetsRouter.post('/:id/nno', authenticate, gererUpload(uploadNno.single('nno')), async (req, res) => {
+  const fichier = req.file;
+  if (!fichier) {
+    res.status(400).json({ error: 'Aucun fichier reçu (champ « nno »).' });
+    return;
+  }
+  // Contrôle du type réel (signature %PDF-), pas seulement de l'extension ou du type déclaré.
+  const entete = Buffer.alloc(5);
+  const fd = await fs.promises.open(fichier.path, 'r');
+  await fd.read(entete, 0, 5, 0);
+  await fd.close();
+  if (entete.toString('latin1') !== '%PDF-') {
+    supprimerFichierNno(fichier.filename);
+    res.status(400).json({ error: 'Le fichier transmis n’est pas un PDF valide.' });
+    return;
+  }
+  await avecTransaction(res, req.user, async (client, acteur) => {
+    const acces = await accesNno(client, acteur, String(req.params.id), true);
+    if ('code' in acces) {
+      supprimerFichierNno(fichier.filename);
+      res.status(acces.code).json({ error: acces.erreur });
+      return;
+    }
+    const ancien = acces.projet.nno_fichier_pdf;
+    await client.query(
+      `UPDATE projets SET nno_fichier_pdf = $1, date_nno = CURRENT_DATE, nno_depose_par = $2, nno_depose_le = now(),
+              nno_validee = FALSE, nno_validee_par = NULL, nno_validee_le = NULL
+        WHERE id = $3`,
+      [fichier.filename, acteur.id, acces.projet.id],
+    );
+    await journaliser(client, {
+      table: 'projets', enregistrementId: String(acces.projet.id), action: 'MODIFICATION', utilisateurId: acteur.id,
+      details: { nno: ancien ? 'remplacement' : 'depot', code_projet: acces.projet.code_projet },
+    });
+    supprimerFichierNno(ancien);
+    await synchroniserValidations(client);
+    res.json({ nno_fichier: fichier.filename });
+  });
+});
+
+// DELETE /api/projets/:id/nno — retire la lettre NNO (avant validation pour l'entité).
+projetsRouter.delete('/:id/nno', authenticate, async (req, res) => {
+  await avecTransaction(res, req.user, async (client, acteur) => {
+    const acces = await accesNno(client, acteur, String(req.params.id), true);
+    if ('code' in acces) {
+      res.status(acces.code).json({ error: acces.erreur });
+      return;
+    }
+    if (!acces.projet.nno_fichier_pdf) {
+      res.status(404).json({ error: 'Aucune lettre NNO attachée.' });
+      return;
+    }
+    await client.query(
+      `UPDATE projets SET nno_fichier_pdf = NULL, date_nno = NULL, nno_depose_par = NULL, nno_depose_le = NULL,
+              nno_validee = FALSE, nno_validee_par = NULL, nno_validee_le = NULL
+        WHERE id = $1`,
+      [acces.projet.id],
+    );
+    await journaliser(client, {
+      table: 'projets', enregistrementId: String(acces.projet.id), action: 'MODIFICATION', utilisateurId: acteur.id,
+      details: { nno: 'suppression', code_projet: acces.projet.code_projet },
+    });
+    supprimerFichierNno(acces.projet.nno_fichier_pdf);
+    res.json({ supprime: true });
+  });
+});
+
+// GET /api/projets/:id/nno — télécharge le PDF (jamais servi statiquement, jamais au registre).
+projetsRouter.get('/:id/nno', authenticate, async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const acteur = await chargerActeur(client, req.user!);
+    if (!acteur) {
+      res.status(401).json({ error: 'Compte inactif ou introuvable.' });
+      return;
+    }
+    const acces = await accesNno(client, acteur, String(req.params.id), false);
+    if ('code' in acces) {
+      res.status(acces.code).json({ error: acces.erreur });
+      return;
+    }
+    const fichier = acces.projet.nno_fichier_pdf as string | null;
+    if (!fichier) {
+      res.status(404).json({ error: 'Aucune lettre NNO attachée.' });
+      return;
+    }
+    res.sendFile(path.join(DOSSIER_NNO, path.basename(fichier)));
   } finally {
     client.release();
   }
 });
 
-// POST /api/projets/:id/nno — attacher/remplacer la lettre NNO (PDF, interne DSO).
-projetsRouter.post(
-  '/:id/nno',
-  authenticate,
-  requirePermission('nno:manage'),
-  gererUpload(uploadNno.single('nno')),
-  async (req, res) => {
-    if (!req.file) {
-      res.status(400).json({ error: 'Aucun fichier reçu (champ « nno »).' });
-      return;
-    }
-    const rows = await query(
-      `UPDATE projets SET nno_fichier_pdf = $1, date_nno = CURRENT_DATE WHERE id = $2 RETURNING id`,
-      [req.file.filename, req.params.id],
-    );
-    if (!rows[0]) {
-      res.status(404).json({ error: 'Projet introuvable.' });
-      return;
-    }
-    res.json({ nno_fichier: req.file.filename });
-  },
-);
-
-// POST /api/projets/:id/nno/validation — valider/rejeter la NNO.
+// POST /api/projets/:id/nno/validation — le DSO valide (ou invalide) la NNO déposée.
 projetsRouter.post('/:id/nno/validation', authenticate, requirePermission('nno:manage'), async (req, res) => {
   const parsed = z.object({ valide: z.boolean() }).safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Champ « valide » (booléen) requis.' });
     return;
   }
-  const rows = await query(`UPDATE projets SET nno_validee = $1 WHERE id = $2 RETURNING id, nno_validee`, [
-    parsed.data.valide,
-    req.params.id,
-  ]);
-  if (!rows[0]) {
-    res.status(404).json({ error: 'Projet introuvable.' });
-    return;
-  }
-  res.json({ projet: rows[0] });
-});
-
-// GET /api/projets/:id/nno — télécharge le PDF NNO (interne, jamais public).
-projetsRouter.get('/:id/nno', authenticate, requirePermission('nno:manage'), async (req, res) => {
-  const rows = await query<{ nno_fichier_pdf: string | null }>(
-    `SELECT nno_fichier_pdf FROM projets WHERE id = $1`,
-    [req.params.id],
-  );
-  const fichier = rows[0]?.nno_fichier_pdf;
-  if (!fichier) {
-    res.status(404).json({ error: 'Aucune lettre NNO attachée.' });
-    return;
-  }
-  res.sendFile(path.join(DOSSIER_NNO, fichier));
+  await avecTransaction(res, req.user, async (client, acteur) => {
+    const cur = await client.query(`SELECT id, code_projet, nno_fichier_pdf FROM projets WHERE id = $1 FOR UPDATE`, [req.params.id]);
+    const p = cur.rows[0];
+    if (!p) {
+      res.status(404).json({ error: 'Projet introuvable.' });
+      return;
+    }
+    if (parsed.data.valide && !p.nno_fichier_pdf) {
+      res.status(409).json({ error: 'Aucune lettre NNO déposée : rien à valider.' });
+      return;
+    }
+    await client.query(
+      `UPDATE projets SET nno_validee = $1,
+              nno_validee_par = CASE WHEN $1 THEN $2::uuid ELSE NULL END,
+              nno_validee_le  = CASE WHEN $1 THEN now() ELSE NULL END
+        WHERE id = $3`,
+      [parsed.data.valide, acteur.id, p.id],
+    );
+    await journaliser(client, {
+      table: 'projets', enregistrementId: p.id, action: parsed.data.valide ? 'VALIDATION' : 'MODIFICATION',
+      utilisateurId: acteur.id, details: { nno: parsed.data.valide ? 'validation' : 'invalidation', code_projet: p.code_projet },
+    });
+    res.json({ projet: { id: p.id, nno_validee: parsed.data.valide } });
+  });
 });
 
 // --- Correspondances de codes (table gérée par le DSO) ----------------------
 projetsRouter.get('/:id/correspondances', authenticate, requirePermission('registre:read'), async (req, res) => {
-  const p = await query<{ code_projet: string }>(`SELECT code_projet FROM projets WHERE id = $1`, [req.params.id]);
+  const params: unknown[] = [];
+  const where = perimetreProjets(req.user!, params);
+  params.push(req.params.id);
+  const p = await query<{ code_projet: string }>(
+    `SELECT p.code_projet FROM projets p WHERE p.id = $${params.length} AND ${where}`,
+    params,
+  );
   if (!p[0]) {
     res.status(404).json({ error: 'Projet introuvable.' });
     return;

@@ -1,0 +1,158 @@
+// =============================================================================
+// Application d'une mise à jour au projet (§7.1, §9, §11).
+//  • « publiee » : seuls les champs LIBRES sont appliqués ;
+//  • « validee » : tous les champs (libres + soumis à validation) et les MRV.
+// Les valeurs remplacées sont figées dans mises_a_jour.valeurs_avant (vue avant / après).
+// Tout s'exécute dans la transaction de l'appelant.
+// =============================================================================
+import type { PoolClient } from 'pg';
+import { journaliser } from './audit.js';
+import { CHAMPS_LIBRES, CHAMPS_MRV, CHAMPS_VALIDES, nnoEstRequise } from './workflow.js';
+
+export class ErreurMetier extends Error {
+  constructor(public readonly code: number, message: string) {
+    super(message);
+  }
+}
+
+// Colonnes projet lisibles pour comparaison / application.
+const COLONNES_PROJET = [
+  ...CHAMPS_LIBRES.filter((c) => c !== 'date_debut' && c !== 'date_fin_prevue'),
+  'montant_engage', 'montant_approuve', 'montant_decaisse',
+  'statut_projet', 'pipeline', 'bailleur_id', 'est_fvc', 'est_redd', 'secteur_id', 'localisation_id', 'type_action',
+  ...CHAMPS_MRV,
+  'nno_requise', 'nno_validee',
+];
+
+export async function lireValeursProjet(client: PoolClient, projetId: string, verrou = false): Promise<Record<string, unknown>> {
+  const { rows } = await client.query(
+    `SELECT id, institution_id, ${COLONNES_PROJET.join(', ')},
+            to_char(date_debut, 'YYYY-MM-DD') AS date_debut,
+            to_char(date_fin_prevue, 'YYYY-MM-DD') AS date_fin_prevue
+       FROM projets WHERE id = $1 ${verrou ? 'FOR UPDATE' : ''}`,
+    [projetId],
+  );
+  if (!rows[0]) throw new ErreurMetier(404, 'Projet introuvable.');
+  return rows[0];
+}
+
+// Contrôles de cohérence d'une proposition au regard des valeurs courantes validées.
+export function controlerCoherence(
+  proposees: Record<string, unknown>,
+  mrv: Record<string, unknown> | null,
+  courant: Record<string, unknown>,
+): string | null {
+  const n = (k: string): number => Number(proposees[k] ?? courant[k] ?? 0);
+  const engage = n('montant_engage');
+  const approuve = n('montant_approuve');
+  const decaisse = Number(courant.montant_decaisse ?? 0) + Number(proposees.decaissement_periode ?? 0);
+  if (!(decaisse <= approuve && approuve <= engage)) {
+    return 'Montants incohérents : le cumul décaissé doit rester ≤ approuvé ≤ engagé.';
+  }
+  const debut = (proposees.date_debut ?? courant.date_debut) as string | null;
+  const fin = (proposees.date_fin_prevue ?? courant.date_fin_prevue) as string | null;
+  if (debut && fin && fin < debut) return 'La date de fin prévisionnelle doit être postérieure à la date de début.';
+  const directs = Number(mrv?.beneficiaires_directs ?? courant.beneficiaires_directs ?? 0);
+  const femmes = Number(mrv?.beneficiaires_femmes ?? courant.beneficiaires_femmes ?? 0);
+  if (femmes > directs) return 'Le nombre de bénéficiaires femmes ne peut dépasser le nombre de bénéficiaires directs.';
+  return null;
+}
+
+interface MajAApplique {
+  id: string;
+  projet_id: string;
+  valeurs_proposees: Record<string, unknown>;
+}
+
+// Applique une mise à jour ; `toutApplique` = false pour une publication (champs libres seuls).
+export async function appliquerMiseAJour(
+  client: PoolClient,
+  maj: MajAApplique,
+  toutApplique: boolean,
+  utilisateurId: string,
+): Promise<{ nnoDevenueRequise: boolean }> {
+  const courant = await lireValeursProjet(client, maj.projet_id, true);
+  const proposees = maj.valeurs_proposees ?? {};
+
+  let mrv: Record<string, unknown> | null = null;
+  if (toutApplique) {
+    const r = await client.query(
+      `SELECT ${CHAMPS_MRV.join(', ')} FROM indicateurs_mrv WHERE mise_a_jour_id = $1`,
+      [maj.id],
+    );
+    mrv = r.rows[0] ?? null;
+  }
+
+  const incoherence = controlerCoherence(toutApplique ? proposees : {}, mrv, courant);
+  if (toutApplique && incoherence) throw new ErreurMetier(409, incoherence);
+
+  const sets: string[] = [];
+  const vals: unknown[] = [];
+  const avant: Record<string, unknown> = {};
+  const set = (col: string, val: unknown) => {
+    vals.push(val);
+    sets.push(`${col} = $${vals.length}`);
+    avant[col] = courant[col] ?? null;
+  };
+
+  for (const c of CHAMPS_LIBRES) {
+    if (proposees[c] !== undefined) set(c, proposees[c] === '' ? null : proposees[c]);
+  }
+
+  let nnoDevenueRequise = false;
+  if (toutApplique) {
+    for (const c of CHAMPS_VALIDES) {
+      if (proposees[c] === undefined) continue;
+      if (c === 'decaissement_periode') {
+        const periode = Number(proposees[c]);
+        if (periode > 0) set('montant_decaisse', Number(courant.montant_decaisse) + periode);
+        continue;
+      }
+      set(c, proposees[c]);
+    }
+    // Changement de bailleur : la NNO redevient exigée si le nouveau bailleur y est soumis (§9).
+    if (proposees.bailleur_id !== undefined && proposees.bailleur_id !== courant.bailleur_id) {
+      const b = await client.query(`SELECT code FROM bailleurs WHERE id = $1`, [proposees.bailleur_id]);
+      const requise = nnoEstRequise(b.rows[0]?.code);
+      if (requise && !courant.nno_validee) {
+        throw new ErreurMetier(
+          409,
+          'Le nouveau bailleur exige une lettre de non-objection (NNO) : déposez et validez la NNO du projet avant de valider cette mise à jour.',
+        );
+      }
+      if (requise !== Boolean(courant.nno_requise)) {
+        set('nno_requise', requise);
+        nnoDevenueRequise = requise;
+      }
+    }
+    for (const c of CHAMPS_MRV) {
+      if (mrv && mrv[c] !== null && mrv[c] !== undefined) set(c, mrv[c]);
+    }
+  }
+
+  if (sets.length > 0) {
+    vals.push(maj.projet_id);
+    await client.query(`UPDATE projets SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals);
+  }
+  if (toutApplique) await client.query(`UPDATE indicateurs_mrv SET verifie = TRUE WHERE mise_a_jour_id = $1`, [maj.id]);
+  await client.query(
+    `UPDATE mises_a_jour SET valeurs_avant = $1, date_application = now() WHERE id = $2`,
+    [JSON.stringify(avant), maj.id],
+  );
+
+  // Prolongation : trace dédiée (badge « Prolongé » au registre).
+  if (proposees.date_fin_prevue !== undefined && proposees.date_fin_prevue !== courant.date_fin_prevue) {
+    await journaliser(client, {
+      table: 'projets', enregistrementId: maj.projet_id, action: 'MODIFICATION', utilisateurId,
+      details: {
+        motif: 'Prolongation projet', champ: 'date_fin_prevue', mise_a_jour_id: maj.id,
+        ancienne_date: courant.date_fin_prevue ?? null, nouvelle_date: proposees.date_fin_prevue || null,
+      },
+    });
+  }
+  await journaliser(client, {
+    table: 'projets', enregistrementId: maj.projet_id, action: 'MODIFICATION', utilisateurId,
+    details: { origine: 'mise_a_jour', mise_a_jour_id: maj.id, champs: Object.keys(avant), avant },
+  });
+  return { nnoDevenueRequise };
+}
