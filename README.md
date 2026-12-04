@@ -20,7 +20,7 @@ d'administration et tableau de bord.
 ```
 agadev-dashboard/
 ├── backend/                  API REST — Express + TypeScript + PostgreSQL (pg) + JWT
-│   ├── db/schema.sql         Schéma des 15 tables (types, contraintes, index, vues)
+│   ├── db/schema.sql         Schéma des 18 tables (types, contraintes, index, vues)
 │   └── src/
 │       ├── config.ts         Configuration via variables d'environnement
 │       ├── db.ts             Pool de connexions PostgreSQL
@@ -79,14 +79,17 @@ npm run dev                 # SPA sur http://localhost:5173 (origine CORS autori
 Variante sans Vite : `npm run build` dans `frontend/`, puis l'API sert `frontend/dist` sur
 http://localhost:4000.
 
-## Les 15 tables
+## Les 18 tables
 
 **Référentiels** : `secteurs` · `bailleurs` · `localisation` (9 provinces) · `programmes` ·
 `partenaires_execution`
 **Entités et comptes** : `institutions` (entités) · `institution_secteurs` (lecture sectorielle) ·
 `utilisateurs`
 **Cœur** : `projets` · `mises_a_jour` (datées, plusieurs par semestre) · `indicateurs_mrv` ·
-`instantanes_semestriels` (arrêtés au 30/06 et au 31/12)
+`instantanes_semestriels` (arrêtés au 30/06 et au 31/12, avec parts et provinces figées)
+**Cofinancement et localisation** : `projet_financements` (une ligne par bailleur, un seul
+principal) · `projet_localisations` (provinces et part en %, total 100 %)
+**Devise** : `taux_change` (XAF par unité, daté et sourcé ; affichage seulement)
 **Transverses** : `historique` (audit) · `notifications` · `correspondances_codes`
 (`code_projet` ↔ code partenaire)
 
@@ -137,7 +140,12 @@ Mot de passe commun : `Agadev2026!` (démonstration uniquement — à désactive
 - **Raccourci vers le DSO** (mention « sans validation entité ») si l'auteur est lui-même
   validateur ou si l'entité n'a qu'un seul membre actif.
 - **Personne ne valide sa propre saisie.**
-- **NNO** : si le bailleur est **FVC/GCF**, la validation nationale reste en **« En attente NNO »**
+- **Cofinancement** : un projet compte une ligne de financement par bailleur (engagé, approuvé,
+  décaissé cumulé, en USD), dont un seul **principal**. Les totaux du projet et son bailleur
+  principal sont **calculés** par le serveur à partir des lignes.
+- **Provinces** : un projet couvre une ou plusieurs provinces avec leur part (%, total 100 %),
+  ou il est **« National »** (aucune province).
+- **NNO** : si le **FVC/GCF** figure parmi les bailleurs (principal ou cofinanceur), la validation nationale reste en **« En attente NNO »**
   tant que la lettre (PDF) n'est pas déposée **et** validée par le DSO. Les membres de l'entité
   déposent, remplacent ou suppriment la lettre jusqu'à la validation DSO.
 - `rejeter` (motif obligatoire) renvoie en `Brouillon`, par l'entité ou par le DSO selon l'étape.
@@ -148,11 +156,12 @@ Chaque mise à jour porte une **date d'effet** ; un projet peut en recevoir **pl
 
 - **Champs libres** (dates, avancement, narration en 3 rubriques — avancement / difficultés /
   mesures —, intitulé, référent…) : **publiés immédiatement**, sans validation.
-- **Champs soumis à validation** (montants, décaissement de la période, statut, pipeline, bailleur,
-  drapeaux FVC/REDD+, secteur, province, type d'action) et **indicateurs MRV** : circuit
+- **Champs soumis à validation** (lignes de financement — liste complète, avec le décaissement
+  de la période par bailleur, ajouté au cumul de chaque ligne —, provinces et parts, statut,
+  pipeline, drapeaux FVC/REDD+, secteur, type d'action) et **indicateurs MRV** : circuit
   entité → DSO, mêmes règles que la déclaration. **Le registre conserve l'ancienne valeur tant
   que la mise à jour n'est pas validée.**
-- Un changement de bailleur vers **FVC/GCF** rend la NNO de nouveau exigée : la validation DSO
+- L'ajout du **FVC/GCF** parmi les bailleurs (principal ou cofinanceur) rend la NNO exigée : la validation DSO
   est refusée tant que la NNO n'est pas validée.
 - Page de détail `/suivi/:id` : valeurs avant / après, historique, motif de rejet.
 
@@ -177,9 +186,16 @@ Chaque mise à jour porte une **date d'effet** ; un projet peut en recevoir **pl
   en cours affiche les valeurs courantes. Blocs : tâches, KPI, KPI FVC (Concept notes, NNO
   délivrées / en attente / à vérifier, entités accréditées et candidates), suivi (à jour /
   à actualiser / dormants), graphiques par semestre, état, secteur, bailleur, type, province.
+  **Cofinancement** : le filtre bailleur (et le profil Bailleur) ne compte que la part du
+  bailleur ; le filtre province pondère les montants par la part de la province ; un projet
+  multi-provinces compte dans chacune, « National » forme une catégorie à part. Les indicateurs
+  physiques (CO2, superficie, bénéficiaires) ne sont pas répartis.
 - **Fiche projet** : identification, financement, circuit, bloc NNO, mises à jour, instantanés.
 - **Mises à jour** : onglets « À traiter » / « Toutes », formulaire par catégories de champs.
-- **Montants** : saisis et affichés en **USD**.
+- **Montants** : **saisis et stockés en USD**. En tête de page, la **devise d'affichage**
+  (XAF / USD / EUR, mémorisée dans le navigateur) convertit les montants affichés avec le taux en
+  vigueur, dont la date est indiquée. EUR/XAF = 655,957 (parité fixe) ; USD/XAF est saisi par le
+  DSO. Sans taux en vigueur, l'affichage reste en USD.
 
 ## Registre
 
@@ -200,6 +216,9 @@ Chaque sous-onglet est gardé par sa propre permission :
 - **Entités** : création, validation des statuts membre / accréditée / **candidate à
   l'accréditation** (exclusifs), lecture sectorielle, badge « Aucun membre ».
 - **Référentiels** et **Provinces**.
+- **Taux de change** (`referentiel:manage`) : historique et saisie datée et sourcée du taux
+  USD/XAF (`GET/POST /api/referentiels/taux`) ; aucun taux n'est supprimé. Le taux USD de
+  démonstration (600 XAF) est signalé comme tel.
 
 ## Moteur de notifications
 

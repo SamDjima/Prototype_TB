@@ -56,6 +56,12 @@ bouton « « » replie la barre en mode icônes. Les modules non autorisés appa
 
 ¹ Plus les projets des secteurs ouverts si l'entité bénéficie de la **lecture sectorielle**.
 
+### 1.3 bis Devise d'affichage
+
+En haut de chaque page, la liste **Devise d'affichage** (XAF, USD, EUR) convertit les montants
+affichés ; le choix est mémorisé sur le poste. Le taux appliqué et sa date sont indiqués à côté.
+**Toute saisie se fait en USD**, quelle que soit la devise choisie ; les exports restent en USD.
+
 ### 1.4 Notifications
 
 La cloche affiche le nombre de notifications non lues. Un clic ouvre le panneau ; un clic sur une
@@ -87,9 +93,16 @@ notification la marque comme lue et ouvre la fiche du projet ou la mise à jour 
 
 **Personne ne valide sa propre saisie.** Le DSO ne déclare pas de projet.
 
+**Financement et provinces** (formulaire *Déclarer*) :
+- une **ligne par bailleur** (engagé, approuvé, décaissé cumulé, **en USD**) ; un seul bailleur
+  **principal** (bouton radio) ; *+ Ajouter un cofinanceur* pour chaque bailleur supplémentaire.
+  Les totaux du projet sont la somme des lignes ;
+- une ou plusieurs **provinces** avec leur **part (%)**, dont le total doit faire 100 %
+  (*Répartir à parts égales* aide à la saisie) ; ou la case **« Projet National »**.
+
 ### 2.2 Lettre de non-objection (NNO)
 
-- Exigée pour les projets financés par le **FVC/GCF**.
+- Exigée dès que le **FVC/GCF** figure parmi les bailleurs du projet, **principal ou cofinanceur**.
 - Les membres de l'entité **déposent, remplacent ou suppriment** la lettre (PDF) depuis la fiche
   projet, jusqu'à sa validation par le DSO.
 - Tant que la NNO n'est pas **validée par le DSO**, la validation nationale place le projet en
@@ -103,10 +116,13 @@ Une mise à jour porte une **date d'effet** ; plusieurs mises à jour par semest
 
 - **Publiées immédiatement** : dates, avancement, narration (avancement, difficultés, mesures
   correctives), intitulé, description, référent, partenaire, programme…
-- **Soumises à validation** (entité → DSO) : montants, décaissement de la période, statut,
-  pipeline, bailleur, drapeaux FVC / REDD+, secteur, province, type d'action et indicateurs MRV.
+- **Soumises à validation** (entité → DSO) : financement par bailleur, provinces et parts,
+  statut, pipeline, drapeaux FVC / REDD+, secteur, type d'action et indicateurs MRV.
   Le registre garde l'ancienne valeur jusqu'à la validation.
-- Passer le bailleur au **FVC/GCF** rend la NNO de nouveau exigée avant la validation DSO.
+- **Financement** : le tableau reprend tous les bailleurs du projet ; on peut ajouter ou retirer un
+  cofinanceur, changer le principal, corriger engagé / approuvé. Le **décaissement saisi est celui
+  de la période** : il s'ajoute au cumul de chaque bailleur (le nouveau cumul s'affiche sous la case).
+- Ajouter le **FVC/GCF** parmi les bailleurs rend la NNO exigée avant la validation DSO.
 - La page de détail d'une mise à jour présente les valeurs **avant / après**, l'historique et le
   motif d'un éventuel rejet. Une mise à jour rejetée peut être corrigée puis soumise de nouveau.
 
@@ -135,7 +151,10 @@ Un projet dormant **reste dans le registre et dans les indicateurs**. Si le serv
 - **Accueil** : tâches en attente, indicateurs, KPI FVC, suivi (à jour / à actualiser / dormants)
   et graphiques. Filtres : année, **semestre**, bailleur, secteur, province, pipeline, recherche.
   Un semestre clos affiche les **valeurs figées** de l'arrêté.
-- **Registre** : tous les projets, export CSV / Excel.
+  Avec le filtre **bailleur**, les montants sont la **part de ce bailleur** ; avec le filtre
+  **province**, ils sont pondérés par la **part de la province**. Un projet sur plusieurs provinces
+  compte dans chacune ; « National » est une catégorie à part.
+- **Registre** : tous les projets, export CSV / Excel (montants en USD).
 - **Administration** :
   - *Journal d'audit* : statistiques (dont mises à jour en attente, entités sans membre), alertes
     « à actualiser » / « dormant », journal de toutes les actions.
@@ -183,6 +202,10 @@ et du registre de tous les projets.
   **candidate à l'accréditation** (exclusifs), **lecture sectorielle** (secteurs ouverts en
   lecture aux membres de l'entité), badge « ⚠ Aucun membre ».
 - **Administration → Référentiels / Provinces** : listes de référence.
+- **Administration → Taux de change** : saisie du taux **USD → XAF** avec sa date d'effet et sa
+  source (ex. BEAC). Le taux le plus récent dont la date est atteinte s'applique ; l'historique est
+  conservé. EUR → XAF est la parité fixe 655,957. Le taux livré avec la démonstration (600) est
+  signalé « valeur de démonstration » et doit être remplacé.
 
 ---
 
@@ -228,8 +251,9 @@ et du registre de tous les projets.
 
 ![Accueil bailleur](captures/bailleur_accueil.png)
 
-Tableau de bord et registre limités à son portefeuille ; mises à jour publiées ou validées
-uniquement.
+Tableau de bord et registre limités à son portefeuille : tous les projets qu'il finance, comme
+bailleur **principal ou cofinanceur**. Les indicateurs financiers ne comptent que **sa part**.
+Mises à jour publiées ou validées uniquement.
 
 ---
 
