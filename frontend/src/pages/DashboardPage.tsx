@@ -11,7 +11,9 @@ import {
   type ChartOptions,
 } from 'chart.js';
 import { Bar, Doughnut } from 'react-chartjs-2';
-import { projetsApi, type Dataset, type DatasetProjet, type EtatSuivi } from '../api/projets';
+import {
+  projetsApi, type Dataset, type DatasetProjet, type EtatSuivi, type LigneFinancement, type ProvincePart,
+} from '../api/projets';
 import { suiviApi } from '../api/suivi';
 import { adminApi, type AdminStats } from '../api/admin';
 import { useAuth } from '../auth/AuthContext';
@@ -61,9 +63,43 @@ const FILTRES_VIDES: Filtres = {
   annee: null, semestre: null, bailleur: null, secteur: null, province: null, pipeline: null, recherche: '',
 };
 
+// Cofinancement et multi-provinces (lot B).
+//  • Part : montants d'un bailleur dans le projet.
+//  • Prov : province couverte et sa part (0–1) ; « National » forme une catégorie à part.
+// Un filtre bailleur ne retient que la part de ce bailleur ; un filtre province pondère
+// les montants par la part de la province. Les indicateurs physiques (CO2, superficie,
+// bénéficiaires) ne sont pas répartis : ils restent ceux du projet.
+interface Part { id: number; code: string; engage: number; approuve: number; decaisse: number }
+interface Prov { nom: string; part: number }
+const NATIONAL = 'National';
+const CODES_FVC = ['FVC', 'GCF'];
+
+function partsDe(lignes: LigneFinancement[] | null | undefined, codes: Map<number, string>): Part[] {
+  return (lignes ?? []).map((l) => ({
+    id: l.bailleur_id,
+    code: l.bailleur_code ?? codes.get(l.bailleur_id) ?? '?',
+    engage: Number(l.montant_engage), approuve: Number(l.montant_approuve), decaisse: Number(l.montant_decaisse),
+  }));
+}
+function provsDe(national: boolean, provinces: ProvincePart[] | null | undefined, noms: Map<number, string>): Prov[] {
+  if (national) return [{ nom: NATIONAL, part: 1 }];
+  return (provinces ?? []).map((x) => ({ nom: x.province ?? noms.get(x.localisation_id) ?? '?', part: Number(x.part_pct) / 100 }));
+}
+// Attributs courants d'un projet (filtres, listes de choix).
+const provincesProjet = (p: DatasetProjet) => (p.est_national ? [NATIONAL] : (p.localisations?.provinces ?? []).map((x) => x.province ?? '').filter(Boolean));
+const bailleursProjet = (p: DatasetProjet) => (p.financements ?? []).map((l) => l.bailleur_code ?? '').filter(Boolean);
+const texteBailleurs = (p: DatasetProjet) => bailleursProjet(p).join(', ') || '—';
+const texteProvinces = (p: DatasetProjet) => (p.est_national
+  ? NATIONAL
+  : (p.localisations?.provinces ?? []).map((x) => (p.localisations.provinces.length > 1 ? `${x.province} (${Number(x.part_pct)} %)` : x.province)).join(', ') || '—');
+const estFvcProjet = (p: DatasetProjet) => p.est_fvc || bailleursProjet(p).some((c) => CODES_FVC.includes(c));
+
 // Ligne de calcul : un projet et ses valeurs pour la période retenue.
 interface Ligne {
   p: DatasetProjet;
+  fin: Part[];   // parts par bailleur retenues (toutes, ou celle du bailleur filtré)
+  prov: Prov[];  // provinces couvertes à la période
+  poids: number; // pondération province (1 sans filtre province)
   engage: number;
   approuve: number;
   decaisse: number;
@@ -85,11 +121,10 @@ function semestreCible(f: Filtres, data: Dataset): { annee: number; semestre: nu
 }
 
 // Calcul RÉACTIF des KPI sur le périmètre filtré.
-function calculerKPIs(data: Dataset, f: Filtres) {
+// bailleurId : profil Bailleur — seule sa propre part est comptée.
+function calculerKPIs(data: Dataset, f: Filtres, bailleurId: number | null) {
   const filtreProjet = (p: DatasetProjet) => {
-    if (f.bailleur && p.bailleur !== f.bailleur) return false;
     if (f.secteur && p.secteur_id !== f.secteur) return false;
-    if (f.province && p.province !== f.province) return false;
     if (f.pipeline && p.pipeline !== f.pipeline) return false;
     if (f.recherche && !p.nom.toLowerCase().includes(f.recherche.toLowerCase())) return false;
     return true;
@@ -99,28 +134,47 @@ function calculerKPIs(data: Dataset, f: Filtres) {
   // Semestre clos ET arrêté disponible → valeurs figées ; sinon valeurs courantes validées.
   const fige = instCible.length > 0;
   const parId = new Map(data.projets.map((p) => [p.id, p]));
+  // Libellés des bailleurs et provinces (les instantanés ne stockent parfois que les identifiants).
+  const codes = new Map(data.projets.flatMap((p) => (p.financements ?? []).map((l) => [l.bailleur_id, l.bailleur_code ?? ''] as const)));
+  const noms = new Map(data.projets.flatMap((p) => (p.localisations?.provinces ?? []).map((x) => [x.localisation_id, x.province ?? ''] as const)));
+  const retenue = (x: Part) => (f.bailleur ? x.code === f.bailleur : bailleurId ? x.id === bailleurId : true);
+
+  // Construit la ligne d'un projet à partir de ses parts et provinces (courantes ou figées) ;
+  // null si le projet sort du périmètre bailleur / province.
+  const construire = (
+    p: DatasetProjet, parts: Part[], prov: Prov[], v: Omit<Ligne, 'p' | 'fin' | 'prov' | 'poids' | 'engage' | 'approuve' | 'decaisse'>,
+    totaux: { engage: number; approuve: number; decaisse: number },
+  ): Ligne | null => {
+    const fin = parts.filter(retenue);
+    if ((f.bailleur || bailleurId) && !fin.length) return null;
+    const poids = f.province ? (prov.find((x) => x.nom === f.province)?.part ?? 0) : 1;
+    if (f.province && poids <= 0) return null;
+    const sommePart = (k: 'engage' | 'approuve' | 'decaisse') =>
+      ((f.bailleur || bailleurId) ? fin.reduce((t, x) => t + x[k], 0) : totaux[k]) * poids;
+    return { p, fin, prov, poids, engage: sommePart('engage'), approuve: sommePart('approuve'), decaisse: sommePart('decaisse'), ...v };
+  };
 
   let lignes: Ligne[];
   if (fige) {
     lignes = instCible
       .map((i) => ({ i, p: parId.get(i.projet_id) }))
       .filter((x): x is { i: typeof x.i; p: DatasetProjet } => !!x.p && filtreProjet(x.p))
-      .map(({ i, p }) => ({
-        p, engage: Number(i.montant_engage), approuve: Number(i.montant_approuve), decaisse: Number(i.montant_decaisse),
+      .map(({ i, p }) => construire(p, partsDe(i.financements, codes), provsDe(i.est_national, i.localisations, noms), {
         avancement: Number(i.avancement_pct), co2: Number(i.co2_evite_tco2), superficie: Number(i.superficie_ha),
         beneficiaires: Number(i.beneficiaires_directs), etat: i.etat,
-      }));
+      }, { engage: Number(i.montant_engage), approuve: Number(i.montant_approuve), decaisse: Number(i.montant_decaisse) }))
+      .filter((l): l is Ligne => !!l);
   } else {
     lignes = data.projets
       .filter((p) => p.statut_registre === 'Actif' && filtreProjet(p))
-      .map((p) => ({
-        p, engage: Number(p.montant_engage), approuve: Number(p.montant_approuve), decaisse: Number(p.montant_decaisse),
+      .map((p) => construire(p, partsDe(p.financements, codes), provsDe(p.est_national, p.localisations?.provinces, noms), {
         avancement: Number(p.avancement_pct), co2: Number(p.co2_evite_tco2), superficie: Number(p.superficie_ha),
         beneficiaires: Number(p.beneficiaires_directs), etat: p.etat_suivi,
-      }));
+      }, { engage: Number(p.montant_engage), approuve: Number(p.montant_approuve), decaisse: Number(p.montant_decaisse) }))
+      .filter((l): l is Ligne => !!l);
   }
   const ids = new Set(lignes.map((l) => l.p.id));
-  const somme = (k: keyof Omit<Ligne, 'p' | 'etat'>) => lignes.reduce((s, l) => s + l[k], 0);
+  const somme = (k: 'engage' | 'approuve' | 'decaisse' | 'co2' | 'superficie' | 'beneficiaires') => lignes.reduce((s, l) => s + l[k], 0);
   const totalEngage = somme('engage');
   const totalApprouve = somme('approuve');
   const totalDecaisse = somme('decaisse');
@@ -145,7 +199,7 @@ function calculerKPIs(data: Dataset, f: Filtres) {
     nbProjets: lignes.length,
     nbActifs: lignes.filter((l) => l.p.pipeline === 'actif_finance').length,
     nbAmont: lignes.filter((l) => l.p.pipeline === 'amont_non_finance').length,
-    nbFvc: lignes.filter((l) => l.p.est_fvc || l.p.bailleur === 'FVC' || l.p.bailleur === 'GCF').length,
+    nbFvc: lignes.filter((l) => l.p.est_fvc || l.fin.some((x) => CODES_FVC.includes(x.code)) || estFvcProjet(l.p)).length,
     nbRedd: lignes.filter((l) => l.p.est_redd).length,
     totalEngage,
     totalApprouve,
@@ -164,7 +218,7 @@ type KPIs = ReturnType<typeof calculerKPIs>;
 
 // KPI FVC (§10) : notes conceptuelles, NNO délivrées / en attente, entités candidates.
 function calculerFvc(data: Dataset) {
-  const estFvc = (p: DatasetProjet) => p.est_fvc || p.bailleur === 'FVC' || p.bailleur === 'GCF';
+  const estFvc = estFvcProjet;
   const nno = data.projets.filter((p) => p.nno_requise && !(p.statut_registre === 'Brouillon' && !p.soumis));
   return {
     notesConceptuelles: data.projets.filter((p) => p.statut_registre === 'Actif' && estFvc(p) && p.statut_projet === 'Concept note').length,
@@ -217,7 +271,8 @@ export function DashboardPage() {
       .catch(() => {});
   }, [can]);
 
-  const k = useMemo(() => (data ? calculerKPIs(data, f) : null), [data, f]);
+  const bailleurId = user?.role === 'bailleur' ? (user.bailleur_id ?? null) : null;
+  const k = useMemo(() => (data ? calculerKPIs(data, f, bailleurId) : null), [data, f, bailleurId]);
   if (!user) return null;
 
   const role = user.role as Role;
@@ -364,7 +419,7 @@ function BlocSuivi({ ctx }: { ctx: Ctx }) {
               <tr key={l.p.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/projets/${l.p.id}`)}>
                 <td style={S.td}><strong>{l.p.code_projet}</strong> — {l.p.nom}</td>
                 <td style={S.td}>{l.p.secteur}</td>
-                <td style={S.td}>{l.p.bailleur ?? '—'}</td>
+                <td style={S.td}>{texteBailleurs(l.p)}</td>
                 <td style={S.td}><Barre pct={Math.round(l.avancement)} /></td>
               </tr>
             ))}
@@ -421,14 +476,18 @@ function Graphiques({ ctx, charts }: { ctx: Ctx; charts: ChartKey[] }) {
   const projets = k.lignes.map((l) => l.p);
   const parSecteur = regroupe(projets, (p) => p.secteur, () => 1);
   const secteurCouleur = new Map(projets.map((p) => [p.secteur, p.secteur_couleur]));
-  const parBailleur = regroupe(k.lignes.filter((l) => l.p.bailleur), (l) => l.p.bailleur as string, (l) => enM(l.engage));
-  const parProvince = regroupe(projets, (p) => p.province, () => 1);
+  // Engagé par bailleur : chaque part compte pour son bailleur (pondérée par la province filtrée).
+  const parBailleur = regroupe(k.lignes.flatMap((l) => l.fin.map((x) => ({ x, poids: l.poids }))),
+    ({ x }) => x.code, ({ x, poids }) => x.engage * poids).map((d) => ({ ...d, val: enM(d.val) }));
+  // Un projet compte dans chacune de ses provinces ; « National » à part.
+  const parProvince = regroupe(k.lignes.flatMap((l) => l.prov.filter((x) => !ctx.f.province || x.nom === ctx.f.province)),
+    (x) => x.nom, () => 1);
   const parType = regroupe(projets.filter((p) => p.type_action), (p) => p.type_action as string, () => 1);
   // Évolution aux arrêtés, restreinte aux projets répondant aux filtres d'attributs.
   const filtresAttributs = ctx.f.bailleur || ctx.f.secteur || ctx.f.province || ctx.f.pipeline || ctx.f.recherche;
   const evo = evolutionSemestres(data, filtresAttributs ? new Set(data.projets.filter((p) =>
-    (!ctx.f.bailleur || p.bailleur === ctx.f.bailleur) && (!ctx.f.secteur || p.secteur_id === ctx.f.secteur)
-    && (!ctx.f.province || p.province === ctx.f.province) && (!ctx.f.pipeline || p.pipeline === ctx.f.pipeline)
+    (!ctx.f.bailleur || bailleursProjet(p).includes(ctx.f.bailleur)) && (!ctx.f.secteur || p.secteur_id === ctx.f.secteur)
+    && (!ctx.f.province || provincesProjet(p).includes(ctx.f.province)) && (!ctx.f.pipeline || p.pipeline === ctx.f.pipeline)
     && (!ctx.f.recherche || p.nom.toLowerCase().includes(ctx.f.recherche.toLowerCase()))).map((p) => p.id)) : null);
 
   const cartes: Record<ChartKey, React.ReactNode> = {
@@ -461,7 +520,7 @@ function Graphiques({ ctx, charts }: { ctx: Ctx; charts: ChartKey[] }) {
       </ChartCard>
     ),
     province: (
-      <ChartCard key="province" titre={`Projets par province · ${suffixe}`} span={charts.includes('bailleur') ? 3 : 2}>
+      <ChartCard key="province" titre={`Projets par province (multi-provinces comptés dans chacune) · ${suffixe}`} span={charts.includes('bailleur') ? 3 : 2}>
         <Bar data={{ labels: parProvince.map((d) => d.cle), datasets: [{ label: 'Projets', data: parProvince.map((d) => d.val), backgroundColor: parProvince.map((_, i) => PALETTE[i % PALETTE.length]) }] }} options={optBarH} />
       </ChartCard>
     ),
@@ -519,8 +578,8 @@ function FiltresBar({ ctx, masquerBailleur }: { ctx: Ctx; masquerBailleur: boole
     ...data.actualisations.map((a) => a.annee),
     SEM_COURANT.annee,
   ])].sort();
-  const bailleurs = [...new Set(data.projets.map((p) => p.bailleur).filter(Boolean))] as string[];
-  const provinces = [...new Set(data.projets.map((p) => p.province))].sort();
+  const bailleurs = [...new Set(data.projets.flatMap(bailleursProjet))].sort();
+  const provinces = [...new Set(data.projets.flatMap(provincesProjet))].sort();
   return (
     <div style={S.filtres}>
       <Sel label="Année" value={f.annee ?? ''} onChange={(v) => set('annee', v ? Number(v) : null)} options={annees.map((a) => ({ value: String(a), label: String(a) }))} />
@@ -552,8 +611,14 @@ function Sel({ label, value, onChange, options }: { label: string; value: string
 
 function ExportBoutons({ ctx }: { ctx: Ctx }) {
   const exporterCsv = () => {
-    const cols = ['code_projet', 'nom', 'secteur', 'bailleur', 'province', 'pipeline', 'statut_registre', 'montant_engage', 'montant_decaisse'];
-    const lignes = [cols.join(';'), ...ctx.k.lignes.map(({ p }) => cols.map((c) => `"${String((p as unknown as Record<string, unknown>)[c] ?? '').replace(/"/g, '""')}"`).join(';'))];
+    // Montants = valeurs du périmètre filtré (part du bailleur, pondération province).
+    const cols: [string, (l: Ligne) => unknown][] = [
+      ['code_projet', (l) => l.p.code_projet], ['nom', (l) => l.p.nom], ['secteur', (l) => l.p.secteur],
+      ['bailleurs', (l) => texteBailleurs(l.p)], ['provinces', (l) => texteProvinces(l.p)], ['pipeline', (l) => l.p.pipeline],
+      ['statut_registre', (l) => l.p.statut_registre], ['montant_engage_usd', (l) => l.engage],
+      ['montant_approuve_usd', (l) => l.approuve], ['montant_decaisse_usd', (l) => l.decaisse],
+    ];
+    const lignes = [cols.map(([c]) => c).join(';'), ...ctx.k.lignes.map((l) => cols.map(([, v]) => `"${String(v(l) ?? '').replace(/"/g, '""')}"`).join(';'))];
     const blob = new Blob(['﻿' + lignes.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
