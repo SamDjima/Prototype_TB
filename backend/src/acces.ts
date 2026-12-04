@@ -68,6 +68,14 @@ export async function raccourciDso(db: Executeur, institutionId: string, auteurI
 //                              + option « lecture sectorielle » (projets actifs de leurs secteurs).
 // -----------------------------------------------------------------------------
 export function perimetreProjets(user: Pick<AuthUser, 'id' | 'role'>, params: unknown[], a = 'p'): string {
+  // Le paramètre « moi » n'est ajouté que s'il est utilisé : PostgreSQL refuse un
+  // paramètre déclaré mais absent de la requête (type indéterminable).
+  if (hasPermission(user.role, 'registre:read:public') && !hasPermission(user.role, 'registre:read:all')) {
+    return `${a}.statut_registre = 'Actif'`;
+  }
+  if (!['registre:read:all', 'registre:read:bailleur', 'registre:read:own'].some((x) => hasPermission(user.role, x as Permission))) {
+    return 'FALSE';
+  }
   params.push(user.id);
   const me = `$${params.length}::uuid`;
   const sansBrouillonsAutrui = `NOT (${a}.statut_registre = 'Brouillon' AND ${a}.date_soumission IS NULL
@@ -77,7 +85,6 @@ export function perimetreProjets(user: Pick<AuthUser, 'id' | 'role'>, params: un
     return `(${a}.statut_registre = 'Actif'
              AND ${a}.bailleur_id = (SELECT bailleur_id FROM utilisateurs WHERE id = ${me}))`;
   }
-  if (hasPermission(user.role, 'registre:read:public')) return `${a}.statut_registre = 'Actif'`;
   if (hasPermission(user.role, 'registre:read:own')) {
     return `((${a}.institution_id = (SELECT institution_id FROM utilisateurs WHERE id = ${me} AND actif)
               AND ${sansBrouillonsAutrui})

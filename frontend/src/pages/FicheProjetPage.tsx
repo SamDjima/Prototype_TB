@@ -5,11 +5,14 @@ import {
   type ChartOptions,
 } from 'chart.js';
 import { Line } from 'react-chartjs-2';
-import { projetsApi, type ProjetDetail, type SuiviHisto, type ActionWorkflow } from '../api/projets';
+import {
+  projetsApi, type ProjetDetail, type MajProjet, type InstantaneProjet, type ActionWorkflow,
+} from '../api/projets';
+import type { Permission } from '../auth/types';
 import { adminApi } from '../api/admin';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
-import { WorkflowSteps, StatutBadge, STATUT_LABELS, ETAPES_PROJET } from '../components/WorkflowSteps';
+import { WorkflowSteps, StatutBadge, ETAPES_PROJET } from '../components/WorkflowSteps';
 import { Jauge, tauxDecaissement } from '../components/Jauge';
 import { formatMontant, formatNombre, formatDate } from '../lib/format';
 import { DateFin } from '../components/DateFin';
@@ -22,15 +25,23 @@ const optCourbe: ChartOptions<'line'> = {
   scales: { y: { beginAtZero: true } },
 };
 
+// Actions de circuit proposées (confort d'interface : le serveur re-vérifie tout, §6).
 interface ActionDispo { action: ActionWorkflow; label: string; couleur: string; }
-function actionsDisponibles(statut: string, can: (p: 'projet:validate:tech' | 'projet:validate:nat') => boolean): ActionDispo[] {
+function actionsDisponibles(p: ProjetDetail, ctx: { estAuteur: boolean; membre: boolean; can: (x: Permission) => boolean }): ActionDispo[] {
   const a: ActionDispo[] = [];
-  if (statut === 'Brouillon' && can('projet:validate:tech')) a.push({ action: 'valider-tech', label: 'Valider tech.', couleur: '#1A5276' });
-  if (statut === 'Validé tech.' && can('projet:validate:nat')) a.push({ action: 'valider-nat', label: 'Valider nat. + ID', couleur: '#6C3483' });
-  if (statut === 'En attente NNO' && can('projet:validate:nat')) a.push({ action: 'valider-nat', label: 'Valider (NNO fournie)', couleur: '#6C3483' });
-  if (statut === 'Validé nat.' && can('projet:validate:nat')) a.push({ action: 'publier', label: 'Publier', couleur: '#1E8449' });
-  if ((statut === 'Validé tech.' || statut === 'En attente NNO' || statut === 'Validé nat.') && (can('projet:validate:tech') || can('projet:validate:nat')))
-    a.push({ action: 'rejeter', label: 'Rejeter', couleur: '#922B21' });
+  const rejeter = { action: 'rejeter' as const, label: 'Rejeter', couleur: '#922B21' };
+  if (p.statut_registre === 'Brouillon' && !p.soumis && ctx.estAuteur && ctx.can('projet:create')) {
+    a.push({ action: 'soumettre', label: 'Soumettre', couleur: '#1A5276' });
+  }
+  if (p.statut_registre === 'Brouillon' && p.soumis && !ctx.estAuteur && ctx.membre && ctx.can('projet:validate:tech')) {
+    a.push({ action: 'valider-tech', label: 'Valider (entité)', couleur: '#1A5276' }, rejeter);
+  }
+  if ((p.statut_registre === 'Validé tech.' || p.statut_registre === 'En attente NNO') && ctx.can('projet:validate:nat')) {
+    a.push({ action: 'valider-nat', label: 'Valider (DSO)', couleur: '#6C3483' }, rejeter);
+  }
+  if (p.statut_registre === 'Validé nat.' && ctx.can('projet:validate:nat')) {
+    a.push({ action: 'publier', label: 'Intégrer au registre', couleur: '#1E8449' }, rejeter);
+  }
   return a;
 }
 
@@ -38,10 +49,12 @@ export function FicheProjetPage() {
   const { id } = useParams<{ id: string }>();
   const [params] = useSearchParams();
   const nav = useNavigate();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const toast = useToast();
   const [projet, setProjet] = useState<ProjetDetail | null>(null);
-  const [suivis, setSuivis] = useState<SuiviHisto[]>([]);
+  const [majs, setMajs] = useState<MajProjet[]>([]);
+  const [instantanes, setInstantanes] = useState<InstantaneProjet[]>([]);
+  const [membre, setMembre] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState(false);
   const actionsRef = useRef<HTMLDivElement>(null);
@@ -49,7 +62,7 @@ export function FicheProjetPage() {
   const charger = useCallback(() => {
     if (!id) return;
     projetsApi.fiche(id)
-      .then((d) => { setProjet(d.projet); setSuivis(d.suivis); })
+      .then((d) => { setProjet(d.projet); setMajs(d.mises_a_jour); setInstantanes(d.instantanes); setMembre(d.membre_entite); })
       .catch((e) => setErreur(e?.response?.data?.error ?? 'Projet introuvable.'));
   }, [id]);
   useEffect(() => charger(), [charger]);
@@ -59,58 +72,68 @@ export function FicheProjetPage() {
     if (projet && params.get('action')) actionsRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [projet, params]);
 
+  const msgErreur = (e: unknown, d: string) => (e as { response?: { data?: { error?: string } } }).response?.data?.error ?? d;
+
   async function agir(action: ActionWorkflow) {
     if (!id) return;
     let commentaire: string | undefined;
     if (action === 'rejeter') {
-      const r = await toast.confirmer({ titre: 'Rejeter le projet', message: `Renvoyer « ${projet?.nom} » au brouillon ?`, danger: true, champMotif: true, motifLabel: 'Motif du rejet', labelConfirmer: 'Rejeter' });
+      const r = await toast.confirmer({ titre: 'Rejeter le projet', message: `Renvoyer « ${projet?.nom} » à son auteur ?`, danger: true, champMotif: true, motifLabel: 'Motif du rejet (obligatoire)', labelConfirmer: 'Rejeter' });
       if (!r.ok) return;
       commentaire = r.motif;
     }
     setEnCours(true);
     try {
-      await projetsApi.transition(id, action, commentaire);
-      toast.succes('Projet mis à jour.');
+      const r = await projetsApi.transition(id, action, commentaire);
+      toast.succes(r.information ?? 'Projet mis à jour.');
       charger();
     } catch (e) {
-      toast.erreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Action refusée.');
+      toast.erreur(msgErreur(e, 'Action refusée.'));
     } finally { setEnCours(false); }
   }
   async function uploadNno(file?: File | null) {
     if (!file || !id) return;
-    try { await adminApi.uploadNno(id, file); toast.succes('Lettre NNO téléversée.'); charger(); }
-    catch (e) { toast.erreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Échec de l’upload NNO.'); }
+    try { await projetsApi.deposerNno(id, file); toast.succes('Lettre NNO déposée.'); charger(); }
+    catch (e) { toast.erreur(msgErreur(e, 'Échec du dépôt de la NNO.')); }
+  }
+  async function supprimerNno() {
+    if (!id) return;
+    const r = await toast.confirmer({ titre: 'Retirer la NNO', message: 'Retirer la lettre NNO déposée ?', danger: true, labelConfirmer: 'Retirer' });
+    if (!r.ok) return;
+    try { await projetsApi.supprimerNno(id); toast.succes('Lettre NNO retirée.'); charger(); }
+    catch (e) { toast.erreur(msgErreur(e, 'Échec.')); }
+  }
+  async function telechargerNno() {
+    if (!id || !projet) return;
+    try { await projetsApi.telechargerNno(id, `NNO-${projet.code_projet}.pdf`); }
+    catch (e) { toast.erreur(msgErreur(e, 'Téléchargement impossible.')); }
   }
   async function validerNno(valide: boolean) {
     if (!id) return;
     if (!valide) {
-      const r = await toast.confirmer({ titre: 'Rejeter la NNO', message: 'Retirer la validation de la lettre NNO ?', danger: true, labelConfirmer: 'Rejeter' });
+      const r = await toast.confirmer({ titre: 'Invalider la NNO', message: 'Retirer la validation de la lettre NNO ?', danger: true, labelConfirmer: 'Invalider' });
       if (!r.ok) return;
     }
-    try { await adminApi.validerNno(id, valide); toast.succes(valide ? 'NNO validée.' : 'NNO rejetée.'); charger(); }
-    catch { toast.erreur('Échec de la validation NNO.'); }
+    try { await adminApi.validerNno(id, valide); toast.succes(valide ? 'NNO validée.' : 'Validation de la NNO retirée.'); charger(); }
+    catch (e) { toast.erreur(msgErreur(e, 'Échec de la validation NNO.')); }
   }
   async function supprimer() {
     if (!id) return;
     const r = await toast.confirmer({ titre: 'Supprimer le projet', message: `Supprimer définitivement « ${projet?.nom} » ?`, danger: true, champMotif: true, labelConfirmer: 'Supprimer' });
     if (!r.ok || !r.motif) return;
     try { await adminApi.supprimerProjet(id, r.motif); toast.succes('Projet supprimé.'); nav('/registre'); }
-    catch (e) { toast.erreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Suppression impossible.'); }
+    catch (e) { toast.erreur(msgErreur(e, 'Suppression impossible.')); }
   }
-  // Mise à jour opérationnelle d'une date (hors workflow) — BLOC 4. Relance en erreur
-  // pour que l'éditeur inline reste ouvert si le serveur refuse.
+  // Mise à jour opérationnelle d'une date (hors circuit). Relance en erreur pour que
+  // l'éditeur inline reste ouvert si le serveur refuse.
   async function majDate(champ: 'date_debut' | 'date_fin_prevue', valeur: string) {
     if (!id) return;
     try {
       await projetsApi.majDates(id, { [champ]: valeur });
-      toast.succes(
-        champ === 'date_fin_prevue'
-          ? 'Date de fin mise à jour — Journal d’audit enregistré.'
-          : 'Date de début mise à jour — Journal d’audit enregistré.',
-      );
+      toast.succes('Date mise à jour — journal d’audit enregistré.');
       charger();
     } catch (e) {
-      toast.erreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Échec de la mise à jour.');
+      toast.erreur(msgErreur(e, 'Échec de la mise à jour.'));
       throw e;
     }
   }
@@ -125,12 +148,17 @@ export function FicheProjetPage() {
   }
   if (!projet) return <div style={{ color: '#888', padding: '1rem' }}>Chargement de la fiche…</div>;
 
+  const estAuteur = projet.cree_par === user?.id;
   const taux = tauxDecaissement(projet.montant_decaisse, projet.montant_approuve);
-  const actions = actionsDisponibles(projet.statut_registre, (p) => can(p));
-  const peutNno = can('nno:manage') && projet.nno_requise;
+  const actions = actionsDisponibles(projet, { estAuteur, membre, can });
+  const gereNno = can('nno:manage');
+  const voitNno = gereNno || membre;                       // Bailleur / Consultation : jamais
+  const deposeNno = gereNno || (membre && can('nno:deposit') && !projet.nno_validee);
   const peutSuppr = can('projet:delete');
-  const peutEditerDates = can('projet:edit:dates');
-  const aDesActions = actions.length > 0 || peutNno || peutSuppr;
+  const peutEditerDates = can('projet:edit:dates') && (membre || can('registre:read:all'));
+  const peutMaj = membre && can('suivi:create') && projet.statut_registre === 'Actif';
+  const aDesActions = actions.length > 0 || peutSuppr;
+  const libelleRegistre = projet.statut_registre === 'Brouillon' && projet.soumis ? "Soumis à l'entité" : undefined;
 
   return (
     <>
@@ -138,24 +166,35 @@ export function FicheProjetPage() {
 
       <div style={S.entete}>
         <div>
-          <div style={{ fontSize: 11, color: '#888' }}>{projet.code_projet}</div>
+          <div style={{ fontSize: 11, color: '#888' }}>{projet.code_projet} · {projet.institution_nom}</div>
           <h2 style={{ margin: '2px 0', fontSize: 18, color: '#1A5276' }}>{projet.nom}</h2>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
-            <StatutBadge statut={projet.statut_registre} />
+            <StatutBadge statut={libelleRegistre ? 'soumis_entite' : projet.statut_registre} libelle={libelleRegistre} />
+            {projet.statut_registre === 'Actif' && projet.etat_suivi && <StatutBadge statut={projet.etat_suivi} />}
+            <span style={S.chip}>{projet.statut_projet}</span>
             <span style={S.chip}>{projet.secteur_nom}</span>
             <span style={S.chip}>{projet.province}</span>
             <span style={S.chip}>{projet.pipeline === 'actif_finance' ? 'Actif (financé)' : 'Amont (non financé)'}</span>
             {projet.est_fvc && <span style={{ ...S.chip, background: '#F4ECF7', color: '#6C3483' }}>FVC</span>}
             {projet.est_redd && <span style={{ ...S.chip, background: '#FDEDEC', color: '#922B21' }}>REDD+</span>}
-            {projet.nno_requise && <span style={{ ...S.chip, background: '#FDEBD0', color: '#B9770E' }}>NNO {projet.nno_validee ? '✓ validée' : 'requise'}</span>}
+            {projet.nno_requise && (
+              <span style={{ ...S.chip, background: '#FDEBD0', color: '#B9770E' }}
+                title={projet.nno_fournie ? 'Lettre de non-objection fournie' : 'Lettre de non-objection attendue'}>
+                📄 NNO {projet.nno_validee ? '✓ validée' : projet.nno_fournie ? 'fournie — à vérifier' : 'attendue'}
+              </span>
+            )}
           </div>
         </div>
         <div style={{ minWidth: 220 }}>
-          <div style={{ fontSize: 11, color: '#888', marginBottom: 4 }}>Workflow de déclaration</div>
+          <div style={{ fontSize: 11, color: '#888', marginBottom: 4 }}>Circuit de déclaration</div>
           <WorkflowSteps statut={projet.statut_registre} etapes={ETAPES_PROJET} />
+          {projet.sans_validation_entite && <div style={{ fontSize: 10, color: '#92400E', marginTop: 4 }}>Sans validation entité</div>}
         </div>
       </div>
 
+      {projet.statut_registre === 'Brouillon' && projet.motif_rejet && (
+        <div style={S.error}>Rejeté{projet.rejete_nom ? ` par ${projet.rejete_nom}` : ''} — {projet.motif_rejet}</div>
+      )}
       {projet.description && <div style={S.desc}>{projet.description}</div>}
 
       <div style={S.cols}>
@@ -163,7 +202,7 @@ export function FicheProjetPage() {
           <div style={S.titre}>Identification</div>
           <Ligne k="Code projet" v={projet.code_projet} />
           <Ligne k="Bailleur" v={projet.bailleur_nom ?? '—'} />
-          <Ligne k="Institution déclarante" v={projet.institution_nom} />
+          <Ligne k="Entité déclarante" v={projet.institution_nom} />
           <Ligne k="Bénéficiaire" v={projet.beneficiaire ?? '—'} />
           <Ligne k="Type d'action" v={projet.type_action ?? '—'} />
           <Ligne k="Programme" v={projet.programme ?? '—'} />
@@ -188,11 +227,15 @@ export function FicheProjetPage() {
         </div>
 
         <div style={S.card}>
-          <div style={S.titre}>Financement</div>
+          <div style={S.titre}>Financement (USD) et résultats</div>
           <Ligne k="Engagé" v={formatMontant(projet.montant_engage)} />
           <Ligne k="Approuvé" v={formatMontant(projet.montant_approuve)} />
-          <Ligne k="Décaissé" v={formatMontant(projet.montant_decaisse)} />
+          <Ligne k="Décaissé (cumul)" v={formatMontant(projet.montant_decaisse)} />
           <div style={{ margin: '8px 0' }}><Jauge pct={taux} large /></div>
+          <Ligne k="Avancement" v={`${Number(projet.avancement_pct ?? 0)} %`} />
+          <Ligne k="CO₂ évité (tCO₂e)" v={formatNombre(projet.co2_evite_tco2 ?? 0)} />
+          <Ligne k="Superficie (ha)" v={formatNombre(projet.superficie_ha ?? 0)} />
+          <Ligne k="Bénéficiaires directs" v={`${formatNombre(projet.beneficiaires_directs ?? 0)} (dont ${formatNombre(projet.beneficiaires_femmes ?? 0)} femmes)`} />
           <div style={S.titre}>Référent projet</div>
           <Ligne k="Nom" v={projet.referent_nom ?? '—'} />
           <Ligne k="Contact" v={projet.referent_tel ?? '—'} />
@@ -200,16 +243,51 @@ export function FicheProjetPage() {
         </div>
       </div>
 
-      {suivis.length > 0 && (
+      {(projet.auteur_nom || projet.valide_entite_nom || projet.valide_nat_nom) && (
         <div style={S.card}>
-          <div style={S.titre}>Évolution du décaissement trimestriel (M$)</div>
+          <div style={S.titre}>Circuit</div>
+          <Ligne k="Déclaré par" v={projet.auteur_nom ?? '—'} />
+          {projet.validateur_designe_nom && <Ligne k="Validateur désigné" v={projet.validateur_designe_nom} />}
+          <Ligne k="Validation entité" v={projet.valide_entite_nom ?? (projet.sans_validation_entite ? 'Sans objet' : '—')} />
+          <Ligne k="Validation DSO" v={projet.valide_nat_nom ?? '—'} />
+          <Ligne k="Intégration au registre" v={formatDate(projet.date_publication ?? null)} />
+        </div>
+      )}
+
+      {projet.nno_requise && voitNno && (
+        <div style={S.card}>
+          <div style={S.titre}>Lettre de non-objection (NNO)</div>
+          <Ligne k="Statut" v={projet.nno_validee ? 'Validée par le DSO' : projet.nno_fournie ? 'Fournie — vérification DSO attendue' : 'Non fournie'} />
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+            {projet.nno_fournie && <button style={{ ...S.actionBtn, background: '#1A5276' }} onClick={telechargerNno}>Télécharger le PDF</button>}
+            {deposeNno && (
+              <label style={{ ...S.actionBtn, background: '#5D6D7E' }}>
+                {projet.nno_fournie ? 'Remplacer le PDF' : 'Déposer la NNO (PDF)'}
+                <input type="file" accept="application/pdf" style={{ display: 'none' }} onChange={(e) => uploadNno(e.target.files?.[0])} />
+              </label>
+            )}
+            {deposeNno && projet.nno_fournie && !projet.nno_validee && (
+              <button style={{ ...S.actionBtn, background: '#922B21' }} onClick={supprimerNno}>Retirer</button>
+            )}
+            {gereNno && projet.nno_fournie && (
+              <button style={{ ...S.actionBtn, background: projet.nno_validee ? '#922B21' : '#1E8449' }} onClick={() => validerNno(!projet.nno_validee)}>
+                {projet.nno_validee ? 'Invalider la NNO' : 'Valider la NNO'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {instantanes.length > 1 && (
+        <div style={S.card}>
+          <div style={S.titre}>Évolution aux arrêtés semestriels (M$)</div>
           <div style={{ height: 240 }}>
             <Line
               data={{
-                labels: suivis.map((s) => `${s.trimestre} ${s.annee}`),
+                labels: [...instantanes].reverse().map((s) => `S${s.semestre} ${s.annee}`),
                 datasets: [
-                  { label: 'Décaissé (période)', data: suivis.map((s) => enM(s.decaissement_periode)), borderColor: '#1A5276', backgroundColor: '#1A5276', tension: 0.3 },
-                  { label: 'Décaissé (cumulé)', data: suivis.map((s) => enM(s.decaissement_cumule)), borderColor: '#1E8449', backgroundColor: '#1E8449', tension: 0.3 },
+                  { label: 'Approuvé', data: [...instantanes].reverse().map((s) => enM(s.montant_approuve)), borderColor: '#1A5276', backgroundColor: '#1A5276', tension: 0.3 },
+                  { label: 'Décaissé (cumul)', data: [...instantanes].reverse().map((s) => enM(s.montant_decaisse)), borderColor: '#1E8449', backgroundColor: '#1E8449', tension: 0.3 },
                 ],
               }}
               options={optCourbe}
@@ -219,27 +297,57 @@ export function FicheProjetPage() {
       )}
 
       <div style={S.card}>
-        <div style={S.titre}>Historique du suivi trimestriel · {suivis.length}</div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={S.titre}>Mises à jour · {majs.length}</div>
+          {peutMaj && (
+            <button style={{ ...S.actionBtn, background: '#1A5276' }} onClick={() => nav(`/suivi?nouvelle&projet=${projet.id}`)}>
+              + Mettre à jour
+            </button>
+          )}
+        </div>
         <table style={S.table}>
-          <thead><tr>{['Période', 'Statut', 'Décaissé (période)', 'Cumulé', 'Avanc.', 'CO₂ (t)', 'Bénéf.'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+          <thead><tr>{["Date d'effet", 'Semestre', 'Type', 'Statut', 'Auteur', 'Avancement'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
           <tbody>
-            {suivis.map((s) => (
-              <tr key={s.id}>
-                <td style={S.td}>{s.trimestre} {s.annee}</td>
-                <td style={S.td}><span style={S.miniBadge}>{STATUT_LABELS[s.statut] ?? s.statut}</span></td>
-                <td style={S.td}>{formatMontant(s.decaissement_periode, true)}</td>
-                <td style={S.td}>{formatMontant(s.decaissement_cumule, true)}</td>
-                <td style={S.td}>{Number(s.avancement_pct)}%</td>
-                <td style={S.td}>{formatNombre(s.co2_evite_tco2 ?? 0)}</td>
-                <td style={S.td}>{formatNombre(s.beneficiaires_directs ?? 0)}</td>
+            {majs.map((m) => (
+              <tr key={m.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/suivi/${m.id}`)}>
+                <td style={S.td}>{formatDate(m.date_effet)}</td>
+                <td style={S.td}>S{m.semestre} {m.annee}</td>
+                <td style={S.td}>{m.type === 'soumise' ? 'Soumise à validation' : 'Libre'}</td>
+                <td style={S.td}><StatutBadge statut={m.statut} /></td>
+                <td style={S.td}>{m.auteur_nom ?? '—'}</td>
+                <td style={{ ...S.td, maxWidth: 280, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.narration_avancement ?? '—'}</td>
               </tr>
             ))}
-            {suivis.length === 0 && <tr><td style={S.td} colSpan={7}>Aucun rapport de suivi pour ce projet.</td></tr>}
+            {majs.length === 0 && <tr><td style={S.td} colSpan={6}>Aucune mise à jour pour ce projet.</td></tr>}
           </tbody>
         </table>
       </div>
 
-      {/* Résultats & Documentation (BLOC 1) — masqué si les trois champs sont vides */}
+      {instantanes.length > 0 && (
+        <div style={S.card}>
+          <div style={S.titre}>Arrêtés semestriels (valeurs figées)</div>
+          <table style={S.table}>
+            <thead><tr>{['Semestre', 'État', 'MAJ validées', 'Approuvé', 'Décaissé', 'Avanc.', 'CO₂ (t)', 'Bénéf.'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+            <tbody>
+              {instantanes.map((s) => (
+                <tr key={`${s.annee}-${s.semestre}`}>
+                  <td style={S.td}>S{s.semestre} {s.annee}{s.corrige ? ' *' : ''}</td>
+                  <td style={S.td}><StatutBadge statut={s.etat} /></td>
+                  <td style={S.td}>{s.nb_maj_validees}</td>
+                  <td style={S.td}>{formatMontant(s.montant_approuve, true)}</td>
+                  <td style={S.td}>{formatMontant(s.montant_decaisse, true)}</td>
+                  <td style={S.td}>{Number(s.avancement_pct)} %</td>
+                  <td style={S.td}>{formatNombre(s.co2_evite_tco2)}</td>
+                  <td style={S.td}>{formatNombre(s.beneficiaires_directs)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {instantanes.some((s) => s.corrige) && <div style={{ fontSize: 10, color: '#888', marginTop: 6 }}>* Instantané corrigé par l'Administrateur (motif au journal d'audit).</div>}
+        </div>
+      )}
+
+      {/* Résultats & Documentation — masqué si les trois champs sont vides */}
       {(projet.resultats_attendus || projet.recommandations || projet.sources_biblio) && (
         <div style={S.card}>
           <div style={S.titre}>Résultats & Documentation</div>
@@ -249,27 +357,21 @@ export function FicheProjetPage() {
         </div>
       )}
 
-      {/* Panneau d'actions contextuel (Mod 6) — selon profil et statut */}
+      {/* Panneau d'actions contextuel — selon profil et statut */}
       {aDesActions && (
         <div style={{ ...S.card, borderColor: '#AED6F1' }} ref={actionsRef}>
           <div style={S.titre}>Actions disponibles</div>
+          {projet.statut_registre === 'En attente NNO' && !projet.nno_validee && (
+            <div style={{ fontSize: 12, color: '#9A3412', marginBottom: 8 }}>
+              La validation nationale exige une NNO fournie et validée.
+            </div>
+          )}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             {actions.map((act) => (
-              <button key={act.action} disabled={enCours} onClick={() => agir(act.action)} style={{ ...S.actionBtn, background: act.couleur }}>
+              <button key={`${act.action}-${act.label}`} disabled={enCours} onClick={() => agir(act.action)} style={{ ...S.actionBtn, background: act.couleur }}>
                 {act.label}
               </button>
             ))}
-            {peutNno && (
-              <>
-                <label style={{ ...S.actionBtn, background: '#5D6D7E' }}>
-                  Téléverser NNO (PDF)
-                  <input type="file" accept="application/pdf" style={{ display: 'none' }} onChange={(e) => uploadNno(e.target.files?.[0])} />
-                </label>
-                <button style={{ ...S.actionBtn, background: projet.nno_validee ? '#922B21' : '#1E8449' }} onClick={() => validerNno(!projet.nno_validee)}>
-                  {projet.nno_validee ? 'Rejeter NNO' : 'Valider NNO'}
-                </button>
-              </>
-            )}
             {peutSuppr && <button style={{ ...S.actionBtn, background: '#922B21' }} onClick={supprimer}>Supprimer</button>}
           </div>
         </div>

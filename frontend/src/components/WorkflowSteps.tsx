@@ -1,24 +1,29 @@
-// Étapes des deux workflows.
-// Workflow 1 (déclaration projet) : statut_registre (inchangé, logique NNO conservée).
+// Étapes des deux circuits (Feuille de route BIS §6, §7).
+// Projet : Brouillon (soumis à l'entité) → Validé tech. → [En attente NNO] → Validé nat. → Actif.
 export const ETAPES_PROJET = ['Brouillon', 'Validé tech.', 'Validé nat.', 'Actif'];
-// Workflow 2 (suivi trimestriel) : 6 statuts techniques, 3 pipelines de validation.
-export const ETAPES_SUIVI = ['brouillon', 'soumis_point_focal', 'soumis_dso', 'valide_dso', 'archive'];
+// Mise à jour : brouillon → validation entité → validation DSO → validée.
+export const ETAPES_MAJ = ['brouillon', 'en_attente_entite', 'en_attente_dso', 'validee'];
 
-// Libellés lisibles des statuts (techniques) de suivi.
+// Libellés des statuts de mise à jour et des états de suivi.
 export const STATUT_LABELS: Record<string, string> = {
   brouillon: 'Brouillon',
-  soumis_point_focal: 'Soumis — Point focal',
-  soumis_dso: 'Soumis — DSO',
-  valide_dso: 'Validé DSO',
-  rejete: 'Rejeté',
-  archive: 'Archivé',
+  publiee: 'Publiée (champs libres)',
+  en_attente_entite: 'En attente — entité',
+  en_attente_dso: 'En attente — DSO',
+  validee: 'Validée',
+  rejetee: 'Rejetée',
+  a_jour: 'À jour',
+  a_actualiser: 'À actualiser',
+  dormant: 'Dormant',
+  soumis_entite: "Soumis à l'entité",
 };
 
 export function etapeIndex(statut: string, etapes: string[] = ETAPES_PROJET): number {
   // « En attente NNO » (WF1) : blocage au niveau de la validation technique (avant nat.).
   if (statut === 'En attente NNO') return etapes.indexOf('Validé tech.') + 1;
-  // « rejete » (WF2) : le rapport revient à l'auteur (étape 1).
-  if (statut === 'rejete') return 1;
+  // Mise à jour rejetée : retour à l'auteur ; publiée : hors circuit (terminée).
+  if (statut === 'rejetee') return 1;
+  if (statut === 'publiee') return etapes.length;
   const i = etapes.indexOf(statut);
   return i < 0 ? 0 : i + 1;
 }
@@ -70,16 +75,22 @@ const COULEURS: Record<string, { bg: string; fg: string; border: string }> = {
   'En cours': { bg: '#DCFCE7', fg: '#15803D', border: '#BBF7D0' },
   Approuvé: { bg: '#E0F2FE', fg: '#0369A1', border: '#BAE6FD' },
   'En recherche': { bg: '#FEF3C7', fg: '#92400E', border: '#FDE68A' },
-  // Workflow 2 — suivi (statuts techniques)
+  Clôturé: { bg: '#F1F5F9', fg: '#334155', border: '#CBD5E1' },
+  soumis_entite: { bg: '#FEF3C7', fg: '#92400E', border: '#FDE68A' },
+  // Mises à jour
   brouillon: { bg: '#F8FAFC', fg: '#475569', border: '#CBD5E1' },
-  soumis_point_focal: { bg: '#FEF3C7', fg: '#92400E', border: '#FDE68A' },
-  soumis_dso: { bg: '#E0F2FE', fg: '#0369A1', border: '#BAE6FD' },
-  valide_dso: { bg: '#F3E8FF', fg: '#6B21A8', border: '#E9D5FF' },
-  rejete: { bg: '#FEE2E2', fg: '#991B1B', border: '#FECACA' },
-  archive: { bg: '#DCFCE7', fg: '#15803D', border: '#BBF7D0' },
+  publiee: { bg: '#ECFDF5', fg: '#047857', border: '#A7F3D0' },
+  en_attente_entite: { bg: '#FEF3C7', fg: '#92400E', border: '#FDE68A' },
+  en_attente_dso: { bg: '#E0F2FE', fg: '#0369A1', border: '#BAE6FD' },
+  validee: { bg: '#DCFCE7', fg: '#15803D', border: '#BBF7D0' },
+  rejetee: { bg: '#FEE2E2', fg: '#991B1B', border: '#FECACA' },
+  // États de suivi (arrêté semestriel)
+  a_jour: { bg: '#DCFCE7', fg: '#15803D', border: '#BBF7D0' },
+  a_actualiser: { bg: '#FEF3C7', fg: '#92400E', border: '#FDE68A' },
+  dormant: { bg: '#FEE2E2', fg: '#991B1B', border: '#FECACA' },
 };
 
-export function StatutBadge({ statut }: { statut: string }) {
+export function StatutBadge({ statut, libelle }: { statut: string; libelle?: string }) {
   const c = COULEURS[statut] ?? { bg: '#F8FAFC', fg: '#475569', border: '#CBD5E1' };
   return (
     <span
@@ -96,7 +107,7 @@ export function StatutBadge({ statut }: { statut: string }) {
         alignItems: 'center',
       }}
     >
-      {STATUT_LABELS[statut] ?? statut}
+      {libelle ?? STATUT_LABELS[statut] ?? statut}
     </span>
   );
 }

@@ -1,6 +1,12 @@
 import { Router } from 'express';
+import { z } from 'zod';
 import { query } from '../db.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
+import { avecTransaction } from '../transaction.js';
+import { journaliser } from '../audit.js';
+import { ErreurMetier } from '../miseAJour.js';
+import { forcerArrete, semestreEstClos } from '../semestre.js';
+import { MOTIF_MIN } from '../workflow.js';
 
 export const adminRouter = Router();
 
@@ -34,7 +40,91 @@ adminRouter.get('/audit', authenticate, requirePermission('admin:dashboard'), as
        FROM historique h
        LEFT JOIN utilisateurs u ON u.id = h.utilisateur_id
       ORDER BY h.cree_le DESC
-      LIMIT ${limit}`,
+      LIMIT $1`,
+    [limit],
   );
   res.json({ audit: rows, count: rows.length });
+});
+
+// POST /api/admin/arrete — arrêté semestriel forcé (Administrateur), semestre clos uniquement.
+// Complète les instantanés manquants ; ne modifie jamais un instantané existant.
+const arreteSchema = z.object({
+  annee: z.number().int().min(2015).max(2100),
+  semestre: z.union([z.literal(1), z.literal(2)]),
+}).strict();
+adminRouter.post('/arrete', authenticate, requirePermission('instantane:correct'), async (req, res) => {
+  const parsed = arreteSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Indiquez une année et un semestre (1 ou 2).' });
+    return;
+  }
+  if (!semestreEstClos(parsed.data)) {
+    res.status(409).json({ error: "Ce semestre n'est pas encore clos : l'arrêté se fait après le 30/06 ou le 31/12." });
+    return;
+  }
+  await avecTransaction(res, req.user, async (client, acteur) => {
+    const r = await forcerArrete(client, parsed.data, acteur.id);
+    res.json({ arrete: r });
+  }, 'arrete');
+});
+
+// PUT /api/admin/instantanes/:id — correction d'un instantané figé sur erreur documentée (§9).
+const VALEURS_CORRIGEABLES = [
+  'montant_engage', 'montant_approuve', 'montant_decaisse', 'avancement_pct',
+  'co2_evite_tco2', 'superficie_ha', 'beneficiaires_directs', 'beneficiaires_femmes', 'etat',
+] as const;
+const correctionSchema = z.object({
+  motif: z.string().trim().min(MOTIF_MIN).max(1000),
+  montant_engage: z.number().nonnegative().optional(),
+  montant_approuve: z.number().nonnegative().optional(),
+  montant_decaisse: z.number().nonnegative().optional(),
+  avancement_pct: z.number().min(0).max(100).optional(),
+  co2_evite_tco2: z.number().nonnegative().optional(),
+  superficie_ha: z.number().nonnegative().optional(),
+  beneficiaires_directs: z.number().int().nonnegative().optional(),
+  beneficiaires_femmes: z.number().int().nonnegative().optional(),
+  etat: z.enum(['a_jour', 'a_actualiser', 'dormant']).optional(),
+}).strict();
+adminRouter.put('/instantanes/:id', authenticate, requirePermission('instantane:correct'), async (req, res) => {
+  const parsed = correctionSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Correction invalide : un motif (3 caractères minimum) est obligatoire.', details: parsed.error.flatten() });
+    return;
+  }
+  const { motif, ...valeurs } = parsed.data;
+  const champs = VALEURS_CORRIGEABLES.filter((c) => valeurs[c] !== undefined);
+  if (champs.length === 0) {
+    res.status(400).json({ error: 'Aucune valeur à corriger.' });
+    return;
+  }
+  await avecTransaction(res, req.user, async (client, acteur) => {
+    const cur = await client.query(`SELECT * FROM instantanes_semestriels WHERE id = $1 FOR UPDATE`, [req.params.id]);
+    const avant = cur.rows[0];
+    if (!avant) throw new ErreurMetier(404, 'Instantané introuvable.');
+    const apres = { ...avant, ...valeurs };
+    if (Number(apres.beneficiaires_femmes) > Number(apres.beneficiaires_directs)) {
+      throw new ErreurMetier(400, 'Les bénéficiaires femmes ne peuvent dépasser les bénéficiaires directs.');
+    }
+    // Noms de colonnes issus de la liste blanche VALEURS_CORRIGEABLES ; valeurs paramétrées.
+    const params: unknown[] = champs.map((c) => valeurs[c]);
+    const sets = champs.map((c, i) => `${c} = $${i + 1}`);
+    params.push(acteur.id, motif, req.params.id);
+    const n = params.length;
+    const { rows } = await client.query(
+      `UPDATE instantanes_semestriels
+          SET ${sets.join(', ')}, corrige_par = $${n - 2}, corrige_le = now(), motif_correction = $${n - 1}
+        WHERE id = $${n} RETURNING *`,
+      params,
+    );
+    await journaliser(client, {
+      table: 'instantanes_semestriels', enregistrementId: String(req.params.id), action: 'CORRECTION',
+      utilisateurId: acteur.id,
+      details: {
+        motif, projet_id: avant.projet_id, semestre: `S${avant.semestre} ${avant.annee}`,
+        avant: Object.fromEntries(champs.map((c) => [c, avant[c]])),
+        apres: Object.fromEntries(champs.map((c) => [c, valeurs[c]])),
+      },
+    });
+    res.json({ instantane: rows[0] });
+  }, 'instantanes');
 });

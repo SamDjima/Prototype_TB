@@ -228,7 +228,7 @@ projetsRouter.get('/:id', authenticate, requirePermission('registre:read'), asyn
     voitCircuit ? [req.params.id, user.id] : [req.params.id],
   );
   const instantanes = await query(
-    `SELECT annee, semestre, to_char(date_arrete, 'YYYY-MM-DD') AS date_arrete, etat, nb_maj_validees,
+    `SELECT id, annee, semestre, to_char(date_arrete, 'YYYY-MM-DD') AS date_arrete, etat, nb_maj_validees,
             montant_approuve, montant_decaisse, avancement_pct, co2_evite_tco2, beneficiaires_directs,
             corrige_le IS NOT NULL AS corrige
        FROM instantanes_semestriels WHERE projet_id = $1 ORDER BY annee DESC, semestre DESC`,

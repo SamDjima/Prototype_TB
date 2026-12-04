@@ -13,22 +13,39 @@ type Vue = 'projets' | 'membres' | 'accreditees' | 'entites';
 
 interface FiltresRegistre {
   recherche: string; secteur: string; province: string; bailleur: string;
-  statut: string; pipeline: string; typeAction: string; annee: string;
+  statut: string; pipeline: string; typeAction: string; annee: string; suivi: string;
 }
 const FILTRES_REG_VIDES: FiltresRegistre = {
-  recherche: '', secteur: '', province: '', bailleur: '', statut: '', pipeline: '', typeAction: '', annee: '',
+  recherche: '', secteur: '', province: '', bailleur: '', statut: '', pipeline: '', typeAction: '', annee: '', suivi: '',
 };
 
-// Icône NNO : ✓ verte si validée, ⚠ orange si requise non validée, — si non requise.
-function NnoIcon({ requise, validee }: { requise: boolean; validee: boolean }) {
+// Signalement NNO (décision du 04/12/2026) : simple icône au registre ; le PDF ne
+// s'ouvre que depuis la fiche, pour l'entité et le DSO.
+function NnoIcon({ requise, validee, fournie }: { requise: boolean; validee: boolean; fournie: boolean }) {
   if (!requise) return <span title="NNO non requise" style={{ color: '#bbb' }}>—</span>;
-  if (validee) return <span title="NNO validée" style={{ color: '#1E8449', fontWeight: 700 }}>✓</span>;
-  return <span title="NNO en attente" style={{ color: '#E67E22', fontWeight: 700 }}>⚠</span>;
+  if (validee) return <span title="NNO fournie et validée par le DSO" style={{ color: '#1E8449', fontWeight: 700 }}>📄✓</span>;
+  if (fournie) return <span title="NNO fournie — vérification DSO en attente" style={{ color: '#B9770E', fontWeight: 700 }}>📄</span>;
+  return <span title="NNO requise, non fournie" style={{ color: '#E67E22', fontWeight: 700 }}>⚠</span>;
+}
+
+// Statut affiché : circuit tant que le projet n'est pas au registre, puis statut du projet
+// et, s'il y a lieu, l'état de suivi (à actualiser / dormant).
+function StatutRegistre({ p }: { p: ProjetListe }) {
+  if (p.statut_registre !== 'Actif') {
+    const soumis = p.statut_registre === 'Brouillon' && p.soumis;
+    return <StatutBadge statut={soumis ? 'soumis_entite' : p.statut_registre} libelle={soumis ? "Soumis à l'entité" : undefined} />;
+  }
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'flex-start' }}>
+      <StatutBadge statut={p.statut_projet} />
+      {p.etat_suivi && p.etat_suivi !== 'a_jour' && <StatutBadge statut={p.etat_suivi} />}
+    </div>
+  );
 }
 
 const COLS_PROJETS = [
   'Code projet', 'Projet', 'Secteur', 'Province', 'Bailleur', 'Montant approuvé',
-  "Partenaire d'exéc.", 'Programme', 'Code part.', 'NNO', 'Statut projet',
+  "Partenaire d'exéc.", 'Programme', 'Code part.', 'NNO', 'Statut',
   'Dates', 'Progression',
 ];
 
@@ -84,7 +101,9 @@ export function RegistrePage() {
     if (f.secteur && p.secteur !== f.secteur) return false;
     if (f.province && p.province !== f.province) return false;
     if (f.bailleur && p.bailleur !== f.bailleur) return false;
-    if (f.statut && p.statut_registre !== f.statut) return false;
+    if (f.statut === 'Soumis') { if (!(p.statut_registre === 'Brouillon' && p.soumis)) return false; }
+    else if (f.statut && p.statut_registre !== f.statut) return false;
+    if (f.suivi && (p.etat_suivi ?? '') !== f.suivi) return false;
     if (f.pipeline && p.pipeline !== f.pipeline) return false;
     if (f.typeAction && p.type_action !== f.typeAction) return false;
     if (f.annee && String(p.annee_declaration) !== f.annee) return false;
@@ -169,7 +188,10 @@ export function RegistrePage() {
             <FSelect val={filtres.typeAction} onCh={(v) => fset('typeAction', v)} ph="Type d'action" options={opt((p) => p.type_action)} />
             <FSelect val={filtres.annee} onCh={(v) => fset('annee', v)} ph="Année" options={opt((p) => p.annee_declaration != null ? String(p.annee_declaration) : null)} />
             <FSelect val={filtres.statut} onCh={(v) => fset('statut', v)} ph="Statut"
-              options={['Brouillon', 'Validé tech.', 'En attente NNO', 'Validé nat.', 'Actif']} />
+              options={['Brouillon', 'Soumis', 'Validé tech.', 'En attente NNO', 'Validé nat.', 'Actif']}
+              labels={{ Soumis: "Soumis à l'entité" }} />
+            <FSelect val={filtres.suivi} onCh={(v) => fset('suivi', v)} ph="Suivi"
+              options={['a_jour', 'a_actualiser', 'dormant']} labels={{ a_jour: 'À jour', a_actualiser: 'À actualiser', dormant: 'Dormant' }} />
             <FSelect val={filtres.pipeline} onCh={(v) => fset('pipeline', v)} ph="Pipeline"
               options={['actif_finance', 'amont_non_finance']} labels={{ actif_finance: 'Actif', amont_non_finance: 'Amont' }} />
             {filtreActif && <button style={S.resetBtn} onClick={() => setFiltres(FILTRES_REG_VIDES)}>Réinitialiser ×</button>}
@@ -211,9 +233,9 @@ export function RegistrePage() {
                     {p.code_partenaire ? <span style={S.code}>{p.code_partenaire}</span> : '—'}
                   </td>
                   <td style={{ ...S.td, textAlign: 'center' }}>
-                    <NnoIcon requise={p.nno_requise} validee={p.nno_validee} />
+                    <NnoIcon requise={p.nno_requise} validee={p.nno_validee} fournie={p.nno_fournie} />
                   </td>
-                  <td style={S.td}><StatutBadge statut={p.statut_projet} /></td>
+                  <td style={S.td}><StatutRegistre p={p} /></td>
                   <td style={S.td}>
                     {/* Dates fusionnées : début (texte standard) au-dessus, fin (texte coloré, sans badge) en dessous. */}
                     <div style={S.dateHaut}>{formatDate(p.date_debut)}</div>

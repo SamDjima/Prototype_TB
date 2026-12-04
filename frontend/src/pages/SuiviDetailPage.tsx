@@ -1,0 +1,248 @@
+// Détail d'une mise à jour (Feuille de route BIS L10) : valeurs avant / après, circuit, actions.
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import {
+  CHAMPS_MRV, LIBELLES_CHAMPS, contenuDepuisDetail, erreurApi, estChampValide, suiviApi,
+  type ActionMaj, type EntreeHistorique, type MajDetail, type ProjetSuivable,
+} from '../api/suivi';
+import { projetsApi, type DonneesReference } from '../api/projets';
+import { useAuth } from '../auth/AuthContext';
+import { useToast } from '../components/Toast';
+import { ETAPES_MAJ, StatutBadge, STATUT_LABELS, WorkflowSteps } from '../components/WorkflowSteps';
+import { FormulaireMaj } from '../components/FormulaireMaj';
+import { PASTILLE_LIBRE, PASTILLE_VALIDATION, S, fmtDate, fmtNombre } from '../components/stylesSuivi';
+
+const LIBELLES_ACTION: Record<string, string> = {
+  CREATION: 'Création', MODIFICATION: 'Modification', CHANGEMENT_STATUT: 'Changement de statut',
+  VALIDATION: 'Validation', REJET: 'Rejet', PUBLICATION: 'Publication', SUPPRESSION: 'Suppression',
+};
+
+export function SuiviDetailPage() {
+  const { id = '' } = useParams();
+  const nav = useNavigate();
+  const toast = useToast();
+  const { can, user } = useAuth();
+  const [maj, setMaj] = useState<MajDetail | null>(null);
+  const [actuelles, setActuelles] = useState<Record<string, unknown>>({});
+  const [historique, setHistorique] = useState<EntreeHistorique[]>([]);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [ref, setRef] = useState<DonneesReference | null>(null);
+  const [edition, setEdition] = useState(false);
+  const [projets, setProjets] = useState<ProjetSuivable[]>([]);
+  const [envoi, setEnvoi] = useState(false);
+
+  const charger = useCallback(() => {
+    suiviApi.detail(id)
+      .then((d) => { setMaj(d.mise_a_jour); setActuelles(d.valeurs_actuelles); setHistorique(d.historique); setErreur(null); })
+      .catch((e) => setErreur(erreurApi(e, 'Mise à jour introuvable.')));
+  }, [id]);
+  useEffect(() => charger(), [charger]);
+  useEffect(() => { projetsApi.reference().then(setRef).catch(() => {}); }, []);
+
+  if (erreur) return <div style={S.rejet}>{erreur} <Link to="/suivi">Retour aux mises à jour</Link></div>;
+  if (!maj) return <div style={{ padding: '2rem', color: '#888' }}>Chargement…</div>;
+
+  const estAuteur = maj.auteur_id === user?.id;
+  const modifiable = estAuteur && (maj.statut === 'brouillon' || maj.statut === 'rejetee') && can('suivi:create');
+  const appliquee = Boolean(maj.date_application);
+
+  // Libellé lisible d'une valeur (identifiants de référentiel résolus).
+  const lisible = (k: string, v: unknown): string => {
+    if (v === null || v === undefined || v === '') return '—';
+    if (k === 'bailleur_id') return ref?.bailleurs.find((b) => b.id === Number(v))?.nom ?? String(v);
+    if (k === 'secteur_id') return ref?.secteurs.find((s) => s.id === Number(v))?.nom ?? String(v);
+    if (k === 'localisation_id') return ref?.provinces.find((p) => p.id === Number(v))?.province ?? String(v);
+    if (typeof v === 'boolean') return v ? 'Oui' : 'Non';
+    if (k === 'pipeline') return v === 'actif_finance' ? 'Actif financé' : 'Amont non financé';
+    if (typeof v === 'number' || /^-?\d+(\.\d+)?$/.test(String(v))) return fmtNombre(v);
+    if (/^\d{4}-\d{2}-\d{2}/.test(String(v))) return fmtDate(v);
+    return String(v);
+  };
+
+  // Lignes avant / après : valeurs proposées + MRV.
+  const lignes: { k: string; avant: unknown; apres: unknown }[] = [];
+  const reference = appliquee ? (maj.valeurs_avant ?? {}) : actuelles;
+  for (const [k, v] of Object.entries(maj.valeurs_proposees ?? {})) {
+    if (k === 'decaissement_periode') {
+      const avant = reference.montant_decaisse ?? actuelles.montant_decaisse;
+      lignes.push({ k: 'montant_decaisse', avant, apres: Number(avant ?? 0) + Number(v ?? 0) });
+    } else {
+      lignes.push({ k, avant: reference[k], apres: v });
+    }
+  }
+  for (const c of CHAMPS_MRV) {
+    const v = maj[`mrv_${c}`];
+    if (v !== null && v !== undefined) lignes.push({ k: c, avant: reference[c], apres: v });
+  }
+
+  const actions: { action: ActionMaj; label: string; style: React.CSSProperties }[] = [];
+  if (modifiable) actions.push({ action: 'soumettre', label: maj.type === 'soumise' ? 'Soumettre' : 'Publier', style: S.primary });
+  if (maj.statut === 'en_attente_entite' && can('suivi:validate:entite') && !estAuteur) {
+    actions.push({ action: 'valider-entite', label: 'Valider (entité)', style: S.valider });
+    actions.push({ action: 'rejeter', label: 'Rejeter', style: S.danger });
+  }
+  if (maj.statut === 'en_attente_dso' && can('suivi:validate:dso')) {
+    actions.push({ action: 'valider-dso', label: 'Valider (DSO)', style: S.valider });
+    actions.push({ action: 'rejeter', label: 'Rejeter', style: S.danger });
+  }
+
+  async function agir(action: ActionMaj) {
+    let motif: string | undefined;
+    if (action === 'rejeter') {
+      const r = await toast.confirmer({
+        titre: 'Rejeter la mise à jour', message: "La mise à jour sera renvoyée à son auteur.",
+        champMotif: true, motifLabel: 'Motif du rejet (obligatoire)', danger: true, labelConfirmer: 'Rejeter',
+      });
+      if (!r.ok) return;
+      motif = r.motif;
+    }
+    setEnvoi(true);
+    try {
+      const r = await suiviApi.transition(id, action, motif);
+      toast.succes(r.information ?? `Mise à jour : ${STATUT_LABELS[r.mise_a_jour.statut] ?? r.mise_a_jour.statut}.`);
+      charger();
+    } catch (e) {
+      toast.erreur(erreurApi(e));
+    } finally {
+      setEnvoi(false);
+    }
+  }
+
+  async function supprimer() {
+    const r = await toast.confirmer({ titre: 'Supprimer le brouillon', message: 'Supprimer définitivement ce brouillon ?', danger: true, labelConfirmer: 'Supprimer' });
+    if (!r.ok) return;
+    try { await suiviApi.supprimer(id); toast.succes('Brouillon supprimé.'); nav('/suivi'); }
+    catch (e) { toast.erreur(erreurApi(e)); }
+  }
+
+  function ouvrirEdition() {
+    suiviApi.projetsSuivables().then((p) => { setProjets(p); setEdition(true); }).catch((e) => toast.erreur(erreurApi(e)));
+  }
+
+  if (edition) {
+    return (
+      <FormulaireMaj
+        projets={projets}
+        initial={{ id: maj.id, projet_id: maj.projet_id, contenu: contenuDepuisDetail(maj) }}
+        onAnnuler={() => setEdition(false)}
+        onTermine={() => { setEdition(false); charger(); }}
+      />
+    );
+  }
+
+  return (
+    <>
+      <div style={{ marginBottom: 10 }}><Link to="/suivi" style={{ fontSize: 12, color: '#1A5276' }}>← Mises à jour</Link></div>
+      <div style={S.card}>
+        <div style={S.head}>
+          <div>
+            <div style={{ fontSize: 11, color: '#64748B' }}>
+              <Link to={`/projets/${maj.projet_id}`} style={{ color: '#1A5276' }}>{maj.code_projet}</Link> · {maj.institution_nom}
+            </div>
+            <h1 style={{ fontSize: 17, margin: '2px 0', color: '#0F172A' }}>{maj.projet_nom}</h1>
+            <div style={{ fontSize: 12, color: '#475569' }}>
+              Mise à jour du {fmtDate(maj.date_effet)} · S{maj.semestre} {maj.annee} ·{' '}
+              {maj.type === 'soumise'
+                ? <span style={PASTILLE_VALIDATION}>Soumise à validation</span>
+                : <span style={PASTILLE_LIBRE}>Champs libres</span>}
+            </div>
+          </div>
+          <div style={{ textAlign: 'right' }}>
+            <StatutBadge statut={maj.statut} />
+            {maj.type === 'soumise' && <div style={{ marginTop: 6 }}><WorkflowSteps statut={maj.statut} etapes={ETAPES_MAJ} /></div>}
+          </div>
+        </div>
+
+        {maj.statut === 'rejetee' && maj.motif_rejet && (
+          <div style={S.rejet}><strong>Rejetée</strong> par {maj.rejete_nom ?? '—'} le {fmtDate(maj.date_rejet)} — {maj.motif_rejet}</div>
+        )}
+        {maj.sans_validation_entite && maj.type === 'soumise' && (
+          <div style={{ ...S.info, marginTop: 10 }}>Transmise directement au DSO, sans validation entité (auteur validateur ou entité à membre unique).</div>
+        )}
+
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+          {actions.map((a) => (
+            <button key={a.action} style={a.style} disabled={envoi} onClick={() => agir(a.action)}>{a.label}</button>
+          ))}
+          {modifiable && <button style={S.btn} onClick={ouvrirEdition}>Modifier</button>}
+          {estAuteur && maj.statut === 'brouillon' && <button style={S.btn} onClick={supprimer}>Supprimer</button>}
+        </div>
+      </div>
+
+      <div style={S.card}>
+        <div style={S.cardTitle}>
+          Valeurs {appliquee ? 'avant / après application' : 'actuelles / proposées'}
+        </div>
+        {lignes.length === 0 ? (
+          <div style={{ fontSize: 12, color: '#64748B' }}>Aucune valeur modifiée (narration seule).</div>
+        ) : (
+          <table style={S.table}>
+            <thead><tr>{['Champ', appliquee ? 'Avant' : 'Valeur validée actuelle', appliquee ? 'Après' : 'Proposé', ''].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+            <tbody>
+              {lignes.map((l) => (
+                <tr key={l.k}>
+                  <td style={S.td}>{LIBELLES_CHAMPS[l.k] ?? l.k}</td>
+                  <td style={{ ...S.td, color: '#64748B' }}>{lisible(l.k, l.avant)}</td>
+                  <td style={{ ...S.td, fontWeight: 600 }}>{lisible(l.k, l.apres)}</td>
+                  <td style={S.td}>
+                    {estChampValide(l.k) || l.k === 'montant_decaisse'
+                      ? <span style={PASTILLE_VALIDATION}>Validation</span>
+                      : <span style={PASTILLE_LIBRE}>Libre</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        {maj.statut === 'publiee' && maj.type === 'libre' && (
+          <div style={{ ...S.info, marginTop: 10 }}>Champs libres publiés le {fmtDate(maj.date_application)}.</div>
+        )}
+      </div>
+
+      {(maj.narration_avancement || maj.narration_difficultes || maj.narration_mesures) && (
+        <div style={S.card}>
+          <div style={S.cardTitle}>Narration</div>
+          {([
+            ['Avancement', maj.narration_avancement],
+            ['Difficultés', maj.narration_difficultes],
+            ['Mesures correctives', maj.narration_mesures],
+          ] as const).filter(([, t]) => t).map(([l, t]) => (
+            <div key={l} style={{ fontSize: 12, marginBottom: 8 }}>
+              <div style={S.label}>{l}</div>
+              <div style={{ whiteSpace: 'pre-wrap' }}>{t}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div style={S.card}>
+        <div style={S.cardTitle}>Circuit</div>
+        <div style={{ ...S.grid, fontSize: 12 }}>
+          <div><div style={S.label}>Auteur</div>{maj.auteur_nom ?? '—'}{maj.date_soumission ? ` · soumise le ${fmtDate(maj.date_soumission)}` : ''}</div>
+          <div><div style={S.label}>Validation entité</div>{maj.valide_entite_nom ? `${maj.valide_entite_nom} · ${fmtDate(maj.date_validation_entite)}` : maj.sans_validation_entite ? 'Sans objet' : '—'}</div>
+          <div><div style={S.label}>Validation DSO</div>{maj.valide_dso_nom ? `${maj.valide_dso_nom} · ${fmtDate(maj.date_validation_dso)}` : '—'}</div>
+          <div><div style={S.label}>Application au registre</div>{fmtDate(maj.date_application)}</div>
+        </div>
+        {historique.length > 0 && (
+          <table style={{ ...S.table, marginTop: 12 }}>
+            <thead><tr>{['Date', 'Action', 'Statut', 'Par'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+            <tbody>
+              {historique.map((h, i) => (
+                <tr key={i}>
+                  <td style={S.td}>{new Date(h.cree_le).toLocaleString('fr-FR')}</td>
+                  <td style={S.td}>{LIBELLES_ACTION[h.action] ?? h.action}</td>
+                  <td style={S.td}>
+                    {h.ancien_statut ? `${STATUT_LABELS[h.ancien_statut] ?? h.ancien_statut} → ` : ''}
+                    {h.nouveau_statut ? STATUT_LABELS[h.nouveau_statut] ?? h.nouveau_statut : ''}
+                    {typeof h.details?.motif === 'string' && <div style={{ fontSize: 11, color: '#991B1B' }}>{h.details.motif}</div>}
+                  </td>
+                  <td style={S.td}>{[h.prenom, h.nom].filter(Boolean).join(' ') || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </>
+  );
+}

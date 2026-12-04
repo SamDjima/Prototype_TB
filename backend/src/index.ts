@@ -14,6 +14,7 @@ import { adminRouter } from './routes/admin.js';
 import { usersRouter } from './routes/users.js';
 import { referentielsRouter } from './routes/referentiels.js';
 import { executerMoteurNotifications } from './notifications.js';
+import { rattraperArretes } from './semestre.js';
 import { DOSSIER_LOGOS } from './upload.js';
 
 const app = express();
@@ -65,12 +66,20 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
   res.status(500).json({ error: 'Erreur interne du serveur.' });
 });
 
-// Planificateur du moteur de notifications (rappels d'échéance de suivi).
+// Planificateur : arrêté semestriel (avec rattrapage) puis moteur de notifications.
+// L'arrêté passe en premier : les alertes « dormant » s'appuient sur ses instantanés.
 function planifierNotifications(): void {
   let enCours = false;
   const tick = async (): Promise<void> => {
     if (enCours) return; // évite tout chevauchement de scans
     enCours = true;
+    try {
+      for (const r of await rattraperArretes()) {
+        console.log(`[arrete] ${r.semestre} : ${r.crees} instantané(s) figé(s).`);
+      }
+    } catch (err) {
+      console.error('[arrete] Échec de l’arrêté semestriel :', err);
+    }
     try {
       const creees = await executerMoteurNotifications();
       if (creees > 0) console.log(`[notif] ${creees} notification(s) créée(s).`);

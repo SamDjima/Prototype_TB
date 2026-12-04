@@ -19,9 +19,9 @@ const NAV: NavItem[] = [
   { to: '/declarer', label: 'Déclarer', icone: '📝', anyOf: ['projet:create'] },
   {
     to: '/suivi',
-    label: 'Suivi',
+    label: 'Mises à jour',
     icone: '📊',
-    anyOf: ['suivi:create', 'suivi:validate:entite', 'suivi:validate:dso'],
+    anyOf: ['registre:read'],
   },
   {
     to: '/admin',

@@ -57,6 +57,8 @@ export function DeclarerProjetPage() {
   const [etape, setEtape] = useState(0);
   const [erreurs, setErreurs] = useState<Set<keyof NouveauProjet>>(new Set());
   const [form, setForm] = useState<NouveauProjet | null>(null);
+  // NNO jointe dès la déclaration (facultative) : si le déclarant la détient déjà.
+  const [fichierNno, setFichierNno] = useState<File | null>(null);
   const hautRef = useRef<HTMLDivElement>(null);
 
   const cleBrouillon = user ? `agadev:brouillon:${user.id}` : null;
@@ -158,7 +160,6 @@ export function DeclarerProjetPage() {
       if (!form.nom || form.nom.trim().length < 3) m.add('nom');
       if (!form.secteur_id || !ref.secteurs.some((s) => s.id === form.secteur_id)) m.add('secteur_id');
       if (!form.localisation_id || !ref.provinces.some((p) => p.id === form.localisation_id)) m.add('localisation_id');
-      if (!form.institution_id || !ref.institutions.some((i) => i.id === form.institution_id)) m.add('institution_id');
       if (!form.date_debut) m.add('date_debut');
       if (!form.date_fin_prevue) m.add('date_fin_prevue');
     }
@@ -218,7 +219,8 @@ export function DeclarerProjetPage() {
     setTimeout(() => setInfo(null), 3000);
   }
 
-  async function creer() {
+  // Création : brouillon non soumis, ou soumission immédiate au circuit (§6).
+  async function creer(soumettre: boolean) {
     if (!form || !ref) return;
     setErreur(null);
     for (let e = 0; e <= 1; e++) {
@@ -229,14 +231,26 @@ export function DeclarerProjetPage() {
     if (montantsIncoherents()) { setEtape(1); setErreur('Montants incohérents.'); return; }
     setEnvoi(true);
     try {
+      // L'entité déclarante est toujours celle du compte : le serveur l'impose.
+      const { institution_id: _ignore, ...donnees } = form;
+      void _ignore;
       const projet = await projetsApi.creer({
-        ...form,
+        ...donnees,
         bailleur_id: form.pipeline === 'actif_finance' ? form.bailleur_id : null,
       });
       if (cleBrouillon) localStorage.removeItem(cleBrouillon);
       try { localStorage.removeItem('agadev:brouillon-projet'); } catch { /* ignore */ }
-      toast.succes(`Projet « ${projet.nom} » créé au statut Brouillon.`);
-      setSuccesEtRedirige(projet.nom);
+      if (fichierNno && projet.nno_requise) {
+        try { await projetsApi.deposerNno(projet.id, fichierNno); }
+        catch { toast.erreur('Projet créé, mais le dépôt de la NNO a échoué : déposez-la depuis la fiche projet.'); }
+      }
+      let message = `Projet « ${projet.nom} » enregistré en brouillon (non soumis).`;
+      if (soumettre) {
+        const r = await projetsApi.transition(projet.id, 'soumettre');
+        message = r.information ?? `Projet « ${projet.nom} » soumis à la validation.`;
+      }
+      toast.succes(message);
+      setSuccesEtRedirige(projet.id, message);
     } catch (e2) {
       const err = e2 as { response?: { data?: { error?: string } } };
       const msg = err.response?.data?.error ?? 'Échec de la création du projet.';
@@ -247,9 +261,9 @@ export function DeclarerProjetPage() {
     }
   }
 
-  function setSuccesEtRedirige(nom: string) {
-    setInfo(`Projet « ${nom} » créé. Redirection vers le registre…`);
-    setTimeout(() => navigate('/registre'), 1200);
+  function setSuccesEtRedirige(id: string, message: string) {
+    setInfo(`${message} Ouverture de la fiche projet…`);
+    setTimeout(() => navigate(`/projets/${id}`), 1200);
   }
 
   if (!ref || !form) {
@@ -265,7 +279,7 @@ export function DeclarerProjetPage() {
 
   const nomSecteur = ref.secteurs.find((s) => s.id === form.secteur_id)?.nom ?? '—';
   const nomProvince = ref.provinces.find((p) => p.id === form.localisation_id)?.province ?? '—';
-  const nomInst = ref.institutions.find((i) => i.id === form.institution_id)?.nom ?? '—';
+  const nomInst = ref.institutions.find((i) => i.id === user?.institution_id)?.nom ?? 'Votre entité';
 
   return (
     <div style={S.card} ref={hautRef}>
@@ -391,10 +405,8 @@ export function DeclarerProjetPage() {
               {ref.provinces.map((p) => <option key={p.id} value={p.id}>{p.province}</option>)}
             </select>
           </Field>
-          <Field label="Institution déclarante" req>
-            <select style={champStyle('institution_id')} value={form.institution_id} onChange={(e) => set('institution_id', e.target.value)}>
-              {ref.institutions.map((i) => <option key={i.id} value={i.id}>{i.nom}</option>)}
-            </select>
+          <Field label="Entité déclarante">
+            <input style={{ ...S.input, background: '#F1F5F9' }} value={nomInst} readOnly title="Un projet est toujours déclaré pour votre propre entité" />
           </Field>
           <Field label="Date de début" req>
             <input type="date" style={champStyle('date_debut')} value={form.date_debut ?? ''} onChange={(e) => set('date_debut', e.target.value)} />
@@ -490,7 +502,7 @@ export function DeclarerProjetPage() {
             ['Secteur', nomSecteur],
             ["Type d'action", form.type_action ?? '—'],
             ['Province', nomProvince],
-            ['Institution déclarante', nomInst],
+            ['Entité déclarante', nomInst],
             ['Date de début', form.date_debut || '—'],
             ['Date de fin prévisionnelle', form.date_fin_prevue || '—'],
             ['Bénéficiaire', form.beneficiaire || '—'],
@@ -515,20 +527,41 @@ export function DeclarerProjetPage() {
             ['Recommandations', form.recommandations || '—'],
             ['Sources / Bibliographie', form.sources_biblio || '—'],
           ]} />
-          {messageNno && <div style={S.nnoNotice}>⚠ Bailleur GCF/FVC : une lettre de non-objection (NNO) sera requise à la validation nationale.</div>}
+          {messageNno && (
+            <div style={S.nnoNotice}>
+              ⚠ Bailleur GCF/FVC : une lettre de non-objection (NNO) est requise pour la validation nationale.
+              <div style={{ marginTop: 8 }}>
+                Si vous la détenez déjà, joignez-la (PDF) ; sinon laissez vide : vous ou le DSO pourrez la déposer plus tard.
+              </div>
+              <input type="file" accept="application/pdf" style={{ marginTop: 8 }}
+                onChange={(e) => setFichierNno(e.target.files?.[0] ?? null)} />
+            </div>
+          )}
+          <div style={{ fontSize: 12, color: '#475569', marginTop: 8, lineHeight: 1.5 }}>
+            <strong>Soumettre</strong> envoie le projet aux validateurs de votre entité (ou directement au DSO si vous êtes
+            validateur ou seul membre de l'entité). <strong>Enregistrer sans soumettre</strong> crée un brouillon que vous
+            seul voyez, à soumettre depuis la fiche projet.
+          </div>
         </div>
       )}
 
       {/* Navigation */}
       <div style={S.nav}>
-        <button style={S.brouillonBtn} onClick={enregistrerBrouillon} type="button">Enregistrer le brouillon</button>
+        <button style={S.brouillonBtn} onClick={enregistrerBrouillon} type="button" title="Sauvegarde locale du formulaire dans ce navigateur">
+          Sauvegarde locale
+        </button>
         <div style={{ display: 'flex', gap: 8 }}>
           {etape > 0 && <button style={S.secondaire} onClick={() => allerVers(etape - 1)} type="button">← Précédent</button>}
           {etape < ETAPES.length - 1 && <button style={S.submit} onClick={() => allerVers(etape + 1)} type="button">Suivant →</button>}
           {etape === ETAPES.length - 1 && (
-            <button style={S.submit} onClick={creer} disabled={envoi} type="button">
-              {envoi ? 'Création…' : 'Créer le projet (Brouillon)'}
-            </button>
+            <>
+              <button style={S.secondaire} onClick={() => creer(false)} disabled={envoi} type="button">
+                Enregistrer sans soumettre
+              </button>
+              <button style={S.submit} onClick={() => creer(true)} disabled={envoi} type="button">
+                {envoi ? 'Envoi…' : 'Créer et soumettre'}
+              </button>
+            </>
           )}
         </div>
       </div>

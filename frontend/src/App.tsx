@@ -9,6 +9,7 @@ import { RegistrePage } from './pages/RegistrePage';
 import { FicheProjetPage } from './pages/FicheProjetPage';
 import { DeclarerProjetPage } from './pages/DeclarerProjetPage';
 import { SuiviPage } from './pages/SuiviPage';
+import { SuiviDetailPage } from './pages/SuiviDetailPage';
 import { AdminPage } from './pages/AdminPage';
 
 // Accueil : tableau de bord si le profil y a droit ; sinon (Consultation) le registre.
@@ -61,6 +62,14 @@ export default function App() {
               element={
                 <ProtectedRoute permission="registre:read">
                   <SuiviPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/suivi/:id"
+              element={
+                <ProtectedRoute permission="registre:read">
+                  <SuiviDetailPage />
                 </ProtectedRoute>
               }
             />
