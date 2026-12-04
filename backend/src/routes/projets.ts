@@ -497,10 +497,11 @@ projetsRouter.post('/:id/transition', authenticate, async (req, res) => {
       case 'valider-nat':
         await client.query(
           `UPDATE projets SET statut_registre = $1,
-                  valide_nat_par = CASE WHEN $1 = 'Validé nat.' THEN $2::uuid ELSE valide_nat_par END,
-                  date_validation_nat = CASE WHEN $1 = 'Validé nat.' THEN now() ELSE date_validation_nat END
+                  valide_nat_par = CASE WHEN $4 THEN $2::uuid ELSE valide_nat_par END,
+                  date_validation_nat = CASE WHEN $4 THEN now() ELSE date_validation_nat END
             WHERE id = $3`,
-          [verif.vers, acteur.id, projet.id],
+          // $4 calculé ici : réutiliser $1 dans une comparaison rend son type ambigu pour PostgreSQL.
+          [verif.vers, acteur.id, projet.id, verif.vers === 'Validé nat.'],
         );
         break;
       case 'publier':
