@@ -11,7 +11,7 @@ import { convertir, deviseEffective } from './devise';
 export function formatMontant(valeur: number | string | null | undefined, abrege = false): string {
   const d = deviseEffective();
   const v = convertir(Number(valeur ?? 0));
-  if (abrege) return `${(v / 1_000_000).toFixed(1).replace('.', ',')} M ${d}`;
+  if (abrege) return `${(v / 1_000_000).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} M ${d}`;
   return `${v.toLocaleString('fr-FR', { maximumFractionDigits: d === 'XAF' ? 0 : 2 })} ${d}`;
 }
 

@@ -12,7 +12,8 @@ import {
 } from 'chart.js';
 import { Bar, Doughnut } from 'react-chartjs-2';
 import {
-  projetsApi, type Dataset, type DatasetProjet, type EtatSuivi, type LigneFinancement, type ProvincePart,
+  projetsApi, type Dataset, type DatasetInstantane, type DatasetProjet, type EtatSuivi, type LigneFinancement,
+  type ProvincePart,
 } from '../api/projets';
 import { suiviApi } from '../api/suivi';
 import { adminApi, type AdminStats } from '../api/admin';
@@ -155,16 +156,20 @@ function calculerKPIs(data: Dataset, f: Filtres, bailleurId: number | null) {
     return { p, fin, prov, poids, engage: sommePart('engage'), approuve: sommePart('approuve'), decaisse: sommePart('decaisse'), ...v };
   };
 
+  // Ligne d'un instantané figé (parts et provinces de l'arrêté) ; null hors périmètre.
+  // Sert aussi à l'évolution aux arrêtés et à la variation du décaissé.
+  const ligneInstantane = (i: DatasetInstantane): Ligne | null => {
+    const p = parId.get(i.projet_id);
+    if (!p || !filtreProjet(p)) return null;
+    return construire(p, partsDe(i.financements, codes), provsDe(i.est_national, i.localisations, noms), {
+      avancement: Number(i.avancement_pct), co2: Number(i.co2_evite_tco2), superficie: Number(i.superficie_ha),
+      beneficiaires: Number(i.beneficiaires_directs), etat: i.etat,
+    }, { engage: Number(i.montant_engage), approuve: Number(i.montant_approuve), decaisse: Number(i.montant_decaisse) });
+  };
+
   let lignes: Ligne[];
   if (fige) {
-    lignes = instCible
-      .map((i) => ({ i, p: parId.get(i.projet_id) }))
-      .filter((x): x is { i: typeof x.i; p: DatasetProjet } => !!x.p && filtreProjet(x.p))
-      .map(({ i, p }) => construire(p, partsDe(i.financements, codes), provsDe(i.est_national, i.localisations, noms), {
-        avancement: Number(i.avancement_pct), co2: Number(i.co2_evite_tco2), superficie: Number(i.superficie_ha),
-        beneficiaires: Number(i.beneficiaires_directs), etat: i.etat,
-      }, { engage: Number(i.montant_engage), approuve: Number(i.montant_approuve), decaisse: Number(i.montant_decaisse) }))
-      .filter((l): l is Ligne => !!l);
+    lignes = instCible.map(ligneInstantane).filter((l): l is Ligne => !!l);
   } else {
     lignes = data.projets
       .filter((p) => p.statut_registre === 'Actif' && filtreProjet(p))
@@ -190,6 +195,7 @@ function calculerKPIs(data: Dataset, f: Filtres, bailleurId: number | null) {
 
   return {
     lignes,
+    ligneInstantane,
     ids,
     fige,
     cible,
@@ -232,18 +238,21 @@ function calculerFvc(data: Dataset) {
 }
 
 // Évolution semestre par semestre (instantanés figés), pour la comparaison S1 / S2.
-function evolutionSemestres(data: Dataset, ids: Set<string> | null) {
+// Les montants suivent les règles du périmètre (part du bailleur, pondération province).
+function evolutionSemestres(data: Dataset, ligneInstantane: (i: DatasetInstantane) => Ligne | null) {
   const cles = [...new Set(data.instantanes.map((i) => ordS(i.annee, i.semestre)))].sort();
   return cles.map((o) => {
     const annee = Math.floor(o / 10);
     const semestre = o % 10;
-    const inst = data.instantanes.filter((i) => i.annee === annee && i.semestre === semestre && (!ids || ids.has(i.projet_id)));
+    const inst = data.instantanes.filter((i) => i.annee === annee && i.semestre === semestre)
+      .map((i) => ({ i, l: ligneInstantane(i) }))
+      .filter((x): x is { i: DatasetInstantane; l: Ligne } => !!x.l);
     return {
       label: libS(annee, semestre),
-      approuve: inst.reduce((s, i) => s + Number(i.montant_approuve), 0),
-      decaisse: inst.reduce((s, i) => s + Number(i.montant_decaisse), 0),
-      majValidees: inst.reduce((s, i) => s + i.nb_maj_validees, 0),
-      etats: Object.fromEntries(ETATS.map((e) => [e, inst.filter((i) => i.etat === e).length])) as Record<EtatSuivi, number>,
+      approuve: inst.reduce((s, x) => s + x.l.approuve, 0),
+      decaisse: inst.reduce((s, x) => s + x.l.decaisse, 0),
+      majValidees: inst.reduce((s, x) => s + x.i.nb_maj_validees, 0),
+      etats: Object.fromEntries(ETATS.map((e) => [e, inst.filter((x) => x.i.etat === e).length])) as Record<EtatSuivi, number>,
       nb: inst.length,
     };
   });
@@ -485,12 +494,8 @@ function Graphiques({ ctx, charts }: { ctx: Ctx; charts: ChartKey[] }) {
   const parProvince = regroupe(k.lignes.flatMap((l) => l.prov.filter((x) => !ctx.f.province || x.nom === ctx.f.province)),
     (x) => x.nom, () => 1);
   const parType = regroupe(projets.filter((p) => p.type_action), (p) => p.type_action as string, () => 1);
-  // Évolution aux arrêtés, restreinte aux projets répondant aux filtres d'attributs.
-  const filtresAttributs = ctx.f.bailleur || ctx.f.secteur || ctx.f.province || ctx.f.pipeline || ctx.f.recherche;
-  const evo = evolutionSemestres(data, filtresAttributs ? new Set(data.projets.filter((p) =>
-    (!ctx.f.bailleur || bailleursProjet(p).includes(ctx.f.bailleur)) && (!ctx.f.secteur || p.secteur_id === ctx.f.secteur)
-    && (!ctx.f.province || provincesProjet(p).includes(ctx.f.province)) && (!ctx.f.pipeline || p.pipeline === ctx.f.pipeline)
-    && (!ctx.f.recherche || p.nom.toLowerCase().includes(ctx.f.recherche.toLowerCase()))).map((p) => p.id)) : null);
+  // Évolution aux arrêtés : mêmes filtres et mêmes parts (bailleur, province) que les KPI.
+  const evo = evolutionSemestres(data, k.ligneInstantane);
 
   const cartes: Record<ChartKey, React.ReactNode> = {
     semestres: (
@@ -545,8 +550,9 @@ function variationDecaisse(ctx: Ctx): string | undefined {
   const { k, data } = ctx;
   if (!k.fige || !k.cible) return undefined;
   const prec = k.cible.semestre === 2 ? { annee: k.cible.annee, semestre: 1 } : { annee: k.cible.annee - 1, semestre: 2 };
-  const inst = data.instantanes.filter((i) => i.annee === prec.annee && i.semestre === prec.semestre && k.ids.has(i.projet_id));
-  const avant = inst.reduce((s, i) => s + Number(i.montant_decaisse), 0);
+  const inst = data.instantanes.filter((i) => i.annee === prec.annee && i.semestre === prec.semestre && k.ids.has(i.projet_id))
+    .map(k.ligneInstantane).filter((l): l is Ligne => !!l);
+  const avant = inst.reduce((s, l) => s + l.decaisse, 0);
   if (inst.length === 0 || avant === 0) return `— (pas d'arrêté ${libS(prec.annee, prec.semestre)})`;
   const pct = Math.round(((k.totalDecaisse - avant) / avant) * 100);
   return `${pct >= 0 ? '↑ +' : '↓ '}${pct}% vs ${libS(prec.annee, prec.semestre)}`;
