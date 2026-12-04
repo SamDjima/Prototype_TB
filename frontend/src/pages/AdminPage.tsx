@@ -8,7 +8,11 @@ import {
   type RefItem,
   type RefTable,
   type Province,
+  type TauxSaisi,
 } from '../api/admin';
+import { projetsApi } from '../api/projets';
+import { definirTaux } from '../lib/devise';
+import { formatDate } from '../lib/format';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { ROLES, ROLES_ENTITE, ROLE_LABELS, QUALITES, type Role } from '../auth/types';
@@ -18,7 +22,7 @@ import { EntitesPage } from './EntitesPage';
 const estRoleEntite = (r: string) => ROLES_ENTITE.includes(r as Role);
 const erreurApi = (e: unknown, defaut = 'Échec.') =>
   (e as { response?: { data?: { error?: string } } }).response?.data?.error ?? defaut;
-type Onglet = 'audit' | 'users' | 'referentiels' | 'provinces' | 'entites';
+type Onglet = 'audit' | 'users' | 'referentiels' | 'provinces' | 'taux' | 'entites';
 
 export function AdminPage() {
   const { can, user } = useAuth();
@@ -30,6 +34,7 @@ export function AdminPage() {
     { cle: 'entites', label: 'Entités', visible: can('admin:entites') },
     { cle: 'referentiels', label: 'Référentiels', visible: can('referentiel:manage') },
     { cle: 'provinces', label: 'Zones géographiques / Provinces', visible: can('referentiel:manage') },
+    { cle: 'taux', label: 'Taux de change', visible: can('referentiel:manage') },
   ];
   const visibles = onglets.filter((o) => o.visible);
   const actif = visibles.some((o) => o.cle === onglet) ? onglet : visibles[0]?.cle;
@@ -48,6 +53,7 @@ export function AdminPage() {
       {actif === 'entites' && <EntitesPage />}
       {actif === 'referentiels' && <Referentiels />}
       {actif === 'provinces' && <Provinces />}
+      {actif === 'taux' && <TauxChange />}
     </div>
   );
 }
@@ -309,6 +315,65 @@ function Referentiels() {
             </tr>
           ))}
           {items.length === 0 && <tr><td style={S.td} colSpan={6}>Aucune entrée.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------- Taux de change (lot B)
+// Conversion d'AFFICHAGE uniquement (saisie en USD). Seul USD/XAF est saisi, daté et sourcé ;
+// EUR/XAF est la parité fixe 655,957. Aucun taux n'est supprimé : l'historique est conservé.
+function TauxChange() {
+  const toast = useToast();
+  const [items, setItems] = useState<TauxSaisi[]>([]);
+  const [valeur, setValeur] = useState('');
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [source, setSource] = useState('');
+
+  const charger = useCallback(() => { adminApi.tauxList().then(setItems).catch(() => {}); }, []);
+  useEffect(() => charger(), [charger]);
+
+  async function ajouter(e: FormEvent) {
+    e.preventDefault();
+    try {
+      await adminApi.tauxCreer({ devise: 'USD', xaf_par_unite: Number(valeur), date_effet: date, source });
+      toast.succes('Taux enregistré.');
+      setValeur(''); setSource('');
+      charger();
+      projetsApi.reference().then((r) => definirTaux(r.taux ?? [])).catch(() => {});
+    } catch (e2) { toast.erreur(erreurApi(e2)); }
+  }
+
+  return (
+    <div style={S.card}>
+      <p style={{ fontSize: 12, color: '#475569', marginTop: 0 }}>
+        Les montants sont saisis en USD ; ces taux servent uniquement à l'affichage en XAF ou en EUR.
+        Le taux en vigueur est le plus récent dont la date d'effet est atteinte.
+      </p>
+      <form onSubmit={ajouter} style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+        <span style={{ fontSize: 13 }}>1 USD =</span>
+        <input style={{ ...S.input, maxWidth: 120 }} type="number" min={0.0001} step="0.0001" placeholder="XAF" aria-label="XAF pour 1 USD"
+          value={valeur} onChange={(e) => setValeur(e.target.value)} required />
+        <span style={{ fontSize: 13 }}>XAF au</span>
+        <input style={{ ...S.input, maxWidth: 160 }} type="date" aria-label="Date d'effet" value={date} onChange={(e) => setDate(e.target.value)} required />
+        <input style={{ ...S.input, flex: 1, minWidth: 200 }} placeholder="Source (ex. BEAC, cours du jour)" aria-label="Source"
+          value={source} onChange={(e) => setSource(e.target.value)} required minLength={3} />
+        <button style={S.primary} type="submit">Ajouter</button>
+      </form>
+      <table style={S.table}>
+        <thead><tr>{['Devise', 'XAF par unité', "Date d'effet", 'Source', 'Saisi par'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+        <tbody>
+          {items.map((t) => (
+            <tr key={t.id}>
+              <td style={S.td}>{t.devise}</td>
+              <td style={S.td}>{Number(t.xaf_par_unite).toLocaleString('fr-FR')}</td>
+              <td style={S.td}>{formatDate(t.date_effet)}</td>
+              <td style={S.td}>{t.source ?? '—'}</td>
+              <td style={S.td}>{t.saisi_par_nom ?? '—'}</td>
+            </tr>
+          ))}
+          {items.length === 0 && <tr><td style={S.td} colSpan={5}>Aucun taux.</td></tr>}
         </tbody>
       </table>
     </div>

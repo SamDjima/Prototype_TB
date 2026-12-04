@@ -5,7 +5,7 @@
 // Les contrôles sont refaits côté serveur : l'affichage ici n'est qu'une aide.
 import type { CSSProperties } from 'react';
 import type { DonneesReference, Localisations } from '../api/projets';
-import { formatMontant } from '../lib/format';
+import { formatUsd as formatMontant } from '../lib/format';
 import type { LigneSaisie } from '../lib/financement';
 
 const st: Record<string, CSSProperties> = {

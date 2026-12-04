@@ -20,7 +20,8 @@ import { useAuth } from '../auth/AuthContext';
 import { ROLE_LABELS, type Role } from '../auth/types';
 import { StatutBadge } from '../components/WorkflowSteps';
 import { Jauge, tauxDecaissement } from '../components/Jauge';
-import { formatMontant, formatNombre } from '../lib/format';
+import { enMillions, formatMontant, formatNombre } from '../lib/format';
+import { deviseEffective, useDevise } from '../lib/devise';
 import { estEnRetard } from '../lib/dateFin';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Tooltip, Legend);
@@ -34,7 +35,7 @@ ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Tooltip, Le
 // =============================================================================
 
 const PALETTE = ['#1A5276', '#1E8449', '#D4AC0D', '#2471A3', '#5D6D7E', '#922B21', '#6C3483', '#0E6655'];
-const enM = (v: number) => Math.round((v / 1_000_000) * 10) / 10;
+const enM = enMillions;
 const ordS = (annee: number, semestre: number) => annee * 10 + semestre;
 const AUJOURDHUI = new Date();
 const SEM_COURANT = { annee: AUJOURDHUI.getFullYear(), semestre: AUJOURDHUI.getMonth() < 6 ? 1 : 2 };
@@ -250,6 +251,7 @@ function evolutionSemestres(data: Dataset, ids: Set<string> | null) {
 
 export function DashboardPage() {
   const { user, can } = useAuth();
+  useDevise(); // ré-affichage au changement de devise
   const nav = useNavigate();
   const [data, setData] = useState<Dataset | null>(null);
   const [stats, setStats] = useState<AdminStats | null>(null);
@@ -310,7 +312,7 @@ export function DashboardPage() {
             {k.fige ? '🔒 ' : ''}{k.periode}
           </div>
 
-          <SectionTitre>Financement (USD)</SectionTitre>
+          <SectionTitre>Financement ({deviseEffective()})</SectionTitre>
           <div style={S.kpiGrid}>
             <Kpi label="Total mobilisé (engagé)" value={formatMontant(k.totalEngage, true)} color="#1A5276" bg="#EBF5FB" />
             <Kpi label="Approuvé" value={formatMontant(k.totalApprouve, true)} color="#1E8449" bg="#EAFAF1" />
@@ -492,7 +494,7 @@ function Graphiques({ ctx, charts }: { ctx: Ctx; charts: ChartKey[] }) {
 
   const cartes: Record<ChartKey, React.ReactNode> = {
     semestres: (
-      <ChartCard key="semestres" titre="Comparaison des arrêtés semestriels (M$)" span={2}>
+      <ChartCard key="semestres" titre={`Comparaison des arrêtés semestriels (M ${deviseEffective()})`} span={2}>
         <Bar data={{ labels: evo.map((e) => e.label), datasets: [
           { label: 'Approuvé', data: evo.map((e) => enM(e.approuve)), backgroundColor: '#1A5276' },
           { label: 'Décaissé (cumul)', data: evo.map((e) => enM(e.decaisse)), backgroundColor: '#1E8449' }] }} options={optBar} />
@@ -510,7 +512,7 @@ function Graphiques({ ctx, charts }: { ctx: Ctx; charts: ChartKey[] }) {
       </ChartCard>
     ),
     bailleur: (
-      <ChartCard key="bailleur" titre={`Financement par bailleur (M$) · ${suffixe}`}>
+      <ChartCard key="bailleur" titre={`Financement par bailleur (M ${deviseEffective()}) · ${suffixe}`}>
         <Bar data={{ labels: parBailleur.map((d) => d.cle), datasets: [{ label: 'Engagé', data: parBailleur.map((d) => d.val), backgroundColor: '#1A5276' }] }} options={optBar} />
       </ChartCard>
     ),
