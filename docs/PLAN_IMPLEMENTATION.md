@@ -59,5 +59,5 @@
 - [x] 4. RBAC et menus, profil Consultation, lecture sectorielle — 69ba0b0
 - [x] 5. Écran de mise à jour, détail d'une mise à jour, arrêté semestriel automatique — 8c2e2cd
 - [x] 6. Tableau de bord : filtre semestre, KPI FVC, indicateurs de suivi, dormants — 0d78ab3
-- [ ] 7. Notifications : panneau cliquable, rappel J-30, alerte dormant
+- [x] 7. Notifications : panneau cliquable, rappel J-30, alerte dormant (5120abf)
 - [ ] 8. README, manuel, recette (§14)
