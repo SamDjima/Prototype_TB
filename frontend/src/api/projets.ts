@@ -1,5 +1,34 @@
 import { api } from './client';
 
+// --- Cofinancement et provinces (lot B) ---------------------------------------
+// Une ligne par bailleur (USD), un seul principal ; les totaux du projet en sont la somme.
+export interface LigneFinancement {
+  bailleur_id: number;
+  bailleur_code?: string;
+  bailleur_nom?: string;
+  principal: boolean;
+  montant_engage: number;
+  montant_approuve: number;
+  montant_decaisse: number;
+}
+// Provinces couvertes et part (%) de chacune (total 100 %), ou projet « National ».
+export interface ProvincePart {
+  localisation_id: number;
+  province?: string;
+  part_pct: number;
+}
+export interface Localisations {
+  est_national: boolean;
+  provinces: ProvincePart[];
+}
+// Taux de conversion d'affichage : XAF pour une unité de devise.
+export interface TauxChange {
+  devise: 'USD' | 'EUR';
+  xaf_par_unite: number;
+  date_effet: string;
+  source: string | null;
+}
+
 export interface ProjetListe {
   id: string;
   code_projet: string;
@@ -11,7 +40,10 @@ export interface ProjetListe {
   annee_declaration: number | null;
   secteur: string;
   bailleur: string | null;
-  province: string;
+  province: string | null;
+  est_national: boolean;
+  financements: LigneFinancement[];
+  localisations: Localisations;
   montant_engage: string;
   montant_approuve: string;
   montant_decaisse: string;
@@ -50,6 +82,7 @@ export interface DonneesReference {
   secteurs: { id: number; code: string; nom: string; couleur: string }[];
   bailleurs: { id: number; code: string; nom: string; type: string }[];
   provinces: { id: number; province: string; code: string; chef_lieu: string }[];
+  taux: TauxChange[];
   programmes: { id: number; code: string | null; nom: string }[];
   partenaires: { id: number; code: string | null; nom: string; type: string | null }[];
   institutions: {
@@ -78,7 +111,10 @@ export interface ProjetDetail {
   secteur_nom: string;
   bailleur_code: string | null;
   bailleur_nom: string | null;
-  province: string;
+  province: string | null;
+  est_national: boolean;
+  financements: LigneFinancement[];
+  localisations: Localisations;
   chef_lieu: string;
   institution_nom: string;
   institution_id: string;
@@ -167,9 +203,12 @@ export interface DatasetProjet {
   type_action: string | null;
   secteur_id: number;
   bailleur_id: number | null;
-  localisation_id: number;
+  localisation_id: number | null;
   institution_id: string;
   annee_declaration: number | null;
+  est_national: boolean;
+  financements: LigneFinancement[];
+  localisations: Localisations;
   montant_engage: string;
   montant_approuve: string;
   montant_decaisse: string;
@@ -190,7 +229,7 @@ export interface DatasetProjet {
   secteur: string;
   secteur_couleur: string;
   bailleur: string | null;
-  province: string;
+  province: string | null;
   etat_suivi: EtatSuivi | null;
 }
 // Mise à jour validée (actualisation), rattachée au semestre de sa validation DSO.
@@ -214,6 +253,9 @@ export interface DatasetInstantane {
   co2_evite_tco2: string;
   superficie_ha: string;
   beneficiaires_directs: number;
+  financements: LigneFinancement[];
+  localisations: ProvincePart[];
+  est_national: boolean;
 }
 export interface Dataset {
   projets: DatasetProjet[];
@@ -230,14 +272,11 @@ export interface NouveauProjet {
   statut_projet: string;
   type_action?: string | null;
   secteur_id: number;
-  bailleur_id?: number | null;
-  localisation_id: number;
   institution_id?: string; // ignoré : le serveur impose l'entité du déclarant
+  financements: LigneFinancement[];
+  localisations: Localisations;
   est_fvc?: boolean;
   est_redd?: boolean;
-  montant_engage?: number;
-  montant_approuve?: number;
-  montant_decaisse?: number;
   annee_declaration?: number;
   beneficiaire?: string;
   programme?: string;

@@ -43,6 +43,21 @@ function StatutRegistre({ p }: { p: ProjetListe }) {
   );
 }
 
+// Cofinancement et multi-provinces (lot B) : un projet apparaît sous chacune de ses provinces
+// et chacun de ses bailleurs ; « National » forme une catégorie à part.
+const provincesDe = (p: ProjetListe): string[] =>
+  p.est_national ? ['National'] : (p.localisations?.provinces ?? []).map((x) => x.province ?? '').filter(Boolean);
+const bailleursDe = (p: ProjetListe): string[] => (p.financements ?? []).map((l) => l.bailleur_code ?? '').filter(Boolean);
+const texteProvinces = (p: ProjetListe): string => {
+  if (p.est_national) return 'National';
+  const l = p.localisations?.provinces ?? [];
+  return l.length > 1 ? l.map((x) => `${x.province} (${Number(x.part_pct)} %)`).join(', ') : (l[0]?.province ?? p.province ?? '—');
+};
+const texteBailleurs = (p: ProjetListe): string => {
+  const l = p.financements ?? [];
+  return l.length ? l.map((x) => `${x.bailleur_code}${l.length > 1 && x.principal ? ' (principal)' : ''}`).join(', ') : (p.bailleur ?? '—');
+};
+
 const COLS_PROJETS = [
   'Code projet', 'Projet', 'Secteur', 'Province', 'Bailleur', 'Montant approuvé',
   "Partenaire d'exéc.", 'Programme', 'Code part.', 'NNO', 'Statut',
@@ -94,13 +109,14 @@ export function RegistrePage() {
   // Options de filtres déduites des données (déjà scopées RBAC côté serveur).
   const opt = (sel: (p: ProjetListe) => string | null | undefined) =>
     [...new Set(projets.map(sel).filter(Boolean))].sort() as string[];
+  const optMulti = (sel: (p: ProjetListe) => string[]) => [...new Set(projets.flatMap(sel))].sort();
 
   // Filtrage cumulable (intersection) + recherche (nom, ID national, bailleur).
   const projetsFiltres = projets.filter((p) => {
     const f = filtres;
     if (f.secteur && p.secteur !== f.secteur) return false;
-    if (f.province && p.province !== f.province) return false;
-    if (f.bailleur && p.bailleur !== f.bailleur) return false;
+    if (f.province && !provincesDe(p).includes(f.province)) return false;
+    if (f.bailleur && !bailleursDe(p).includes(f.bailleur)) return false;
     if (f.statut === 'Soumis') { if (!(p.statut_registre === 'Brouillon' && p.soumis)) return false; }
     else if (f.statut && p.statut_registre !== f.statut) return false;
     if (f.suivi && (p.etat_suivi ?? '') !== f.suivi) return false;
@@ -109,7 +125,7 @@ export function RegistrePage() {
     if (f.annee && String(p.annee_declaration) !== f.annee) return false;
     if (f.recherche) {
       const q = f.recherche.toLowerCase();
-      const cible = `${p.nom} ${p.code_projet} ${p.bailleur ?? ''}`.toLowerCase();
+      const cible = `${p.nom} ${p.code_projet} ${bailleursDe(p).join(' ')}`.toLowerCase();
       if (!cible.includes(q)) return false;
     }
     return true;
@@ -129,15 +145,15 @@ export function RegistrePage() {
   const peutExporter = can('admin:dashboard'); // Admin + DSO (briefing §5)
 
   function exporterCsv() {
-    const cols: [string, keyof ProjetListe][] = [
-      ['Code projet', 'code_projet'], ['Projet', 'nom'], ['Secteur', 'secteur'], ['Province', 'province'],
-      ['Bailleur', 'bailleur'], ['Pipeline', 'pipeline'], ['Type action', 'type_action'],
+    const cols: [string, keyof ProjetListe | ((p: ProjetListe) => string)][] = [
+      ['Code projet', 'code_projet'], ['Projet', 'nom'], ['Secteur', 'secteur'], ['Provinces', texteProvinces],
+      ['Bailleurs', texteBailleurs], ['Pipeline', 'pipeline'], ['Type action', 'type_action'],
       ['Statut registre', 'statut_registre'], ['Date début', 'date_debut'],
       ['Date fin prévisionnelle', 'date_fin_prevue'], ['Engagé', 'montant_engage'],
       ['Approuvé', 'montant_approuve'], ['Décaissé', 'montant_decaisse'],
     ];
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const lignes = [cols.map((c) => c[0]).join(';'), ...projetsTries.map((p) => cols.map((c) => esc(p[c[1]])).join(';'))];
+    const lignes = [cols.map((c) => c[0]).join(';'), ...projetsTries.map((p) => cols.map(([, c]) => esc(typeof c === 'function' ? c(p) : p[c])).join(';'))];
     const blob = new Blob(['﻿' + lignes.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -183,8 +199,8 @@ export function RegistrePage() {
             <input style={{ ...S.fInput, flex: 1, minWidth: 160 }} placeholder="🔎 Nom, ID national, bailleur…"
               value={filtres.recherche} onChange={(e) => fset('recherche', e.target.value)} />
             <FSelect val={filtres.secteur} onCh={(v) => fset('secteur', v)} ph="Secteur" options={opt((p) => p.secteur)} />
-            <FSelect val={filtres.province} onCh={(v) => fset('province', v)} ph="Province" options={opt((p) => p.province)} />
-            <FSelect val={filtres.bailleur} onCh={(v) => fset('bailleur', v)} ph="Bailleur" options={opt((p) => p.bailleur)} />
+            <FSelect val={filtres.province} onCh={(v) => fset('province', v)} ph="Province" options={optMulti(provincesDe)} />
+            <FSelect val={filtres.bailleur} onCh={(v) => fset('bailleur', v)} ph="Bailleur" options={optMulti(bailleursDe)} />
             <FSelect val={filtres.typeAction} onCh={(v) => fset('typeAction', v)} ph="Type d'action" options={opt((p) => p.type_action)} />
             <FSelect val={filtres.annee} onCh={(v) => fset('annee', v)} ph="Année" options={opt((p) => p.annee_declaration != null ? String(p.annee_declaration) : null)} />
             <FSelect val={filtres.statut} onCh={(v) => fset('statut', v)} ph="Statut"
@@ -224,8 +240,8 @@ export function RegistrePage() {
                     </button>
                   </td>
                   <td style={S.td}>{p.secteur}</td>
-                  <td style={S.td}>{p.province}</td>
-                  <td style={S.td}>{p.bailleur ?? '—'}</td>
+                  <td style={S.td}>{texteProvinces(p)}</td>
+                  <td style={S.td}>{texteBailleurs(p)}</td>
                   <td style={S.td}>{formatMontant(p.montant_approuve, true)}</td>
                   <td style={S.td}>{p.partenaire_execution ?? '—'}</td>
                   <td style={S.td}>{p.programme ?? '—'}</td>

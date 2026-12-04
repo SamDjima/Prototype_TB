@@ -4,6 +4,8 @@ import { projetsApi, type DonneesReference, type NouveauProjet } from '../api/pr
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { formatMontant } from '../lib/format';
+import { EditeurFinancements, EditeurLocalisations } from '../components/EditeursFinancement';
+import { contientFvc, erreurFinancements, erreurLocalisations, versLignesApi } from '../lib/financement';
 import type { AuthenticatedUser } from '../auth/types';
 
 const STATUTS_PROJET = ['Idée', 'Concept note', 'En recherche', 'Approuvé', 'En cours', 'Clôturé'];
@@ -22,15 +24,13 @@ function creerFormulaireNeuf(reference: DonneesReference, u: AuthenticatedUser |
     statut_projet: 'Idée',
     type_action: 'Adaptation',
     secteur_id: reference.secteurs[0]?.id ?? 0,
-    bailleur_id: null,
-    localisation_id: reference.provinces[0]?.id ?? 0,
+    // Cofinancement : lignes par bailleur ; provinces avec leur part (%), ou « National ».
+    financements: [],
+    localisations: { est_national: false, provinces: [{ localisation_id: reference.provinces[0]?.id ?? 0, part_pct: 100 }] },
     institution_id: instParDefaut,
     beneficiaire: '',
     est_fvc: false,
     est_redd: false,
-    montant_engage: 0,
-    montant_approuve: 0,
-    montant_decaisse: 0,
     programme: '',
     code_partenaire: '',
     partenaire_execution: '',
@@ -101,26 +101,24 @@ export function DeclarerProjetPage() {
         ? parsed.secteur_id!
         : (ref.secteurs[0]?.id ?? 0);
 
-      const provinceValide = ref.provinces.some((p) => p.id === parsed.localisation_id)
-        ? parsed.localisation_id!
-        : (ref.provinces[0]?.id ?? 0);
 
       const instValide = ref.institutions.some((i) => i.id === parsed.institution_id)
         ? parsed.institution_id!
         : (ref.institutions[0]?.id ?? '');
 
-      const bailleurValide = parsed.bailleur_id && ref.bailleurs.some((b) => b.id === parsed.bailleur_id)
-        ? parsed.bailleur_id
-        : null;
-
       const neuf = creerFormulaireNeuf(ref, user);
+      // Bailleurs et provinces encore actifs uniquement (un brouillon ancien peut en contenir d'autres).
+      const financements = (parsed.financements ?? []).filter((l) => ref.bailleurs.some((b) => b.id === l.bailleur_id));
+      const localisations = parsed.localisations
+        ? { ...parsed.localisations, provinces: parsed.localisations.provinces.filter((x) => ref.provinces.some((r) => r.id === x.localisation_id)) }
+        : neuf.localisations;
       setForm({
         ...neuf,
         ...parsed,
         secteur_id: secteurValide,
-        localisation_id: provinceValide,
         institution_id: instValide,
-        bailleur_id: bailleurValide,
+        financements,
+        localisations,
       });
       setBrouillonExiste(false);
       toast.succes('Brouillon restauré pour ce profil.');
@@ -159,15 +157,13 @@ export function DeclarerProjetPage() {
       if (!form.code_projet || form.code_projet.trim().length < 2) m.add('code_projet');
       if (!form.nom || form.nom.trim().length < 3) m.add('nom');
       if (!form.secteur_id || !ref.secteurs.some((s) => s.id === form.secteur_id)) m.add('secteur_id');
-      if (!form.localisation_id || !ref.provinces.some((p) => p.id === form.localisation_id)) m.add('localisation_id');
+      if (erreurLocalisations(form.localisations)) m.add('localisations');
       if (!form.date_debut) m.add('date_debut');
       if (!form.date_fin_prevue) m.add('date_fin_prevue');
     }
     if (e === 1) {
       if (!form.code_partenaire || form.code_partenaire.trim().length < 1) m.add('code_partenaire');
-      if (form.pipeline === 'actif_finance' && (!form.bailleur_id || !ref.bailleurs.some((b) => b.id === form.bailleur_id))) {
-        m.add('bailleur_id');
-      }
+      if (erreurFinancements(form.financements, form.pipeline === 'actif_finance')) m.add('financements');
       if (!form.resultats_attendus || !form.resultats_attendus.trim()) m.add('resultats_attendus');
     }
     return m;
@@ -178,10 +174,11 @@ export function DeclarerProjetPage() {
     return !!(form.date_debut && form.date_fin_prevue && form.date_fin_prevue < form.date_debut);
   }
 
-  function montantsIncoherents(): boolean {
-    if (!form || form.pipeline !== 'actif_finance') return false;
-    const { montant_engage: en = 0, montant_approuve: ap = 0, montant_decaisse: de = 0 } = form;
-    return !(de <= ap && ap <= en);
+  // Message du premier contrôle du cofinancement ou des provinces en échec (null si correct).
+  function controleFinancement(e: number): string | null {
+    if (!form) return null;
+    if (e === 0) return erreurLocalisations(form.localisations);
+    return erreurFinancements(form.financements, form.pipeline === 'actif_finance');
   }
 
   function allerVers(cible: number) {
@@ -191,18 +188,13 @@ export function DeclarerProjetPage() {
       const m = champsManquants(etape);
       if (m.size) {
         setErreurs(m);
-        setErreur('Veuillez compléter les champs obligatoires (en rouge).');
+        setErreur(controleFinancement(etape) ?? 'Veuillez compléter les champs obligatoires (en rouge).');
         hautRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
       }
       if (etape === 0 && datesIncoherentes()) {
         setErreurs((s) => new Set(s).add('date_fin_prevue'));
         setErreur('La date de fin prévisionnelle doit être postérieure à la date de début.');
-        hautRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        return;
-      }
-      if (etape === 1 && montantsIncoherents()) {
-        setErreur('Les montants doivent vérifier : décaissé ≤ approuvé ≤ engagé.');
         hautRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
       }
@@ -225,19 +217,15 @@ export function DeclarerProjetPage() {
     setErreur(null);
     for (let e = 0; e <= 1; e++) {
       const m = champsManquants(e);
-      if (m.size) { setErreurs(m); setEtape(e); setErreur('Champs obligatoires manquants.'); return; }
+      if (m.size) { setErreurs(m); setEtape(e); setErreur(controleFinancement(e) ?? 'Champs obligatoires manquants.'); return; }
     }
     if (datesIncoherentes()) { setEtape(0); setErreurs(new Set(['date_fin_prevue'])); setErreur('La date de fin prévisionnelle doit être postérieure à la date de début.'); return; }
-    if (montantsIncoherents()) { setEtape(1); setErreur('Montants incohérents.'); return; }
     setEnvoi(true);
     try {
       // L'entité déclarante est toujours celle du compte : le serveur l'impose.
       const { institution_id: _ignore, ...donnees } = form;
       void _ignore;
-      const projet = await projetsApi.creer({
-        ...donnees,
-        bailleur_id: form.pipeline === 'actif_finance' ? form.bailleur_id : null,
-      });
+      const projet = await projetsApi.creer({ ...donnees, financements: versLignesApi(form.financements) });
       if (cleBrouillon) localStorage.removeItem(cleBrouillon);
       try { localStorage.removeItem('agadev:brouillon-projet'); } catch { /* ignore */ }
       if (fichierNno && projet.nno_requise) {
@@ -270,15 +258,22 @@ export function DeclarerProjetPage() {
     return <div style={{ color: '#888', padding: '1rem' }}>{erreur ?? 'Chargement du formulaire…'}</div>;
   }
 
-  const estGcfFvc = (code?: string | null) => code === 'FVC' || code === 'GCF';
-  const bfinanceur = ref.bailleurs.find((b) => b.id === form.bailleur_id);
-  const messageNno = estGcfFvc(bfinanceur?.code);
+  // NNO exigée dès que le FVC/GCF figure parmi les bailleurs, principal ou cofinanceur.
+  const messageNno = contientFvc(form.financements.map((l) => l.bailleur_id), ref.bailleurs);
   const err = (k: keyof NouveauProjet) => erreurs.has(k);
   const champStyle = (k: keyof NouveauProjet) => ({ ...S.input, ...(err(k) ? S.inputErr : {}) });
-  const selMontant = (e: React.FocusEvent<HTMLInputElement>) => e.currentTarget.select();
 
   const nomSecteur = ref.secteurs.find((s) => s.id === form.secteur_id)?.nom ?? '—';
-  const nomProvince = ref.provinces.find((p) => p.id === form.localisation_id)?.province ?? '—';
+  const nomProvince = form.localisations.est_national
+    ? 'National'
+    : form.localisations.provinces
+      .map((x) => `${ref.provinces.find((p) => p.id === x.localisation_id)?.province ?? '?'} (${x.part_pct} %)`)
+      .join(', ') || '—';
+  const nomsBailleurs = form.financements
+    .map((l) => `${ref.bailleurs.find((b) => b.id === l.bailleur_id)?.code ?? '?'}${l.principal ? ' (principal)' : ''}`)
+    .join(', ') || '—';
+  const total = (k: 'montant_engage' | 'montant_approuve' | 'montant_decaisse') =>
+    form.financements.reduce((t, l) => t + Number(l[k]), 0);
   const nomInst = ref.institutions.find((i) => i.id === user?.institution_id)?.nom ?? 'Votre entité';
 
   return (
@@ -400,11 +395,6 @@ export function DeclarerProjetPage() {
               {TYPES_ACTION.map((t) => <option key={t}>{t}</option>)}
             </select>
           </Field>
-          <Field label="Province" req>
-            <select style={champStyle('localisation_id')} value={form.localisation_id} onChange={(e) => set('localisation_id', Number(e.target.value))}>
-              {ref.provinces.map((p) => <option key={p.id} value={p.id}>{p.province}</option>)}
-            </select>
-          </Field>
           <Field label="Entité déclarante">
             <input style={{ ...S.input, background: '#F1F5F9' }} value={nomInst} readOnly title="Un projet est toujours déclaré pour votre propre entité" />
           </Field>
@@ -420,6 +410,11 @@ export function DeclarerProjetPage() {
           <Field label="Description" full>
             <textarea style={{ ...S.input, height: 70, resize: 'vertical' }} value={form.description} onChange={(e) => set('description', e.target.value)} placeholder="Objectifs, zone d'intervention…" />
           </Field>
+          <Field label="Provinces couvertes" req full>
+            <div style={err('localisations') ? S.blocErr : undefined}>
+              <EditeurLocalisations valeur={form.localisations} reference={ref} onChange={(v) => set('localisations', v)} />
+            </div>
+          </Field>
         </div>
       )}
 
@@ -427,16 +422,9 @@ export function DeclarerProjetPage() {
       {etape === 1 && (
         <>
           <div style={S.grid}>
-            {form.pipeline === 'actif_finance' ? (
-              <Field label="Bailleur" req>
-                <select style={champStyle('bailleur_id')} value={form.bailleur_id ?? ''} onChange={(e) => set('bailleur_id', e.target.value ? Number(e.target.value) : null)}>
-                  <option value="">— Sélectionner —</option>
-                  {ref.bailleurs.map((b) => <option key={b.id} value={b.id}>{b.nom}</option>)}
-                </select>
-              </Field>
-            ) : (
+            {form.pipeline !== 'actif_finance' && (
               <div style={{ gridColumn: '1 / -1', fontSize: 12, color: '#888' }}>
-                Pipeline amont (non financé) : les montants et le bailleur ne sont pas requis à ce stade.
+                Pipeline amont (non financé) : les bailleurs et les montants ne sont pas requis à ce stade.
               </div>
             )}
             <Field label="Programme">
@@ -474,14 +462,12 @@ export function DeclarerProjetPage() {
               ⚠ Bailleur <strong>GCF/FVC</strong> sélectionné : une <strong>lettre de non-objection (NNO)</strong> sera requise pour la validation nationale.
             </div>
           )}
+          <div style={S.secTitle}>Financement par bailleur (USD){form.pipeline === 'actif_finance' ? ' *' : ''}</div>
+          <div style={{ ...(err('financements') ? S.blocErr : {}), marginBottom: 12 }}>
+            <EditeurFinancements lignes={form.financements} reference={ref} onChange={(v) => set('financements', v)} />
+          </div>
           {form.pipeline === 'actif_finance' && (
             <>
-              <div style={S.secTitle}>Montants (USD)</div>
-              <div style={S.grid3}>
-                <Field label="Montant engagé"><input type="number" min={0} style={S.input} value={form.montant_engage} onFocus={selMontant} onChange={(e) => set('montant_engage', Number(e.target.value))} /></Field>
-                <Field label="Montant approuvé"><input type="number" min={0} style={S.input} value={form.montant_approuve} onFocus={selMontant} onChange={(e) => set('montant_approuve', Number(e.target.value))} /></Field>
-                <Field label="Montant décaissé"><input type="number" min={0} style={S.input} value={form.montant_decaisse} onFocus={selMontant} onChange={(e) => set('montant_decaisse', Number(e.target.value))} /></Field>
-              </div>
               <div style={{ display: 'flex', gap: 16, marginBottom: 12 }}>
                 <label style={S.check}><input type="checkbox" checked={form.est_fvc} onChange={(e) => set('est_fvc', e.target.checked)} /> Projet FVC</label>
                 <label style={S.check}><input type="checkbox" checked={form.est_redd} onChange={(e) => set('est_redd', e.target.checked)} /> Initiative REDD+</label>
@@ -501,20 +487,20 @@ export function DeclarerProjetPage() {
             ['Statut projet', form.statut_projet],
             ['Secteur', nomSecteur],
             ["Type d'action", form.type_action ?? '—'],
-            ['Province', nomProvince],
+            ['Provinces', nomProvince],
             ['Entité déclarante', nomInst],
             ['Date de début', form.date_debut || '—'],
             ['Date de fin prévisionnelle', form.date_fin_prevue || '—'],
             ['Bénéficiaire', form.beneficiaire || '—'],
           ]} />
           <Recap titre="Financement & partenariat" lignes={[
-            ['Bailleur', bfinanceur?.nom ?? '—'],
+            ['Bailleurs', nomsBailleurs],
             ['Programme', form.programme || '—'],
             ['Code partenaire', form.code_partenaire || '—'],
             ["Partenaire d'exécution", form.partenaire_execution || '—'],
-            ['Engagé', formatMontant(form.montant_engage ?? 0)],
-            ['Approuvé', formatMontant(form.montant_approuve ?? 0)],
-            ['Décaissé', formatMontant(form.montant_decaisse ?? 0)],
+            ['Engagé (total)', formatMontant(total('montant_engage'))],
+            ['Approuvé (total)', formatMontant(total('montant_approuve'))],
+            ['Décaissé (total)', formatMontant(total('montant_decaisse'))],
             ['Marqueurs', [form.est_fvc && 'FVC', form.est_redd && 'REDD+'].filter(Boolean).join(' · ') || '—'],
           ]} />
           <Recap titre="Référent projet" lignes={[
@@ -625,6 +611,7 @@ const S: Record<string, React.CSSProperties> = {
   grid3: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 14 },
   input: { padding: '8px 11px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 12, fontFamily: 'inherit', width: '100%' },
   inputErr: { border: '1.5px solid #EF4444', background: '#FEF2F2' },
+  blocErr: { border: '1.5px solid #EF4444', borderRadius: 8, padding: 8, background: '#FEF2F2' },
   check: { fontSize: 12, color: '#334155', display: 'flex', alignItems: 'center', gap: 8, fontWeight: 500 },
   error: { padding: '10px 14px', background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', borderRadius: 8, fontSize: 12, marginBottom: 14 },
   infoBox: { padding: '10px 14px', background: '#F0F9FF', border: '1px solid #BAE6FD', color: '#0369A1', borderRadius: 8, fontSize: 12, marginBottom: 14 },

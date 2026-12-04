@@ -173,7 +173,13 @@ export function FicheProjetPage() {
             {projet.statut_registre === 'Actif' && projet.etat_suivi && <StatutBadge statut={projet.etat_suivi} />}
             <span style={S.chip}>{projet.statut_projet}</span>
             <span style={S.chip}>{projet.secteur_nom}</span>
-            <span style={S.chip}>{projet.province}</span>
+            {projet.est_national
+              ? <span style={S.chip}>National</span>
+              : (projet.localisations?.provinces ?? []).map((x) => (
+                <span key={x.localisation_id} style={S.chip}>
+                  {x.province}{(projet.localisations?.provinces.length ?? 0) > 1 ? ` · ${Number(x.part_pct)} %` : ''}
+                </span>
+              ))}
             <span style={S.chip}>{projet.pipeline === 'actif_finance' ? 'Actif (financé)' : 'Amont (non financé)'}</span>
             {projet.est_fvc && <span style={{ ...S.chip, background: '#F4ECF7', color: '#6C3483' }}>FVC</span>}
             {projet.est_redd && <span style={{ ...S.chip, background: '#FDEDEC', color: '#922B21' }}>REDD+</span>}
@@ -201,7 +207,7 @@ export function FicheProjetPage() {
         <div style={S.card}>
           <div style={S.titre}>Identification</div>
           <Ligne k="Code projet" v={projet.code_projet} />
-          <Ligne k="Bailleur" v={projet.bailleur_nom ?? '—'} />
+          <Ligne k={(projet.financements?.length ?? 0) > 1 ? 'Bailleur principal' : 'Bailleur'} v={projet.bailleur_nom ?? '—'} />
           <Ligne k="Entité déclarante" v={projet.institution_nom} />
           <Ligne k="Bénéficiaire" v={projet.beneficiaire ?? '—'} />
           <Ligne k="Type d'action" v={projet.type_action ?? '—'} />
@@ -232,6 +238,28 @@ export function FicheProjetPage() {
           <Ligne k="Approuvé" v={formatMontant(projet.montant_approuve)} />
           <Ligne k="Décaissé (cumul)" v={formatMontant(projet.montant_decaisse)} />
           <div style={{ margin: '8px 0' }}><Jauge pct={taux} large /></div>
+          {(projet.financements?.length ?? 0) > 1 && (
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11, margin: '4px 0 10px' }}>
+              <caption style={{ textAlign: 'left', fontSize: 11, color: '#64748B', marginBottom: 4 }}>
+                Cofinancement — part de chaque bailleur (le total du projet est leur somme)
+              </caption>
+              <thead>
+                <tr>{['Bailleur', 'Engagé', 'Approuvé', 'Décaissé'].map((h) => (
+                  <th key={h} style={{ textAlign: 'left', padding: '3px 4px', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>{h}</th>
+                ))}</tr>
+              </thead>
+              <tbody>
+                {projet.financements.map((l) => (
+                  <tr key={l.bailleur_id}>
+                    <td style={{ padding: '3px 4px' }} title={l.bailleur_nom}>{l.bailleur_code}{l.principal ? ' (principal)' : ''}</td>
+                    <td style={{ padding: '3px 4px' }}>{formatMontant(l.montant_engage, true)}</td>
+                    <td style={{ padding: '3px 4px' }}>{formatMontant(l.montant_approuve, true)}</td>
+                    <td style={{ padding: '3px 4px' }}>{formatMontant(l.montant_decaisse, true)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
           <Ligne k="Avancement" v={`${Number(projet.avancement_pct ?? 0)} %`} />
           <Ligne k="CO₂ évité (tCO₂e)" v={formatNombre(projet.co2_evite_tco2 ?? 0)} />
           <Ligne k="Superficie (ha)" v={formatNombre(projet.superficie_ha ?? 0)} />

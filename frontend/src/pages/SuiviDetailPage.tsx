@@ -3,9 +3,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   CHAMPS_MRV, LIBELLES_CHAMPS, contenuDepuisDetail, erreurApi, estChampValide, suiviApi,
-  type ActionMaj, type EntreeHistorique, type MajDetail, type ProjetSuivable,
+  type ActionMaj, type EntreeHistorique, type LigneFinancementMaj, type MajDetail, type ProjetSuivable,
 } from '../api/suivi';
-import { projetsApi, type DonneesReference } from '../api/projets';
+import { projetsApi, type DonneesReference, type LigneFinancement, type Localisations } from '../api/projets';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { ETAPES_MAJ, StatutBadge, STATUT_LABELS, WorkflowSteps } from '../components/WorkflowSteps';
@@ -49,9 +49,7 @@ export function SuiviDetailPage() {
   // Libellé lisible d'une valeur (identifiants de référentiel résolus).
   const lisible = (k: string, v: unknown): string => {
     if (v === null || v === undefined || v === '') return '—';
-    if (k === 'bailleur_id') return ref?.bailleurs.find((b) => b.id === Number(v))?.nom ?? String(v);
     if (k === 'secteur_id') return ref?.secteurs.find((s) => s.id === Number(v))?.nom ?? String(v);
-    if (k === 'localisation_id') return ref?.provinces.find((p) => p.id === Number(v))?.province ?? String(v);
     if (typeof v === 'boolean') return v ? 'Oui' : 'Non';
     if (k === 'pipeline') return v === 'actif_finance' ? 'Actif financé' : 'Amont non financé';
     if (typeof v === 'number' || /^-?\d+(\.\d+)?$/.test(String(v))) return fmtNombre(v);
@@ -59,13 +57,31 @@ export function SuiviDetailPage() {
     return String(v);
   };
 
-  // Lignes avant / après : valeurs proposées + MRV.
-  const lignes: { k: string; avant: unknown; apres: unknown }[] = [];
+  // Lignes avant / après : valeurs proposées + MRV. Le cofinancement est détaillé par bailleur
+  // (« champ » = Financement — CODE) ; les provinces sont résumées sur une ligne.
+  const lignes: { k: string; libelle?: string; avant: unknown; apres: unknown; valide?: boolean }[] = [];
   const reference = appliquee ? (maj.valeurs_avant ?? {}) : actuelles;
+  const codeBailleur = (id: number) => ref?.bailleurs.find((b) => b.id === id)?.code ?? `#${id}`;
+  const resumeLigne = (l: { principal: boolean; montant_engage: number; montant_approuve: number; montant_decaisse: number }) =>
+    `${l.principal ? 'principal · ' : ''}engagé ${fmtNombre(l.montant_engage)} · approuvé ${fmtNombre(l.montant_approuve)} · décaissé ${fmtNombre(l.montant_decaisse)}`;
+  const resumeLoc = (l: Localisations | undefined) => !l ? '—' : l.est_national ? 'National'
+    : l.provinces.map((x) => `${ref?.provinces.find((r) => r.id === x.localisation_id)?.province ?? x.localisation_id} ${Number(x.part_pct)} %`).join(' · ') || '—';
   for (const [k, v] of Object.entries(maj.valeurs_proposees ?? {})) {
-    if (k === 'decaissement_periode') {
-      const avant = reference.montant_decaisse ?? actuelles.montant_decaisse;
-      lignes.push({ k: 'montant_decaisse', avant, apres: Number(avant ?? 0) + Number(v ?? 0) });
+    if (k === 'financements') {
+      const avant = ((reference.financements ?? actuelles.financements ?? []) as LigneFinancement[]);
+      const propose = v as LigneFinancementMaj[];
+      const ids = [...new Set([...avant.map((l) => l.bailleur_id), ...propose.map((l) => l.bailleur_id)])];
+      for (const b of ids) {
+        const a = avant.find((l) => l.bailleur_id === b);
+        const n = propose.find((l) => l.bailleur_id === b);
+        lignes.push({
+          k: `financement-${b}`, libelle: `Financement — ${codeBailleur(b)} (USD)`, valide: true,
+          avant: a ? resumeLigne(a) : 'absent',
+          apres: n ? resumeLigne({ ...n, montant_decaisse: Number(a?.montant_decaisse ?? 0) + Number(n.decaissement_periode ?? 0) }) : 'retiré',
+        });
+      }
+    } else if (k === 'localisations') {
+      lignes.push({ k, valide: true, avant: resumeLoc(reference.localisations as Localisations | undefined), apres: resumeLoc(v as Localisations) });
     } else {
       lignes.push({ k, avant: reference[k], apres: v });
     }
@@ -181,11 +197,11 @@ export function SuiviDetailPage() {
             <tbody>
               {lignes.map((l) => (
                 <tr key={l.k}>
-                  <td style={S.td}>{LIBELLES_CHAMPS[l.k] ?? l.k}</td>
+                  <td style={S.td}>{l.libelle ?? LIBELLES_CHAMPS[l.k] ?? l.k}</td>
                   <td style={{ ...S.td, color: '#64748B' }}>{lisible(l.k, l.avant)}</td>
                   <td style={{ ...S.td, fontWeight: 600 }}>{lisible(l.k, l.apres)}</td>
                   <td style={S.td}>
-                    {estChampValide(l.k) || l.k === 'montant_decaisse'
+                    {l.valide || estChampValide(l.k)
                       ? <span style={PASTILLE_VALIDATION}>Validation</span>
                       : <span style={PASTILLE_LIBRE}>Libre</span>}
                   </td>

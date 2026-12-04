@@ -8,12 +8,28 @@ import {
   LIBELLES_CHAMPS, erreurApi, suiviApi,
   type ChampMaj, type ChampMrv, type Mrv, type NouvelleMaj, type ProjetSuivable, type Valeurs,
 } from '../api/suivi';
-import { projetsApi, type DonneesReference } from '../api/projets';
+import { projetsApi, type DonneesReference, type Localisations } from '../api/projets';
+import { EditeurFinancements, EditeurLocalisations } from './EditeursFinancement';
+import {
+  contientFvc, cumulsParBailleur, erreurFinancements, erreurLocalisations, versLignesMaj, type LigneSaisie,
+} from '../lib/financement';
 import { useToast } from './Toast';
 import { PASTILLE_LIBRE, PASTILLE_VALIDATION, S, fmtDate, fmtNombre } from './stylesSuivi';
 
 type TypeChamp = 'date' | 'nombre' | 'entier' | 'texte' | 'zone' | 'liste' | 'oui-non';
-interface DefChamp { k: ChampMaj | ChampMrv; type: TypeChamp; options?: { v: string; l: string }[] }
+// Champs scalaires (financements et localisations ont leurs propres éditeurs).
+type ChampScalaire = Exclude<ChampMaj, 'financements' | 'localisations'> | ChampMrv;
+interface DefChamp { k: ChampScalaire; type: TypeChamp; options?: { v: string; l: string }[] }
+
+// Provinces sans libellé (comparaison et envoi).
+const locNue = (l: Localisations): Localisations => ({
+  est_national: l.est_national,
+  provinces: l.provinces.map((p) => ({ localisation_id: p.localisation_id, part_pct: Number(p.part_pct) })),
+});
+const cleLoc = (l: Localisations) =>
+  `${l.est_national}|${l.provinces.map((p) => `${p.localisation_id}:${Number(p.part_pct)}`).sort().join(',')}`;
+const cleLignes = (l: LigneSaisie[]) =>
+  l.map((x) => `${x.bailleur_id}|${x.principal}|${Number(x.montant_engage)}|${Number(x.montant_approuve)}|${Number(x.montant_decaisse)}`).sort().join(',');
 
 const STATUTS = ['Idée', 'Concept note', 'En recherche', 'Approuvé', 'En cours', 'Clôturé'];
 
@@ -36,14 +52,9 @@ function definitions(ref: DonneesReference | null) {
     { k: 'sources_biblio', type: 'zone' },
   ];
   const valides: DefChamp[] = [
-    { k: 'decaissement_periode', type: 'nombre' },
-    { k: 'montant_approuve', type: 'nombre' },
-    { k: 'montant_engage', type: 'nombre' },
     { k: 'statut_projet', type: 'liste', options: opt(STATUTS) },
     { k: 'pipeline', type: 'liste', options: [{ v: 'actif_finance', l: 'Actif financé' }, { v: 'amont_non_finance', l: 'Amont non financé' }] },
-    { k: 'bailleur_id', type: 'liste', options: (ref?.bailleurs ?? []).map((b) => ({ v: String(b.id), l: b.nom })) },
     { k: 'secteur_id', type: 'liste', options: (ref?.secteurs ?? []).map((s) => ({ v: String(s.id), l: s.nom })) },
-    { k: 'localisation_id', type: 'liste', options: (ref?.provinces ?? []).map((p) => ({ v: String(p.id), l: p.province })) },
     { k: 'type_action', type: 'liste', options: opt(['Adaptation', 'Atténuation', 'Transversal']) },
     { k: 'est_fvc', type: 'oui-non' },
     { k: 'est_redd', type: 'oui-non' },
@@ -73,7 +84,6 @@ function versValeur(def: DefChamp, s: string): string | number | boolean | null 
 }
 
 function afficherCourant(def: DefChamp, v: unknown): string {
-  if (def.k === 'decaissement_periode') return '';
   if (v === null || v === undefined || v === '') return '—';
   if (def.type === 'nombre' || def.type === 'entier') return fmtNombre(v);
   if (def.type === 'date') return fmtDate(v);
@@ -105,6 +115,9 @@ export function FormulaireMaj({ projets, initial, projetInitial, onTermine, onAn
     narration_mesures: initial?.contenu.narration_mesures ?? '',
   });
   const [envoi, setEnvoi] = useState(false);
+  // Cofinancement (décaissement de la PÉRIODE par ligne) et provinces proposés.
+  const [lignes, setLignes] = useState<LigneSaisie[]>([]);
+  const [loc, setLoc] = useState<Localisations>({ est_national: false, provinces: [] });
 
   useEffect(() => { projetsApi.reference().then(setRef).catch(() => {}); }, []);
   const defs = useMemo(() => definitions(ref), [ref]);
@@ -121,19 +134,23 @@ export function FormulaireMaj({ projets, initial, projetInitial, onTermine, onAn
         ? (d.k in (initial.contenu.valeurs ?? {}) ? (initial.contenu.valeurs as Record<string, unknown>)[d.k]
           : (initial.contenu.mrv as Record<string, unknown> | null | undefined)?.[d.k])
         : undefined;
-      init[d.k] = propose !== undefined && propose !== null
-        ? enChaine(propose)
-        : d.k === 'decaissement_periode' ? '' : enChaine(projet[d.k]);
+      init[d.k] = propose !== undefined && propose !== null ? enChaine(propose) : enChaine(projet[d.k]);
     }
     setSaisie(init);
+    const brouillon = initial && initial.projet_id === projet.id ? initial.contenu.valeurs : undefined;
+    setLignes(brouillon?.financements
+      ? brouillon.financements.map((l) => ({ ...l, montant_decaisse: l.decaissement_periode }))
+      : versLignesMaj(projet.financements ?? []));
+    setLoc(locNue(brouillon?.localisations ?? projet.localisations ?? { est_national: false, provinces: [] }));
   }
 
-  const modifie = (d: DefChamp): boolean => {
-    const s = saisie[d.k] ?? '';
-    if (d.k === 'decaissement_periode') return s !== '' && Number(s) > 0;
-    return s !== enChaine(projet?.[d.k]);
-  };
-  const nbValides = projet ? [...defs.valides, ...defs.mrv].filter(modifie).length : 0;
+  const modifie = (d: DefChamp): boolean => (saisie[d.k] ?? '') !== enChaine(projet?.[d.k]);
+  const cumuls = cumulsParBailleur(projet?.financements ?? []);
+  const finModifie = !!projet && cleLignes(lignes) !== cleLignes(versLignesMaj(projet.financements ?? []));
+  const locModifie = !!projet && cleLoc(loc) !== cleLoc(locNue(projet.localisations ?? { est_national: false, provinces: [] }));
+  const nbValides = projet
+    ? [...defs.valides, ...defs.mrv].filter(modifie).length + (finModifie ? 1 : 0) + (locModifie ? 1 : 0)
+    : 0;
   const nbLibres = projet ? defs.libres.filter(modifie).length : 0;
 
   function construire(): NouvelleMaj {
@@ -145,6 +162,13 @@ export function FormulaireMaj({ projets, initial, projetInitial, onTermine, onAn
     for (const d of defs.mrv) {
       if (modifie(d)) (mrv as Record<string, unknown>)[d.k] = versValeur(d, saisie[d.k] ?? '');
     }
+    if (finModifie) {
+      valeurs.financements = lignes.map((l) => ({
+        bailleur_id: l.bailleur_id, principal: l.principal, montant_engage: l.montant_engage,
+        montant_approuve: l.montant_approuve, decaissement_periode: l.montant_decaisse,
+      }));
+    }
+    if (locModifie) valeurs.localisations = loc;
     const vide = (t: string) => (t.trim() === '' ? null : t.trim());
     return {
       date_effet: dateEffet,
@@ -159,6 +183,12 @@ export function FormulaireMaj({ projets, initial, projetInitial, onTermine, onAn
   async function enregistrer(e: FormEvent, soumettre: boolean) {
     e.preventDefault();
     if (!projet) return;
+    const erreurLocale = (finModifie && erreurFinancements(lignes, projet.pipeline === 'actif_finance', true, cumuls))
+      || (locModifie && erreurLocalisations(loc));
+    if (erreurLocale) {
+      toast.erreur(erreurLocale);
+      return;
+    }
     const contenu = construire();
     if (!Object.keys(contenu.valeurs).length && !contenu.mrv && !contenu.narration_avancement
         && !contenu.narration_difficultes && !contenu.narration_mesures) {
@@ -208,9 +238,7 @@ export function FormulaireMaj({ projets, initial, projetInitial, onTermine, onAn
           step={d.type === 'entier' ? 1 : type === 'number' ? 'any' : undefined} />
       );
     }
-    const courant = d.k === 'decaissement_periode'
-      ? `Cumul décaissé validé : ${fmtNombre(projet?.montant_decaisse)} — s'ajoute au cumul`
-      : `Valeur validée : ${afficherCourant(d, projet?.[d.k])}`;
+    const courant = `Valeur validée : ${afficherCourant(d, projet?.[d.k])}`;
     return (
       <div key={d.k} style={{ display: 'flex', flexDirection: 'column', gap: 3, gridColumn: d.type === 'zone' ? '1 / -1' : undefined }}>
         <label style={S.label}>{LIBELLES_CHAMPS[d.k] ?? d.k}</label>
@@ -220,9 +248,8 @@ export function FormulaireMaj({ projets, initial, projetInitial, onTermine, onAn
     );
   };
 
-  const bailleurFvc = projet && saisie.bailleur_id && ref
-    ? ['FVC', 'GCF'].includes(ref.bailleurs.find((b) => String(b.id) === saisie.bailleur_id)?.code ?? '')
-    : false;
+  // NNO : le FVC/GCF figure parmi les bailleurs proposés (principal ou cofinanceur).
+  const bailleurFvc = !!ref && contientFvc(lignes.map((l) => l.bailleur_id), ref.bailleurs);
 
   return (
     <form style={S.card} onSubmit={(e) => enregistrer(e, false)}>
@@ -259,13 +286,24 @@ export function FormulaireMaj({ projets, initial, projetInitial, onTermine, onAn
 
           <div style={S.secTitle}>Financement et classification <span style={PASTILLE_VALIDATION}>Soumis à validation</span></div>
           <div style={S.secAide}>Montants en USD. Validation par un validateur de l'entité puis par le DSO avant d'entrer dans le registre.</div>
-          <div style={S.grid}>{defs.valides.map(champ)}</div>
+          <label style={{ ...S.label, display: 'block', marginTop: 6 }}>
+            {LIBELLES_CHAMPS.financements}{finModifie ? ' — modifié' : ''}
+          </label>
+          {ref && (
+            <EditeurFinancements lignes={lignes} onChange={setLignes} reference={ref} modeMaj cumuls={cumuls} />
+          )}
+          <span style={S.actuel}>Ajoutez ou retirez un cofinanceur, changez le principal ; le décaissement saisi s'ajoute au cumul de chaque bailleur.</span>
           {bailleurFvc && !projet.nno_validee && (
             <div style={{ ...S.notice, marginTop: 10 }}>
-              Ce bailleur exige une lettre de non-objection (NNO). La mise à jour ne pourra être validée par le DSO
-              qu'une fois la NNO du projet déposée et validée.
+              Le FVC/GCF figure parmi les bailleurs : une lettre de non-objection (NNO) est exigée. La mise à jour ne
+              pourra être validée par le DSO qu'une fois la NNO du projet déposée et validée.
             </div>
           )}
+          <label style={{ ...S.label, display: 'block', marginTop: 12 }}>
+            {LIBELLES_CHAMPS.localisations}{locModifie ? ' — modifié' : ''}
+          </label>
+          {ref && <EditeurLocalisations valeur={loc} onChange={setLoc} reference={ref} />}
+          <div style={{ ...S.grid, marginTop: 12 }}>{defs.valides.map(champ)}</div>
 
           <div style={S.secTitle}>Indicateurs MRV <span style={PASTILLE_VALIDATION}>Soumis à validation</span></div>
           <div style={S.secAide}>Valeurs cumulées à la date d'effet.</div>

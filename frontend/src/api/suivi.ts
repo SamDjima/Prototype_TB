@@ -1,4 +1,5 @@
 import { api } from './client';
+import type { LigneFinancement, Localisations } from './projets';
 
 // Mises à jour datées d'un projet (Feuille de route BIS §7). Remplace le suivi trimestriel.
 
@@ -12,15 +13,29 @@ export const CHAMPS_LIBRES = [
   'partenaire_execution', 'programme', 'resultats_attendus', 'recommandations', 'sources_biblio',
 ] as const;
 // Champs soumis à validation (entité puis DSO) : alimentent les KPI ou une obligation.
+// financements : liste complète des bailleurs (décaissement de la période par ligne) ;
+// localisations : provinces et parts (%), ou « National » (lot B).
 export const CHAMPS_VALIDES = [
-  'montant_engage', 'montant_approuve', 'decaissement_periode',
-  'statut_projet', 'pipeline', 'bailleur_id', 'est_fvc', 'est_redd', 'secteur_id', 'localisation_id', 'type_action',
+  'financements', 'localisations',
+  'statut_projet', 'pipeline', 'est_fvc', 'est_redd', 'secteur_id', 'type_action',
 ] as const;
 export const CHAMPS_MRV = ['co2_evite_tco2', 'superficie_ha', 'beneficiaires_directs', 'beneficiaires_femmes'] as const;
 
 export type ChampMaj = (typeof CHAMPS_LIBRES)[number] | (typeof CHAMPS_VALIDES)[number];
 export type ChampMrv = (typeof CHAMPS_MRV)[number];
-export type Valeurs = Partial<Record<ChampMaj, string | number | boolean | null>>;
+// Ligne de financement proposée en mise à jour : décaissement de la PÉRIODE.
+export interface LigneFinancementMaj {
+  bailleur_id: number;
+  principal: boolean;
+  montant_engage: number;
+  montant_approuve: number;
+  decaissement_periode: number;
+}
+type ChampScalaire = Exclude<ChampMaj, 'financements' | 'localisations'>;
+export type Valeurs = Partial<Record<ChampScalaire, string | number | boolean | null>> & {
+  financements?: LigneFinancementMaj[];
+  localisations?: Localisations;
+};
 export type Mrv = Partial<Record<ChampMrv, number | null>>;
 
 export const LIBELLES_CHAMPS: Record<string, string> = {
@@ -42,6 +57,8 @@ export const LIBELLES_CHAMPS: Record<string, string> = {
   montant_approuve: 'Montant approuvé (USD)',
   montant_decaisse: 'Cumul décaissé (USD)',
   decaissement_periode: 'Décaissement de la période (USD)',
+  financements: 'Financement par bailleur (USD)',
+  localisations: 'Provinces',
   statut_projet: 'Statut du projet',
   pipeline: 'Pipeline',
   bailleur_id: 'Bailleur',
@@ -85,6 +102,9 @@ export interface ProjetSuivable extends Record<string, unknown> {
   bailleur_code: string | null;
   nno_requise: boolean;
   nno_validee: boolean;
+  pipeline: string;
+  financements: LigneFinancement[];
+  localisations: Localisations;
 }
 
 export interface MajDetail extends Record<string, unknown> {
