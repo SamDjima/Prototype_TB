@@ -52,7 +52,7 @@ async function seed(): Promise<void> {
 
     await client.query(`
       TRUNCATE historique, notifications, correspondances_codes, instantanes_semestriels,
-               indicateurs_mrv, mises_a_jour, projets, utilisateurs, institution_secteurs,
+               indicateurs_mrv, mises_a_jour, projet_financements, projet_localisations, taux_change, projets, utilisateurs, institution_secteurs,
                institutions, localisation, bailleurs, secteurs, programmes, partenaires_execution
       RESTART IDENTITY CASCADE;
     `);
@@ -297,6 +297,39 @@ async function seed(): Promise<void> {
       return nom;
     };
 
+    // --- Lot B : cofinancement et provinces ------------------------------------
+    // Cofinanceurs [bailleur, part] ; le bailleur principal (p.bail) reçoit le reste.
+    //   • 2024-001 : FVC principal + FEM 20 % ;
+    //   • 2024-002 : FEM principal + AFD 30 % ;
+    //   • 2024-004 : FAO principal + FVC cofinanceur 40 % → NNO exigée.
+    const cofinancements: Record<number, Array<[number, number]>> = { 1: [[2, 0.2]], 2: [[5, 0.3]], 4: [[1, 0.4]] };
+    // Provinces [province, part %] ; à défaut, la province du projet à 100 %.
+    const provincesProjet: Record<number, Array<[number, number]>> = { 5: [[1, 60], [8, 40]] };
+    // Projets « National » (aucune province).
+    const projetsNationaux = new Set([11]);
+    type Montants = { montant_engage: number; montant_approuve: number; montant_decaisse: number };
+    const arrondi = (x: number) => Math.round(x * 100) / 100;
+    // Ventile des totaux entre bailleurs (mêmes parts pour les trois montants).
+    const repartir = (pid: number, e: Montants) => {
+      const def = projets.find((x) => x.id === pid)!;
+      if (!def.bail) return [];
+      const cofi = (cofinancements[pid] ?? []).map(([b, part]) => ({
+        bailleur: b, principal: false,
+        montant_engage: arrondi(e.montant_engage * part),
+        montant_approuve: arrondi(e.montant_approuve * part),
+        montant_decaisse: arrondi(e.montant_decaisse * part),
+      }));
+      const somme = (k: keyof Montants) => cofi.reduce((t, c) => t + c[k], 0);
+      return [{
+        bailleur: def.bail, principal: true,
+        montant_engage: arrondi(e.montant_engage - somme('montant_engage')),
+        montant_approuve: arrondi(e.montant_approuve - somme('montant_approuve')),
+        montant_decaisse: arrondi(e.montant_decaisse - somme('montant_decaisse')),
+      }, ...cofi];
+    };
+    const localisationsDe = (pid: number, prov: number) =>
+      projetsNationaux.has(pid) ? [] : (provincesProjet[pid] ?? [[prov, 100]]);
+
     const projetId: Record<number, string> = {};
     const projetEnt: Record<number, number> = {};
     const projetPub: Record<number, string | undefined> = {};
@@ -304,7 +337,8 @@ async function seed(): Promise<void> {
       const circuit = circuitEntite[p.ent];
       const auteur = circuit.auteur;
       const sansValidationEntite = circuit.validateur === null;
-      const nnoRequise = p.bail === 1; // bailleur FVC/GCF
+      // NNO : le FVC/GCF figure parmi les bailleurs (principal ou cofinanceur).
+      const nnoRequise = p.bail === 1 || (cofinancements[p.id] ?? []).some(([b]) => b === 1);
       // Jalons du circuit, déduits de la date d'intégration (projets actifs).
       let soumission: string | null = null;
       let validEntite: string | null = null;
@@ -379,6 +413,15 @@ async function seed(): Promise<void> {
       );
       projetId[p.id] = rows[0].id;
       projetEnt[p.id] = p.ent;
+      if (projetsNationaux.has(p.id)) {
+        await client.query(`UPDATE projets SET est_national = TRUE, localisation_id = NULL WHERE id = $1`, [rows[0].id]);
+      }
+      for (const [prov, part] of localisationsDe(p.id, p.prov)) {
+        await client.query(
+          `INSERT INTO projet_localisations (projet_id, localisation_id, part_pct) VALUES ($1, $2, $3)`,
+          [rows[0].id, provById[prov], part],
+        );
+      }
       projetPub[p.id] = p.pub;
     }
 
@@ -595,7 +638,23 @@ async function seed(): Promise<void> {
         [e.montant_engage, e.montant_approuve, e.montant_decaisse, e.avancement_pct,
          e.co2_evite_tco2, e.superficie_ha, e.beneficiaires_directs, e.beneficiaires_femmes, projetId[p.id]],
       );
+      for (const f of repartir(p.id, e)) {
+        await client.query(
+          `INSERT INTO projet_financements (projet_id, bailleur_id, principal, montant_engage, montant_approuve, montant_decaisse)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [projetId[p.id], bailleurById[f.bailleur], f.principal, f.montant_engage, f.montant_approuve, f.montant_decaisse],
+        );
+      }
     }
+
+    // Taux de change d'affichage (XAF par unité). EUR : parité fixe. USD : valeur de
+    // DÉMONSTRATION à remplacer par le DSO (Administration → Référentiels → Taux de change).
+    await client.query(
+      `INSERT INTO taux_change (devise, xaf_par_unite, date_effet, source, saisi_par) VALUES
+         ('EUR', 655.957, '1999-01-01', 'Parité fixe EUR/XAF', $1),
+         ('USD', 600, '2026-01-01', 'Valeur de démonstration — à remplacer par le DSO', $2)`,
+      [userById[1], userById[3]],
+    );
 
     // -------------------------------------------------------------------------
     // INSTANTANÉS SEMESTRIELS — S1 2025, S2 2025, S1 2026 (même règle que l'arrêté)
@@ -632,13 +691,16 @@ async function seed(): Promise<void> {
              (projet_id, annee, semestre, date_arrete, statut_projet, pipeline,
               montant_engage, montant_approuve, montant_decaisse, avancement_pct,
               co2_evite_tco2, superficie_ha, beneficiaires_directs, beneficiaires_femmes,
-              nb_maj_validees, etat, cree_le)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+              nb_maj_validees, etat, cree_le, financements, localisations, est_national)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
           [
             projetId[p.id], annee, sem, finS, statutProjet[p.id], pipelineProjet[p.id],
             v.montant_engage, v.montant_approuve, v.montant_decaisse, v.avancement_pct,
             v.co2_evite_tco2, v.superficie_ha, v.beneficiaires_directs, v.beneficiaires_femmes,
             nb, etatSuivi, `${decale(finS, 1)} 02:00:00`,
+            JSON.stringify(repartir(p.id, v).map(({ bailleur, ...f }) => ({ bailleur_id: bailleurById[bailleur], ...f }))),
+            JSON.stringify(localisationsDe(p.id, p.prov).map(([prov, part]) => ({ localisation_id: provById[prov], part_pct: part }))),
+            projetsNationaux.has(p.id),
           ],
         );
         nbInstantanes++;
