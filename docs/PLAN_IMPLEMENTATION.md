@@ -44,7 +44,7 @@
 
 | Lot | Contenu | État |
 | --- | --- | --- |
-| **A** | Lot 1 de la Feuille de route BIS (L1, L2 sans e-mail, L5, L9, L10, L15) | en cours |
+| **A** | Lot 1 de la Feuille de route BIS (L1, L2 sans e-mail, L5, L9, L10, L15) | terminé — en attente de validation |
 | B | Cofinancement et multi-provinces (L6), devise d'affichage XAF / USD / EUR (L11) | à faire |
 | C | Circuit de demande de NNO et liste paramétrable des bailleurs à NNO (L7), REDD+ détaillé (L4) | à faire |
 | D | Interface FR / EN | à faire |
@@ -60,4 +60,33 @@
 - [x] 5. Écran de mise à jour, détail d'une mise à jour, arrêté semestriel automatique — 8c2e2cd
 - [x] 6. Tableau de bord : filtre semestre, KPI FVC, indicateurs de suivi, dormants — 0d78ab3
 - [x] 7. Notifications : panneau cliquable, rappel J-30, alerte dormant (5120abf)
-- [ ] 8. README, manuel, recette (§14)
+- [x] 8. README, manuel, recette (§14) — 9f885f0
+
+## 5. Recette du lot A (§14 de la Feuille de route BIS) — 4 décembre 2026
+
+Déroulée sur une base de démonstration fraîche (`npm run db:reset`) : script API pour les règles
+métier, Playwright pour les écrans des 7 profils (aucune erreur console ou de page).
+
+| Critère §14 | Résultat |
+| --- | --- |
+| Projet non FVC : entité puis DSO, sans étape NNO | ✅ |
+| Projet FVC « En attente NNO » tant que la NNO n'est pas validée par le DSO | ✅ |
+| Validateur déclarant : dossier directement au DSO | ✅ |
+| Entité d'une seule personne : DSO avec « sans validation entité » | ✅ |
+| Un validateur ne valide pas sa propre saisie | ✅ (projet : raccourci DSO, aucune étape entité ; mise à jour : refus 403) |
+| Le DSO ne peut pas déclarer de projet | ✅ (403) |
+| Demande visible par tous les validateurs, disparaît dès que l'un agit | ✅ (liste « à traiter » et notifications) |
+| Champs libres publiés ; montants en attente, registre à l'ancienne valeur | ✅ |
+| Dates / avancement publiés ; bailleur → FVC repasse par le DSO et la NNO | ✅ (validation DSO refusée, 409, sans NNO validée) |
+| Plusieurs mises à jour dans un semestre | ✅ |
+| Arrêté : instantané par projet, à actualiser puis dormant, sans sortir des KPI | ✅ (arrêté rejoué : 0 doublon) |
+| Rappel J-30 vers tous les validateurs, projets sans mise à jour validée | ✅ |
+| Filtre semestre au tableau de bord | ✅ (Playwright) |
+| Consultation : registre seul, lecture ; NNO hors DSO / admin | ✅ avec l'écart décidé : icône d'état NNO visible, PDF et métadonnées réservés à l'entité et au DSO / admin |
+| Cofinancement par deux bailleurs ; FVC cofinanceur → NNO | ⏭ lot B |
+| Projet sur deux provinces ; catégorie « National » | ⏭ lot B |
+| Montants saisis et affichés en USD | ✅ |
+| `npm run build` (backend, frontend) ; `npm run db:reset` | ✅ |
+
+Anomalie détectée et corrigée pendant la recette : validation nationale DSO en erreur 500
+(paramètre SQL au type ambigu) — commit 1cbc84c.
