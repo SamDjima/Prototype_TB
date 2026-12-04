@@ -5,6 +5,12 @@
 //     Dès qu'un dossier change d'état, ses notifications sont retirées chez tous :
 //     le premier qui agit traite, les autres ne voient plus la demande.
 //  2. DECISION : l'auteur est informé d'une validation, d'une publication ou d'un rejet.
+//  3. DEMANDE_ACTUALISATION (§7.4) : dans les 30 jours précédant l'arrêté (30/06, 31/12),
+//     rappel aux validateurs de l'entité pour chaque projet actif non clôturé sans mise à
+//     jour validée dans le semestre (à tous les membres actifs si l'entité n'a pas de
+//     validateur). Une seule fois par projet et par semestre.
+//  4. PROJET_DORMANT (§7.5) : alerte aux DSO quand un projet devient dormant, une fois
+//     par projet et par arrêté.
 //
 // Idempotence : clé unique (destinataire, cle). La synchronisation des validations
 // est appelée dans la transaction de chaque action de workflow, puis par le
@@ -12,6 +18,9 @@
 // =============================================================================
 import type { PoolClient } from 'pg';
 import { pool } from './db.js';
+import {
+  JOURS_RAPPEL_ARRETE, dateArrete, debutSemestre, libelleSemestre, semestreDe, type Semestre,
+} from './workflow.js';
 
 // Dossiers « à valider » attendus : (cle, destinataire, ...). Source unique de vérité,
 // utilisée pour créer les notifications manquantes ET retirer les caduques.
@@ -104,12 +113,74 @@ export async function notifierDecision(
   );
 }
 
+// Rappel d'actualisation avant l'arrêté du semestre en cours (idempotent).
+export async function rappelerActualisations(client: PoolClient, maintenant = new Date()): Promise<number> {
+  const s: Semestre = semestreDe(maintenant);
+  const fin = dateArrete(s);
+  const jour = maintenant.toISOString().slice(0, 10);
+  const ouverture = new Date(`${fin}T00:00:00Z`);
+  ouverture.setUTCDate(ouverture.getUTCDate() - JOURS_RAPPEL_ARRETE);
+  if (jour < ouverture.toISOString().slice(0, 10) || jour > fin) return 0;
+  const lib = libelleSemestre(s);
+  const r = await client.query(
+    `WITH a_rappeler AS (
+       SELECT p.id, p.code_projet, p.nom, p.institution_id
+         FROM projets p
+        WHERE p.statut_registre = 'Actif' AND p.statut_projet <> 'Clôturé'
+          AND NOT EXISTS (SELECT 1 FROM mises_a_jour m
+                           WHERE m.projet_id = p.id AND m.statut = 'validee'
+                             AND m.date_validation_dso::date BETWEEN $1::date AND $2::date)
+     ),
+     destinataires AS (
+       SELECT a.*, u.id AS destinataire_id
+         FROM a_rappeler a
+         JOIN utilisateurs u ON u.institution_id = a.institution_id AND u.actif
+          AND (u.role = 'validateur'
+               OR (u.role = 'declarant' AND NOT EXISTS (
+                     SELECT 1 FROM utilisateurs v
+                      WHERE v.institution_id = a.institution_id AND v.actif AND v.role = 'validateur')))
+     )
+     INSERT INTO notifications (destinataire_id, type, cle, titre, message, lien, projet_id)
+     SELECT d.destinataire_id, 'DEMANDE_ACTUALISATION',
+            'rappel:' || d.id || ':' || $3,
+            'Actualisation attendue — ' || d.code_projet,
+            'Le projet « ' || d.nom || ' » n''a pas de mise à jour validée pour le ' || $4
+              || '. L''arrêté du ' || to_char($2::date, 'DD/MM/YYYY')
+              || ' figera ses valeurs : sans mise à jour validée, il passera « à actualiser ».',
+            '/projets/' || d.id, d.id
+       FROM destinataires d
+     ON CONFLICT (destinataire_id, cle) DO NOTHING`,
+    [debutSemestre(s), fin, `${s.annee}-S${s.semestre}`, lib],
+  );
+  return r.rowCount ?? 0;
+}
+
+// Alerte « projet dormant » aux DSO (une fois par projet et par arrêté).
+export async function alerterDormants(client: PoolClient): Promise<number> {
+  const r = await client.query(
+    `INSERT INTO notifications (destinataire_id, type, cle, titre, message, lien, projet_id)
+     SELECT u.id, 'PROJET_DORMANT',
+            'dormant:' || v.projet_id || ':' || v.dernier_arrete_annee || '-S' || v.dernier_arrete_semestre,
+            'Projet dormant — ' || v.code_projet,
+            'Le projet « ' || v.nom || ' » n''a reçu aucune mise à jour validée depuis deux semestres '
+              || '(arrêté S' || v.dernier_arrete_semestre || ' ' || v.dernier_arrete_annee || ').',
+            '/projets/' || v.projet_id, v.projet_id
+       FROM v_projets_etat_suivi v
+       JOIN utilisateurs u ON u.role = 'dso' AND u.actif
+      WHERE v.etat = 'dormant' AND v.dernier_arrete_annee IS NOT NULL
+     ON CONFLICT (destinataire_id, cle) DO NOTHING`,
+  );
+  return r.rowCount ?? 0;
+}
+
 // Balayage complet (planificateur / déclenchement manuel).
-export async function executerMoteurNotifications(): Promise<number> {
+export async function executerMoteurNotifications(maintenant = new Date()): Promise<number> {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const creees = await synchroniserValidations(client);
+    const creees = (await synchroniserValidations(client))
+      + (await rappelerActualisations(client, maintenant))
+      + (await alerterDormants(client));
     await client.query('COMMIT');
     return creees;
   } catch (err) {

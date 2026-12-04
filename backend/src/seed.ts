@@ -509,7 +509,10 @@ async function seed(): Promise<void> {
 
     const ordre = [...majs].sort((a, b) => (a.vd ?? a.ds ?? '9999').localeCompare(b.vd ?? b.ds ?? '9999'));
     for (const m of ordre) {
-      const dateEffet = `${m.an}-${FIN_TRIM[m.tr]}`;
+      // Date d'effet = fin de trimestre, ramenée à la date de soumission si le trimestre n'est pas échu
+      // (une mise à jour ne peut pas porter une date future).
+      const finTrim = `${m.an}-${FIN_TRIM[m.tr]}`;
+      const dateEffet = m.ds && m.ds < finTrim ? m.ds : finTrim;
       const ent = projetEnt[m.p];
       const validateurEntite = circuitEntite[ent].validateur;
       const auteurEstValidateur = validateurEntite === null || m.au === validateurEntite || m.au === 4 || m.au === 12;

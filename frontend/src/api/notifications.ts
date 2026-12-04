@@ -2,13 +2,12 @@ import { api } from './client';
 
 export interface Notification {
   id: string;
-  type: string;
-  jalon: number | null;
+  type: 'VALIDATION_REQUISE' | 'DEMANDE_ACTUALISATION' | 'PROJET_DORMANT' | 'DECISION';
   titre: string;
   message: string;
   lien: string | null;
-  suivi_id: string | null;
   projet_id: string | null;
+  mise_a_jour_id: string | null;
   lu: boolean;
   lu_le: string | null;
   cree_le: string;

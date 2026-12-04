@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import type { Permission } from '../auth/types';
 import { ROLE_LABELS } from '../auth/types';
+import { NotificationBell } from './NotificationBell';
 
 interface NavItem {
   to: string;
@@ -87,10 +88,8 @@ export function Layout() {
         {/* Bas : notifications + utilisateur + déconnexion */}
         <div>
           <div style={S.sep} />
-          <div style={S.notifStatic} title="Notifications — actif pour alertes de suivi">
-            <span style={{ fontSize: 15, width: 18, textAlign: 'center' }}>🔔</span>
-            {!replie && <span>Notifications</span>}
-          </div>
+          {/* Cloche cliquable : panneau des notifications, redirection vers le dossier. */}
+          <NotificationBell replie={replie} />
           <div style={S.userCard}>
             <div style={S.avatar}>{user.prenom?.[0] ?? '?'}{user.nom?.[0] ?? ''}</div>
             {!replie && (
@@ -163,10 +162,7 @@ const S: Record<string, React.CSSProperties> = {
   },
   itemDisabled: { color: 'rgba(255,255,255,0.35)', cursor: 'not-allowed' },
   icone: { fontSize: 15, width: 18, textAlign: 'center' },
-  notifStatic: {
-    display: 'flex', alignItems: 'center', gap: 11, padding: '8px 12px',
-    fontSize: 12, color: 'rgba(255,255,255,0.6)', cursor: 'default', userSelect: 'none',
-  },
+
   userCard: {
     display: 'flex', alignItems: 'center', gap: 9, padding: '8px 10px',
     background: 'rgba(255,255,255,0.06)', borderRadius: 8, marginTop: 6,

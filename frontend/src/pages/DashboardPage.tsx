@@ -278,7 +278,7 @@ export function DashboardPage() {
 
           <BlocSuivi ctx={ctx} />
 
-          {membreEntite && <MesProjets ctx={ctx} />}
+          {membreEntite && <MesProjets ctx={ctx} institutionId={user.institution_id ?? null} />}
 
           <SectionTitre right={<ExportBoutons ctx={ctx} />}>Graphiques</SectionTitre>
           {k.nbProjets === 0
@@ -378,9 +378,12 @@ function BlocSuivi({ ctx }: { ctx: Ctx }) {
 // =====================================================================
 // Membres d'entité : mes projets (circuit et suivi)
 // =====================================================================
-function MesProjets({ ctx }: { ctx: Ctx }) {
+// Les projets lus via l'option « lecture sectorielle » (autres entités) en sont exclus.
+function MesProjets({ ctx, institutionId }: { ctx: Ctx; institutionId: string | null }) {
   const { data, nav } = ctx;
-  const projets = [...data.projets].sort((a, b) => a.code_projet.localeCompare(b.code_projet));
+  const projets = data.projets
+    .filter((p) => p.institution_id === institutionId)
+    .sort((a, b) => a.code_projet.localeCompare(b.code_projet));
   return (
     <>
       <SectionTitre right={<Raccourcis nav={nav} />}>Projets de mon entité</SectionTitre>

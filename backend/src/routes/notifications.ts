@@ -13,13 +13,13 @@ notificationsRouter.get('/', authenticate, async (req, res) => {
   const limit = Math.min(Number(req.query.limit) || 30, 100);
 
   const rows = await query(
-    `SELECT id, type, jalon, titre, message, lien, suivi_id, projet_id, lu, lu_le, cree_le
+    `SELECT id, type, titre, message, lien, projet_id, mise_a_jour_id, lu, lu_le, cree_le
        FROM notifications
       WHERE destinataire_id = $1
         ${nonLuesSeules ? 'AND lu = FALSE' : ''}
-      ORDER BY cree_le DESC
-      LIMIT ${limit}`,
-    [user.id],
+      ORDER BY lu, cree_le DESC
+      LIMIT $2`,
+    [user.id, limit],
   );
   res.json({ notifications: rows, count: rows.length });
 });

@@ -14,8 +14,17 @@ function tempsRelatif(iso: string): string {
   return `il y a ${j} j`;
 }
 
-// Bug critique 1 : la rangée « Notifications » ouvre un drawer latéral listant les
-// alertes actives (rapport à valider, échéance, rejet) — chaque entrée est cliquable.
+// Pictogramme par type de notification.
+const ICONES: Record<Notification['type'], string> = {
+  VALIDATION_REQUISE: '✅',
+  DEMANDE_ACTUALISATION: '⏰',
+  PROJET_DORMANT: '💤',
+  DECISION: '📨',
+};
+
+// La rangée « Notifications » ouvre un panneau latéral ; chaque entrée est cliquable et
+// mène au dossier concerné (projet ou mise à jour), puis est marquée comme lue.
+// Une demande de validation déjà traitée par un autre validateur disparaît d'elle-même.
 export function NotificationBell({ replie = false }: { replie?: boolean }) {
   const navigate = useNavigate();
   const [ouvert, setOuvert] = useState(false);
@@ -30,9 +39,9 @@ export function NotificationBell({ replie = false }: { replie?: boolean }) {
   }, []);
 
   useEffect(() => {
-    rafraichirCompteur();
+    const t0 = setTimeout(rafraichirCompteur, 0);
     const t = setInterval(rafraichirCompteur, 60_000);
-    return () => clearInterval(t);
+    return () => { clearTimeout(t0); clearInterval(t); };
   }, [rafraichirCompteur]);
 
   // Fermeture sur Échap.
@@ -95,6 +104,7 @@ export function NotificationBell({ replie = false }: { replie?: boolean }) {
                   <button key={n.id} style={{ ...S.item, ...(n.lu ? {} : S.itemNonLu) }} onClick={() => ouvrir(n)}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       {!n.lu && <span style={S.point} />}
+                      <span aria-hidden="true">{ICONES[n.type] ?? '🔔'}</span>
                       <span style={{ fontWeight: n.lu ? 500 : 700, fontSize: 12.5, color: '#1A2733' }}>{n.titre}</span>
                     </div>
                     <div style={S.message}>{n.message}</div>
