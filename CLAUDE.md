@@ -53,34 +53,36 @@ L'authentification est **JWT sans état (Bearer)**. Deux middlewares de garde da
 
 > ⚠️ **Fragilité connue.** Cette matrice est **dupliquée manuellement** dans le frontend (`frontend/src/auth/types.ts`). Les deux doivent être maintenues en cohérence à la main. **Une permission ajoutée d'un seul côté est inerte.** Toute modification de la matrice doit être appliquée des deux côtés dans le même commit.
 
-**Accès aux données** : SQL brut via un `Pool` `pg` partagé (`db.ts`), **toujours paramétré**. Le schéma (13 tables + vues) vit dans `backend/db/schema.sql`, pas dans des fichiers de migration ni un ORM. `seed.ts` est idempotent (il fait un `TRUNCATE ... RESTART IDENTITY CASCADE` au préalable) et contient les données de démonstration à valeurs fixes.
+**Accès aux données** : SQL brut via un `Pool` `pg` partagé (`db.ts`), **toujours paramétré**. Le schéma (15 tables + vues) vit dans `backend/db/schema.sql`, pas dans des fichiers de migration ni un ORM. `seed.ts` est idempotent (il fait un `TRUNCATE ... RESTART IDENTITY CASCADE` au préalable) et contient les données de démonstration à valeurs fixes.
 
 **Piège ESM/NodeNext** : les imports locaux doivent porter l'extension `.js` alors même que la source est en `.ts` (ex. `import { pool } from './db.js'`). `tsx` exécute directement le TS en développement.
 
-### 3.2 Logique métier — deux machines à états (`src/workflow.ts`)
+### 3.2 Logique métier — machines à états (`src/workflow.ts`, `src/miseAJour.ts`, `src/semestre.ts`)
 
-**Workflow 1 — déclaration de projet** (`statut_registre`)
-`Brouillon → Validé tech. → [En attente NNO] → Validé nat. → Actif`
+Référence : `docs/FEUILLE_DE_ROUTE_BIS.md` (Partie III). **Circuit unique** pour les projets et les mises à jour : auteur → validateurs de l'entité → DSO.
 
-Règle pivot — la **NNO** : si le code bailleur est `FVC`/`GCF`, la validation nationale (DSO) est **bloquée en `En attente NNO`** tant qu'une lettre de non-objection (PDF) n'est pas attachée **et** validée. `verifierTransition()` encode cette règle. `rejeter` renvoie à `Brouillon` depuis n'importe quel état intermédiaire.
+**Projet** (`statut_registre`) : `Brouillon` → *Soumis à l'entité* (`Brouillon` + `date_soumission`) → `Validé tech.` → `[En attente NNO]` → `Validé nat.` → `Actif`.
+- `verifierTransitionProjet()` encode les règles : seul l'auteur soumet ; **personne ne valide sa propre saisie** ; le DSO ne déclare pas.
+- **Raccourci DSO** (`raccourciDso()` dans `acces.ts`) : auteur validateur, ou entité d'un seul membre actif → `Validé tech.` directement, avec `sans_validation_entite = TRUE`.
+- **NNO** : `nno_requise` si bailleur `FVC`/`GCF` ; la validation nationale reste en `En attente NNO` tant que `nno_validee` est faux.
 
-**Workflow 2 — suivi trimestriel** (`statut_suivi`, 6 états)
-`brouillon → soumis_point_focal → soumis_dso → valide_dso → archive`, plus `rejete`.
+**Mise à jour** (`mises_a_jour.statut`) : `brouillon` → `en_attente_entite` → `en_attente_dso` → `validee`, ou `publiee` (champs libres seuls), ou `rejetee` (motif obligatoire, corrigeable).
+- `CHAMPS_LIBRES` sont publiés immédiatement ; `CHAMPS_VALIDES` et `CHAMPS_MRV` passent par le circuit. Le registre garde l'ancienne valeur jusqu'à `appliquerMiseAJour()`, qui enregistre `valeurs_avant`.
+- Passer le bailleur à FVC/GCF rend la NNO de nouveau exigée : validation DSO refusée (409) tant qu'elle n'est pas validée.
 
-- `archive` est **immuable**.
-- La cible de soumission dépend du rôle de l'auteur via `getNextStatus(role)` : un `referent` passe par le point focal (`soumis_point_focal`) ; `point_focal` / `dso` / `admin` vont directement en `soumis_dso`.
+**Arrêté semestriel** (`semestre.ts`) : au 30/06 et au 31/12, un instantané par projet `Actif` (`instantanes_semestriels`) avec son état `a_jour` / `a_actualiser` / `dormant`. Rattrapage au démarrage et à chaque passage du planificateur (verrou consultatif, `ON CONFLICT DO NOTHING`). Un projet dormant reste dans les KPI. Correction d'instantané : `instantane:correct` (admin), motif obligatoire.
 
-`calculerFenetreSuivi()` dérive les `date_ouverture` / `date_limite` de chaque rapport (fin de trimestre, ouverture = limite − 30 jours), ce qui pilote les notifications.
+### 3.3 Moteur de notifications (`src/notifications.ts`)
+Dans une seule transaction : `synchroniserValidations` (demande `VALIDATION_REQUISE` à tous les validateurs de l'entité ou aux DSO ; marquée lue dès que la demande est traitée), `rappelerActualisations` (de J-30 à la date d'arrêté, projets sans mise à jour validée dans le semestre → validateurs, à défaut déclarants), `alerterDormants` (→ DSO). **Idempotent** : `UNIQUE (destinataire_id, cle)`.
 
-### 3.3 Moteur de notifications
-`notifications.ts` balaie les rapports de suivi encore en `brouillon` à l'approche de leur échéance et émet des rappels in-app aux jalons **J-30 / J-25 / J-15**. Il est **idempotent** (drapeaux par jalon + contrainte d'unicité sur `(suivi_id, destinataire_id, jalon)`).
+La boucle de `index.ts` (1×/jour par défaut, `NOTIF_INTERVAL_MS` ; au démarrage sauf `NOTIF_RUN_ON_BOOT=false`) exécute d'abord `rattraperArretes()` puis le moteur. `POST /api/notifications/run` (`admin:system`) déclenche un passage manuel.
 
-Une boucle `setInterval` auto-reprogrammée dans `index.ts` l'exécute (par défaut une fois par jour, `NOTIF_INTERVAL_MS` ; un balayage au démarrage sauf si `NOTIF_RUN_ON_BOOT=false`), avec garde-fou contre les chevauchements. `POST /api/notifications/run` déclenche un balayage manuel.
+**Piège PostgreSQL** : ne pousser dans `params` que les paramètres effectivement référencés par la requête, et ne pas réutiliser un même `$n` à la fois comme valeur d'enum et dans une comparaison texte (« could not determine data type » / « types incohérents »).
 
 ### 3.4 Frontend
-SPA React 19. `App.tsx` définit toutes les routes ; chaque route protégée est enveloppée dans `<ProtectedRoute permission=...>`. `auth/AuthContext` détient l'utilisateur connecté et expose `can(permission)`. `components/Layout.tsx` affiche la barre latérale et **grise (plutôt que masque) les entrées de navigation pour lesquelles l'utilisateur n'a pas la permission**.
+SPA React 19. `App.tsx` définit toutes les routes ; chaque route protégée est enveloppée dans `<ProtectedRoute permission=...>`. `auth/AuthContext` détient l'utilisateur connecté et expose `can(permission)`. `components/Layout.tsx` affiche la barre latérale (dont `NotificationBell`) et **grise (plutôt que masque) les entrées de navigation pour lesquelles l'utilisateur n'a pas la permission**. Sans `dashboard:read` (Consultation), l'accueil redirige vers `/registre`.
 
-Les pages sous `src/pages/` (Dashboard, Registre, FicheProjet, Declarer, Suivi, Entites, Admin, Login) dialoguent avec l'API via de fins clients axios dans `src/api/`. Les tableaux de bord sont un composant adaptatif unique réagissant à une barre de filtres cumulative ; les graphiques utilisent `react-chartjs-2`.
+Les pages sous `src/pages/` (Dashboard, Registre, FicheProjet, DeclarerProjet, Suivi, SuiviDetail, Entites, Admin, Login) dialoguent avec l'API via de fins clients axios dans `src/api/`. Le tableau de bord est un composant adaptatif unique réagissant à une barre de filtres (dont le **semestre** : valeurs figées des instantanés pour un semestre clos) ; les graphiques utilisent `react-chartjs-2`.
 
 > ⚠️ **Le grisage n'est pas un contrôle d'accès.** Masquer ou griser un élément d'interface est du confort utilisateur. **Le contrôle réel est et reste côté serveur, à chaque requête.** Ne jamais s'appuyer sur le frontend pour interdire une action.
 
@@ -88,11 +90,14 @@ Les pages sous `src/pages/` (Dashboard, Registre, FicheProjet, Declarer, Suivi, 
 
 ## 4. Points métier non déductibles du code
 
-- **6 rôles, pas 7** : `admin`, `dg`, `dso`, `point_focal`, `referent`, `bailleur`. L'ancien rôle `charge_suivi` a été supprimé — c'est désormais le **référent** qui initie le suivi.
-- **Règle générale : où le `README.md` et le code divergent, le code fait foi.** (Le README a été resynchronisé en juillet 2026 sur les rôles, l'assistant de déclaration — désormais 3 étapes : Identification → Financement → Résumé — et le `code_projet` ; mais rester vigilant sur d'autres détails éventuellement en retard.)
-- **`code_projet` est saisi à la création** (unique, requis, présent dès le brouillon). La validation nationale ne génère plus aucun identifiant — la description « ID national `GAB-CLIM-AAAA-NNN` attribué par le DSO » est **obsolète**.
-- **Les PDF de NNO sont privés.** Les logos sont servis statiquement ; les lettres de non-objection **ne le sont jamais** — elles sont derrière une route protégée par permission (`nno:manage`) et **ne doivent pas apparaître dans le registre public**.
-- Comptes de démonstration : mot de passe partagé `Agadev2026!` (ex. `admin@agadev.ga`, `dso@agadev.ga`, `referent@fao.org`).
+- **7 rôles** : `admin`, `dg`, `dso`, `declarant`, `validateur`, `bailleur`, `consultation`. Les anciens rôles `point_focal`, `referent` et `charge_suivi` n'existent plus : « point focal » et « référent projet » sont désormais des **qualités** (`utilisateurs.qualite`) d'un compte déclarant ou validateur, sans effet sur les droits.
+- **Le DSO ne déclare pas de projet** et ne modifie pas les données d'un projet hors circuit (sauf dates).
+- **Règle générale : où le `README.md` et le code divergent, le code fait foi.** README et manuel ont été réalignés sur la Feuille de route BIS (lot 1, décembre 2026).
+- **`code_projet` est saisi à la création** (unique, requis, présent dès le brouillon). La validation nationale ne génère aucun identifiant.
+- **NNO — écart documenté avec la Feuille de route** (décision MOA) : les **membres de l'entité** déposent, remplacent ou suppriment le PDF jusqu'à sa validation DSO, et peuvent l'ouvrir ; le **registre affiche une icône d'état** (requise / fournie / validée) à tous les profils qui le lisent. Le PDF et ses métadonnées (dates, auteurs) ne sont jamais servis statiquement ni hors entité / DSO / admin (`masquerNnoInterne` dans `acces.ts`).
+- **Montants en USD** (décision du 4 décembre 2026, L11) : saisis et affichés en USD ; la conversion est faite par le déclarant.
+- **Semestres, pas trimestres** : les arrêtés sont au 30/06 et au 31/12 ; la table `suivi_trimestriel` et le type `trimestre_periode` ont été supprimés.
+- Comptes de démonstration : mot de passe partagé `Agadev2026!` (ex. `admin@agadev.ga`, `dso@agadev.ga`, `declarant@environnement.ga`, `pointfocal@environnement.ga`).
 
 > 🔴 **À traiter avant toute mise en production.** Un mot de passe de démonstration en clair dans un fichier commité est une non-conformité qu'un audit relèvera immédiatement. Voir §6.
 
@@ -160,7 +165,7 @@ Liste vivante. À tenir à jour.
 - [ ] **Mots de passe de démonstration en clair** dans `CLAUDE.md` et `seed.ts`. Désactiver les comptes de démo en production.
 - [ ] **JWT sans révocation.** Documenter le risque ou implémenter une liste de révocation / des tokens courts + refresh.
 - [ ] **Matrice RBAC dupliquée à la main** entre backend et frontend. Envisager une génération automatique ou un test de cohérence.
-- [ ] **README obsolète** (7 rôles, assistant 4 étapes, ID national). À réaligner sur le code.
+- [x] **README obsolète** — réaligné sur le modèle BIS (lot 1, décembre 2026). `MANUEL_UTILISATION.docx` (non versionné) reste à régénérer depuis le `.md`.
 - [ ] **2FA absente** sur les profils à privilèges.
 - [ ] **Chiffrement au repos** à confirmer côté hébergement.
 - [ ] **Journalisation d'audit** à implémenter (§5.5).

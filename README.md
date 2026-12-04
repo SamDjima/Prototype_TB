@@ -2,9 +2,13 @@
 
 Système national de suivi du financement climatique pour l'AGADEV (Autorité Nationale Désignée, Gabon).
 
-Application web complète : registre des projets et financements climatiques, deux workflows
-de validation, suivi trimestriel avec indicateurs MRV, moteur de notifications, gestion des
-entités, module d'administration et tableau de bord avec visualisations.
+Application web complète : registre des projets et financements climatiques, circuit unique de
+validation (entité → DSO), mises à jour datées avec indicateurs MRV, arrêté semestriel automatique
+(instantanés au 30/06 et au 31/12), moteur de notifications, gestion des entités, module
+d'administration et tableau de bord.
+
+> Modèle métier de référence : `docs/FEUILLE_DE_ROUTE_BIS.md`. Suivi d'avancement :
+> `docs/PLAN_IMPLEMENTATION.md`.
 
 ## Stack
 
@@ -16,13 +20,17 @@ entités, module d'administration et tableau de bord avec visualisations.
 ```
 agadev-dashboard/
 ├── backend/                  API REST — Express + TypeScript + PostgreSQL (pg) + JWT
-│   ├── db/schema.sql         Schéma des 13 tables (types, contraintes, index, vues)
+│   ├── db/schema.sql         Schéma des 15 tables (types, contraintes, index, vues)
 │   └── src/
 │       ├── config.ts         Configuration via variables d'environnement
 │       ├── db.ts             Pool de connexions PostgreSQL
-│       ├── rbac.ts           Matrice des 6 rôles et de leurs permissions
-│       ├── workflow.ts       Machines à états (déclaration + suivi), logique NNO, fenêtres d'échéance
-│       ├── notifications.ts  Moteur de rappels d'échéance J-30/J-25/J-15
+│       ├── rbac.ts           Matrice des 7 rôles et de leurs permissions (source de vérité)
+│       ├── acces.ts          Périmètre de lecture par profil, appartenance à l'entité, masquage NNO
+│       ├── workflow.ts       Machines à états (projet, mise à jour), règles NNO, semestres
+│       ├── miseAJour.ts      Application d'une mise à jour (valeurs avant/après, NNO redevenue exigée)
+│       ├── semestre.ts       Arrêté semestriel automatique + rattrapage
+│       ├── notifications.ts  Moteur : demandes de validation, rappel J-30, alerte « dormant »
+│       ├── transaction.ts    Transaction + relecture du compte (rôle, entité, actif) à chaque action
 │       ├── upload.ts         Upload disque (multer) : logos (PNG/JPG ≤ 2 Mo), PDF NNO
 │       ├── audit.ts          Journalisation dans l'historique
 │       ├── middleware/auth.ts  JWT + gardes (requireRole / requirePermission)
@@ -34,10 +42,11 @@ agadev-dashboard/
 ├── frontend/                 SPA — React + Vite + TypeScript
 │   └── src/
 │       ├── api/              clients axios (projets, suivi, entites, admin, notifications)
-│       ├── auth/             contexte d'authentification + types
-│       ├── components/       Layout, WorkflowSteps, ProtectedRoute, Toast, Jauge, ActionsIcones
-│       └── pages/            Dashboard · Registre · Fiche projet · Déclarer · Suivi · Administration (dont Entités) · Login
-└── AGADEV_Dashboard_Prototype_v2.html   Prototype visuel Phase 1 (référence)
+│       ├── auth/             contexte d'authentification + types (miroir de rbac.ts)
+│       ├── components/       Layout, NotificationBell, FormulaireMaj, WorkflowSteps, ProtectedRoute, Toast…
+│       └── pages/            Dashboard · Registre · Fiche projet · Déclarer · Mises à jour
+│                             (liste + détail) · Administration (dont Entités) · Login
+└── docs/                     Feuille de route BIS, plan d'implémentation
 ```
 
 ## Prérequis
@@ -51,164 +60,163 @@ agadev-dashboard/
 ```bash
 cd backend
 npm install
-cp .env.example .env        # puis renseigner PGPASSWORD et JWT_SECRET
+cp .env.example .env        # puis renseigner PGPASSWORD et JWT_SECRET (PowerShell : Copy-Item)
 npm run db:reset            # crée la base agadev + applique le schéma + seed
 npm run dev                 # API sur http://localhost:4000
 ```
 
 `db:reset` enchaîne `db:create` → `migrate` → `seed`. On peut aussi les lancer séparément.
+**À relancer après toute modification de `db/schema.sql` ou de `src/seed.ts`.**
 
 ### 2. Frontend
 
 ```bash
 cd frontend
 npm install
-npm run dev                 # SPA sur http://localhost:5173
+npm run dev                 # SPA sur http://localhost:5173 (origine CORS autorisée)
 ```
 
-## Les 13 tables
+Variante sans Vite : `npm run build` dans `frontend/`, puis l'API sert `frontend/dist` sur
+http://localhost:4000.
+
+## Les 15 tables
 
 **Référentiels** : `secteurs` · `bailleurs` · `localisation` (9 provinces) · `programmes` ·
 `partenaires_execution`
-**Cœur** : `institutions` (entités) · `utilisateurs` · `projets` · `suivi_trimestriel` ·
-`indicateurs_mrv`
+**Entités et comptes** : `institutions` (entités) · `institution_secteurs` (lecture sectorielle) ·
+`utilisateurs`
+**Cœur** : `projets` · `mises_a_jour` (datées, plusieurs par semestre) · `indicateurs_mrv` ·
+`instantanes_semestriels` (arrêtés au 30/06 et au 31/12)
 **Transverses** : `historique` (audit) · `notifications` · `correspondances_codes`
 (`code_projet` ↔ code partenaire)
 
-Vues : `v_kpi_global`, `v_portefeuille_bailleur`, `v_admin_stats`, `v_projets_sans_suivi`.
+Vues : `v_kpi_global`, `v_kpi_nno`, `v_portefeuille_bailleur`, `v_admin_stats`,
+`v_actualisations_semestre`, `v_projets_etat_suivi`.
 
-## Les 6 profils RBAC
+## Les 7 profils RBAC
 
-| Rôle | Périmètre |
-|------|-----------|
-| `admin` | Super Administrateur — accès complet (dont module Administration) |
-| `dg` | Directeur Général — lecture globale |
-| `dso` | DSO/Cellule AGADEV — validation nationale, NNO, correspondances, création/validation des entités, référentiels |
-| `point_focal` | Point Focal Climat — déclaration, suivi et validation niveau PF pour son entité |
-| `referent` | Référent projet — déclaration des projets de son entité et **initiation** du suivi trimestriel (→ point focal → DSO) |
-| `bailleur` | Bailleur FVC — lecture seule de ses projets financés |
+| Rôle | Libellé | Périmètre |
+|------|---------|-----------|
+| `admin` | Administrateur | Service informatique — accès total, comptes, référentiels, corrections d'instantanés (motif obligatoire, journalisé) |
+| `dg` | DG AND | Lecture globale : tableau de bord, registre, KPI |
+| `dso` | DSO · AND / AGADEV | Validation nationale, NNO, intégration au registre, entités, référentiels. **Ne déclare pas de projet** |
+| `declarant` | Déclarant | Membre d'une entité : déclare et met à jour les projets de son entité, dépose la NNO |
+| `validateur` | Validateur | Membre d'une entité : double contrôle interne ; peut aussi déclarer (envoi direct au DSO) |
+| `bailleur` | Bailleur | Lecture des projets qu'il finance : registre, KPI |
+| `consultation` | Consultation | Partenaires et observateurs : **registre seul, en lecture** |
 
-> Le rôle `charge_suivi` a été **supprimé** : c'est désormais le **référent** qui initie le suivi.
->
-> Règles d'entités : seuls `admin` et `dso` **créent** une entité ; `point_focal` et `referent`
-> peuvent **modifier la leur** (`entite:edit:own`). La **gestion des entités** est accessible via
-> **Administration → Entités**, ouverte par la permission `admin:entites` (`admin`, `dso`,
-> `point_focal`) — le point focal n'y voit que sa propre entité et ne peut ni créer ni supprimer.
+- Un compte `declarant` / `validateur` est rattaché à **une entité** et porte une **qualité**
+  (Point focal, Référent projet, Technique, Opérationnel) — information, pas un droit.
+- Seuls `admin` et `dso` **créent** une entité ; les membres d'une entité peuvent **modifier la leur**.
+- **Lecture sectorielle** (option par entité, activée par le DSO) : les membres de l'entité lisent
+  aussi les projets des secteurs cochés (ex. un ministère de tutelle).
 
 Les permissions sont définies dans `backend/src/rbac.ts` (source de vérité) et reflétées côté
-frontend dans `frontend/src/auth/types.ts`.
+frontend dans `frontend/src/auth/types.ts` — **toute modification se fait des deux côtés dans le
+même commit**.
 
 ### Comptes de démonstration
 
-Mot de passe commun : `Agadev2026!`
+Mot de passe commun : `Agadev2026!` (démonstration uniquement — à désactiver en production).
 
-`admin@agadev.ga` · `dg@agadev.ga` · `dso@agadev.ga` · `pointfocal@environnement.ga`
-(point focal) · `referent@fao.org` (référent FAO) · `suivi@agriculture.ga` (référent Agriculture) ·
-`bailleur@gcfund.org` · plus `pf@agriculture.ga`, `pf@energie.ga`, `pf@anpn.ga` (autres points focaux).
+- `admin@agadev.ga` · `dg@agadev.ga` · `dso@agadev.ga` · `consultation@agadev.ga` · `bailleur@gcfund.org`
+- Déclarants : `declarant@environnement.ga` · `suivi@agriculture.ga` · `referent@fao.org`
+- Validateurs : `pointfocal@environnement.ga` · `validateur2@environnement.ga` (Environnement : 2
+  validateurs) · `pf@agriculture.ga` · `pf@energie.ga` · `pf@anpn.ga`
+- Entités d'une seule personne : FAO Gabon, Ministère de l'Énergie, ANPN.
 
 ## Workflows
 
-1. **Déclaration projet** : Brouillon → Validé tech. → *[En attente NNO]* → Validé nat. → Actif
-   - Le **`code_projet`** (unique) est **saisi dès la création** (présent dès le brouillon), avec
-     programme, code partenaire, partenaire d'exécution, bailleur, bénéficiaire et référent.
-   - À la validation nationale (DSO) : si le bailleur est **GCF/FVC**, une **lettre de
-     non-objection (NNO)** est requise ; sans elle, le projet est bloqué en **« En attente NNO »**.
-     La validation DSO **ne génère aucun identifiant** (le code projet existe déjà) ; la
-     correspondance de codes (`code_projet` ↔ code partenaire) reste gérée par le DSO.
-2. **Suivi trimestriel** (modèle 6 statuts, 3 pipelines de validation) :
-   `brouillon` → `soumis_point_focal` → `soumis_dso` → `valide_dso` → `archive` (immuable).
-   - Initié par le **référent** : passe par le point focal (`soumis_point_focal`) puis le DSO.
-   - Initié par le **point focal** (ou `dso`/`admin`) : soumission directe au DSO (`soumis_dso`).
-   - `rejete` renvoie le rapport à l'auteur avec commentaire. Indicateurs MRV +
-     notifications automatiques J-30 / J-25 / J-15.
+### 1. Déclaration de projet — circuit unique
 
-## Interface (Phase 2 v3.0)
+`Brouillon` → *Soumis à l'entité* → `Validé tech.` → *[`En attente NNO`]* → `Validé nat.` → `Actif`
 
-- **Navigation** : sidebar verticale repliable ; les items non autorisés sont masqués. Entrées :
-  Accueil · Registre · Déclarer · Suivi · Administration (selon les droits du profil).
-- **Tableaux de bord par profil** : chaque rôle voit ses sections dédiées (tâches/alertes →
-  KPIs → graphiques/listes), sur un moteur de **filtres réactifs** (année, trimestre, secteur,
-  bailleur, province, pipeline, recherche) — recalcul instantané + bandeau « Filtres actifs ».
-- **Fiches projet** : chaque ligne du registre est cliquable (`/projets/:id`) — identification,
-  financement (taux + barre), workflow visuel, historique du suivi trimestriel.
-- **Déclaration en wizard** 3 étapes (Identification → Financement → Résumé) avec
-  validation inline et sauvegarde automatique du brouillon.
-- **Dates projet** : sélection au calendrier de `date_debut` / `date_fin_prevue`, indicateur de
-  **retard / prolongation**, édition possible **hors workflow** par les profils habilités
-  (`projet:edit:dates` : `admin`, `dso`, `point_focal`, `referent`). Au registre, une colonne
-  **Dates** fusionne début et fin (coloration selon retard/prolongation).
-- **Feedback** : toasts succès/erreur et modales de confirmation pour les actions destructives.
-- **Animations** : bibliothèque **Motion** (`motion.dev`), respectant `prefers-reduced-motion`
-  (aucun contenu conditionné à une animation — exigence WCAG).
-- **Format unique des montants** (`formatMontant`) et libellés de rôles centralisés (`ROLE_LABELS`).
+- Le **`code_projet`** (unique) est saisi dès la création.
+- **Soumission** par l'auteur : la demande part à **tous les validateurs actifs de l'entité**
+  (envoi groupé) ; dès que l'un agit, elle disparaît chez les autres.
+- **Raccourci vers le DSO** (mention « sans validation entité ») si l'auteur est lui-même
+  validateur ou si l'entité n'a qu'un seul membre actif.
+- **Personne ne valide sa propre saisie.**
+- **NNO** : si le bailleur est **FVC/GCF**, la validation nationale reste en **« En attente NNO »**
+  tant que la lettre (PDF) n'est pas déposée **et** validée par le DSO. Les membres de l'entité
+  déposent, remplacent ou suppriment la lettre jusqu'à la validation DSO.
+- `rejeter` (motif obligatoire) renvoie en `Brouillon`, par l'entité ou par le DSO selon l'étape.
+
+### 2. Mises à jour datées (remplacent le suivi trimestriel)
+
+Chaque mise à jour porte une **date d'effet** ; un projet peut en recevoir **plusieurs par semestre**.
+
+- **Champs libres** (dates, avancement, narration en 3 rubriques — avancement / difficultés /
+  mesures —, intitulé, référent…) : **publiés immédiatement**, sans validation.
+- **Champs soumis à validation** (montants, décaissement de la période, statut, pipeline, bailleur,
+  drapeaux FVC/REDD+, secteur, province, type d'action) et **indicateurs MRV** : circuit
+  entité → DSO, mêmes règles que la déclaration. **Le registre conserve l'ancienne valeur tant
+  que la mise à jour n'est pas validée.**
+- Un changement de bailleur vers **FVC/GCF** rend la NNO de nouveau exigée : la validation DSO
+  est refusée tant que la NNO n'est pas validée.
+- Page de détail `/suivi/:id` : valeurs avant / après, historique, motif de rejet.
+
+### 3. Arrêté semestriel automatique
+
+- Au **30/06** et au **31/12**, chaque projet `Actif` est figé dans `instantanes_semestriels`
+  avec ses dernières valeurs validées et son **état de suivi** :
+  `a_jour` (mise à jour validée dans le semestre) · `a_actualiser` (aucune) · `dormant`
+  (aucune deux semestres consécutifs). Un projet dormant **reste dans les KPI**.
+- **Rattrapage** : au démarrage puis à chaque passage du planificateur, tout semestre clos non
+  arrêté l'est (serveur éteint, coupure électrique). Idempotent (unicité projet/semestre +
+  verrou consultatif).
+- L'administrateur peut forcer un arrêté (`POST /api/admin/arrete`, semestre clos uniquement) et
+  corriger un instantané (`PUT /api/admin/instantanes/:id`, **motif obligatoire**, journalisé).
+
+## Interface
+
+- **Navigation** : barre latérale repliable ; les entrées non autorisées sont grisées. Le profil
+  Consultation est redirigé vers le registre.
+- **Tableau de bord** : barre de filtres (année, **semestre**, bailleur, secteur, province,
+  pipeline, recherche). Un semestre clos affiche les **valeurs figées** de l'arrêté ; le semestre
+  en cours affiche les valeurs courantes. Blocs : tâches, KPI, KPI FVC (Concept notes, NNO
+  délivrées / en attente / à vérifier, entités accréditées et candidates), suivi (à jour /
+  à actualiser / dormants), graphiques par semestre, état, secteur, bailleur, type, province.
+- **Fiche projet** : identification, financement, circuit, bloc NNO, mises à jour, instantanés.
+- **Mises à jour** : onglets « À traiter » / « Toutes », formulaire par catégories de champs.
+- **Montants** : saisis et affichés en **USD**.
 
 ## Registre
 
-Quatre vues : **Projets** (registre enrichi : bailleur principal, partenaire, programme, code
-partenaire, icône NNO), **Membres permanents AGADEV/AND**, **Entités accréditées** et **Entités**
-(liste en **lecture seule pour tous les profils** : nom, catégorie, ministère de tutelle, statuts
-membre/accréditée, avec filtres catégorie/membre/accréditée — aucune action, la gestion se fait
-depuis Administration → Entités).
-Filtres cumulables (recherche, secteur, province, bailleur, type d'action, année, statut,
-pipeline), tri par colonne et export CSV/Excel (`admin`/`dso`). Les champs internes
-(PDF NNO, date de délivrance) ne sont **jamais** exposés dans le registre public (réservés à `nno:manage`).
+Vues **Projets**, **Membres permanents AGADEV/AND**, **Entités accréditées** et **Entités**.
+Filtres cumulables, tri, export CSV/Excel. Le registre affiche une **icône d'état NNO**
+(non requise / attendue / fournie / validée) ; le **PDF** et ses métadonnées (dates, auteurs du
+dépôt et de la validation) ne sont accessibles qu'aux membres de l'entité du projet et au
+DSO / à l'administrateur.
 
 ## Module Administration
 
-Chaque sous-onglet est gardé par sa propre permission ; un profil ne voit que les onglets
-auxquels il a droit (`admin` : tous ; `dso` : journal, référentiels, provinces, entités ;
-`point_focal` : uniquement Entités) :
+Chaque sous-onglet est gardé par sa propre permission :
 
-- **Journal d'audit** : statistiques système (`v_admin_stats`), alertes de saisie manquante
-  (`v_projets_sans_suivi`), journal d'audit (`admin:dashboard`).
-- **Utilisateurs** : CRUD comptes, attribution de rôle, activation/désactivation,
-  réinitialisation de mot de passe, historique de connexion (`admin:users`).
-- **Entités** : gestion complète des entités (`admin:entites`). `admin`/`dso` voient et gèrent
-  toutes les entités (créer, modifier, valider les statuts membre/accréditée, supprimer, **valider
-  le statut** pour publication au registre) ; le `point_focal` ne voit **que sa propre entité** et
-  peut seulement la modifier (sans créer ni supprimer).
-- **Référentiels** : CRUD bailleurs / secteurs / programmes / partenaires d'exécution
-  (ordre d'affichage, activation) (`referentiel:manage`).
-- **Zones géographiques / Provinces** : CRUD des provinces (`referentiel:manage`).
-- **Registre & NNO** : édition (Super Admin) et suppression tracée de projets, upload/validation
-  des lettres NNO (PDF, usage interne), gestion des correspondances de codes.
-
-## Tableau de bord
-
-KPI (montants mobilisé/approuvé/décaissé, projets actifs/FVC/REDD+) + 5 graphiques Chart.js :
-financement par année, répartition par secteur, par bailleur, par type d'action, projets par
-province (`GET /api/projets/graphiques`).
-
-## Gestion des entités & upload
-
-La gestion des entités se fait depuis **Administration → Entités** (permission `admin:entites`).
-Les entités (ministères, agences d'exécution, ONG, secteur privé…) se déclarent avec catégorie,
-référent technique, point focal et logo. Le DSO valide les statuts **« membre permanent AGADEV/AND »**
-et **« accréditée »**.
-
-**Cycle de validation** : une entité modifiée par un `point_focal` ou un `referent` repasse
-automatiquement au statut **« En attente »** et **disparaît du registre** (les vues ne montrent que
-les entités `Validée`). Le DSO (ou l'admin) la **revalide** depuis Administration → Entités
-(bouton « Valider l'entité », permission `entite:validate`) pour la remettre en ligne ; la
-transition est journalisée. Côté serveur, la liste des entités est **scopée** : un profil sans
-`entite:manage` ne reçoit que sa propre entité.
-
-Les fichiers sont stockés sur disque (`backend/uploads/`) : les logos sont
-servis en statique (`/uploads/logos`), les **PDF NNO restent privés** (route protégée).
+- **Journal d'audit** : statistiques système (`v_admin_stats`, dont mises à jour en attente et
+  entités sans membre), alertes « à actualiser » / « dormant », journal d'audit.
+- **Utilisateurs** : comptes, rôle, entité, qualité, activation, réinitialisation, connexions.
+  Le dernier membre actif d'une entité ne peut pas être retiré.
+- **Entités** : création, validation des statuts membre / accréditée / **candidate à
+  l'accréditation** (exclusifs), lecture sectorielle, badge « Aucun membre ».
+- **Référentiels** et **Provinces**.
 
 ## Moteur de notifications
 
-Un planificateur interne (au démarrage puis par défaut 1×/jour, configurable via
-`NOTIF_INTERVAL_MS`) scanne les rapports au statut **brouillon** et génère des rappels
-in-app aux jalons **J-30 / J-25 / J-15** avant `date_limite`, à destination du référent (auteur
-du rapport) et du point focal. La cloche 🔔 de la sidebar affiche un **badge statique** (indicateur
-de présence de rappels) ; l'ouverture du panneau de notifications et la redirection vers la page
-concernée sont **prévues en Phase 2c** et non encore câblées. Le calcul est automatique, sans
-bouton de déclenchement manuel.
+Un planificateur interne (au démarrage puis 1×/jour par défaut, `NOTIF_INTERVAL_MS`) exécute
+d'abord le **rattrapage des arrêtés**, puis le moteur :
 
-- Idempotent : un jalon n'est émis qu'une fois (drapeaux `notif_jXX_envoyee` +
-  contrainte unique `(suivi_id, destinataire_id, jalon)`).
-- Endpoint d'administration conservé : `POST /api/notifications/run`.
+- **Demandes de validation** (`VALIDATION_REQUISE`) à tous les validateurs de l'entité, ou au DSO ;
+  marquées lues automatiquement dès que la demande est traitée.
+- **Rappel d'actualisation** (`DEMANDE_ACTUALISATION`), de **J-30 jusqu'à la date d'arrêté**, pour
+  les projets actifs sans mise à jour validée dans le semestre, vers les validateurs de l'entité
+  (ou ses déclarants s'il n'y a pas de validateur).
+- **Alerte « projet dormant »** (`PROJET_DORMANT`) à tous les DSO.
+- **Décisions** (`DECISION`) : rejet, intégration au registre.
+
+Idempotent : contrainte unique `(destinataire_id, cle)`. La cloche 🔔 de la barre latérale ouvre
+le panneau ; un clic mène à la fiche ou à la mise à jour concernée. Déclenchement manuel :
+`POST /api/notifications/run` (`admin:system`). L'envoi par e-mail relève d'un lot ultérieur.
 
 ## Variables d'environnement (backend)
 
@@ -216,7 +224,7 @@ bouton de déclenchement manuel.
 |----------|------|
 | `PGHOST` / `PGPORT` / `PGUSER` / `PGPASSWORD` / `PGDATABASE` | Connexion PostgreSQL |
 | `PORT` | Port de l'API (défaut 4000) |
-| `JWT_SECRET` / `JWT_EXPIRES_IN` | Authentification JWT |
+| `JWT_SECRET` / `JWT_EXPIRES_IN` | Authentification JWT (défaut 8 h) |
 | `CORS_ORIGIN` | Origine frontend autorisée (défaut `http://localhost:5173`) |
-| `NOTIF_INTERVAL_MS` | Périodicité du scan de notifications (défaut 24 h) |
-| `NOTIF_RUN_ON_BOOT` | `false` pour désactiver le scan au démarrage |
+| `NOTIF_INTERVAL_MS` | Périodicité du planificateur (défaut 24 h) |
+| `NOTIF_RUN_ON_BOOT` | `false` pour désactiver le passage au démarrage |
