@@ -104,10 +104,11 @@ projetsRouter.get('/a-traiter', authenticate, async (req, res) => {
     res.json({ projets: [] });
     return;
   }
+  // $1 n'est transmis que s'il figure dans la requête (sinon PostgreSQL refuse le paramètre).
   const rows = await query(
     `SELECT ${COLONNES_REGISTRE}, p.motif_rejet ${JOINTURES_REGISTRE}
       WHERE ${conditions.join(' OR ')} ORDER BY p.modifie_le DESC`,
-    params,
+    conditions.some((c) => c.includes('$1')) ? params : [],
   );
   res.json({ projets: rows });
 });

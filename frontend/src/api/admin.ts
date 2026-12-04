@@ -6,7 +6,9 @@ export interface AdminStats {
   projets_en_attente: number;
   projets_attente_nno: number;
   nno_en_attente: number;
+  maj_en_attente: number;
   entites_non_membres: number;
+  entites_sans_membre: number;
   projets_actifs: number;
 }
 

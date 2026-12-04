@@ -11,145 +11,223 @@ import {
   type ChartOptions,
 } from 'chart.js';
 import { Bar, Doughnut } from 'react-chartjs-2';
-import { projetsApi, type Dataset, type DatasetProjet, type DatasetSuivi } from '../api/projets';
-import { adminApi, type AuditEntree, type AdminStats } from '../api/admin';
+import { projetsApi, type Dataset, type DatasetProjet, type EtatSuivi } from '../api/projets';
+import { suiviApi } from '../api/suivi';
+import { adminApi, type AdminStats } from '../api/admin';
 import { useAuth } from '../auth/AuthContext';
 import { ROLE_LABELS, type Role } from '../auth/types';
-import { STATUT_LABELS } from '../components/WorkflowSteps';
-import { ActionsIcones } from '../components/ActionsIcones';
+import { StatutBadge } from '../components/WorkflowSteps';
 import { Jauge, tauxDecaissement } from '../components/Jauge';
 import { formatMontant, formatNombre } from '../lib/format';
 import { estEnRetard } from '../lib/dateFin';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Tooltip, Legend);
 
+// =============================================================================
+// Tableau de bord — Feuille de route BIS §7.4, §7.5, §10.
+//  • Filtre par semestre (S1 = 01/01–30/06, S2 = 01/07–31/12) en remplacement du trimestre.
+//  • Semestre clos : valeurs FIGÉES à l'arrêté (instantanés) ; semestre en cours ou
+//    aucun filtre : dernières valeurs VALIDÉES des projets actifs.
+//  • Les KPI ne comptent que les projets intégrés au registre (Actif).
+// =============================================================================
+
 const PALETTE = ['#1A5276', '#1E8449', '#D4AC0D', '#2471A3', '#5D6D7E', '#922B21', '#6C3483', '#0E6655'];
 const enM = (v: number) => Math.round((v / 1_000_000) * 10) / 10;
-const trimOrd = (t: string) => Number(t.slice(1));
-const ord = (annee: number, trim: string) => annee * 10 + trimOrd(trim);
-
-// Période courante (le frontend peut lire l'horloge, contrairement au seed).
-const NOW = new Date();
-const AN_COURANT = NOW.getFullYear();
-const TRIM_COURANT = `T${Math.floor(NOW.getMonth() / 3) + 1}`;
-const FIN_TRIM_JOUR: Record<string, [number, number]> = { T1: [2, 31], T2: [5, 30], T3: [8, 30], T4: [11, 31] };
-function echeanceTrim(annee: number, trim: string): Date {
-  const [m, j] = FIN_TRIM_JOUR[trim];
-  return new Date(annee, m, j);
-}
-const STATUTS_EN_ATTENTE = ['Brouillon', 'Validé tech.', 'En attente NNO', 'Validé nat.'];
+const ordS = (annee: number, semestre: number) => annee * 10 + semestre;
+const AUJOURDHUI = new Date();
+const SEM_COURANT = { annee: AUJOURDHUI.getFullYear(), semestre: AUJOURDHUI.getMonth() < 6 ? 1 : 2 };
+const libS = (annee: number, semestre: number) => `S${semestre} ${annee}`;
+const dateArrete = (annee: number, semestre: number) => (semestre === 1 ? `30/06/${annee}` : `31/12/${annee}`);
 
 const PIPELINE_LABEL: Record<string, string> = {
   actif_finance: 'Actif (financé)',
   amont_non_finance: 'Amont (non financé)',
 };
+const ETATS: EtatSuivi[] = ['a_jour', 'a_actualiser', 'dormant'];
+const ETAT_LABEL: Record<EtatSuivi, string> = { a_jour: 'À jour', a_actualiser: 'À actualiser', dormant: 'Dormant' };
+const ETAT_COULEUR: Record<EtatSuivi, string> = { a_jour: '#1E8449', a_actualiser: '#D4AC0D', dormant: '#922B21' };
 
-// État global des filtres (briefing §6E).
+// État global des filtres.
 interface Filtres {
   annee: number | null;
-  trimestre: string | null;
+  semestre: 1 | 2 | null;
   bailleur: string | null;
   secteur: number | null;
   province: string | null;
   pipeline: string | null;
-  statut: string | null;
   recherche: string;
 }
 const FILTRES_VIDES: Filtres = {
-  annee: null, trimestre: null, bailleur: null, secteur: null,
-  province: null, pipeline: null, statut: null, recherche: '',
+  annee: null, semestre: null, bailleur: null, secteur: null, province: null, pipeline: null, recherche: '',
 };
 
-// Dernier rapport par projet — évite le double comptage des MRV cumulatifs.
-function dernierParProjet(suivis: DatasetSuivi[]): DatasetSuivi[] {
-  const m = new Map<string, DatasetSuivi>();
-  for (const s of suivis) {
-    const cur = m.get(s.projet_id);
-    if (!cur || ord(s.annee, s.trimestre) > ord(cur.annee, cur.trimestre)) m.set(s.projet_id, s);
-  }
-  return [...m.values()];
+// Ligne de calcul : un projet et ses valeurs pour la période retenue.
+interface Ligne {
+  p: DatasetProjet;
+  engage: number;
+  approuve: number;
+  decaisse: number;
+  avancement: number;
+  co2: number;
+  superficie: number;
+  beneficiaires: number;
+  etat: EtatSuivi | null;
 }
 
-// Calcul RÉACTIF des KPIs sur le périmètre filtré (briefing §6E).
-function calculerKPIs(projets: DatasetProjet[], suivis: DatasetSuivi[], f: Filtres) {
-  const projetsFiltres = projets.filter((p) => {
-    if (f.annee && p.annee_declaration !== f.annee) return false;
+// Semestre de référence : celui choisi, ou S2 (sinon S1) de l'année choisie.
+function semestreCible(f: Filtres, data: Dataset): { annee: number; semestre: number } | null {
+  if (!f.annee) return null;
+  if (f.semestre) return { annee: f.annee, semestre: f.semestre };
+  const dispo = new Set(data.instantanes.filter((i) => i.annee === f.annee).map((i) => i.semestre));
+  if (dispo.has(2)) return { annee: f.annee, semestre: 2 };
+  if (dispo.has(1) && !(f.annee === SEM_COURANT.annee && SEM_COURANT.semestre === 2)) return { annee: f.annee, semestre: 1 };
+  return null; // année en cours sans arrêté pertinent → valeurs courantes
+}
+
+// Calcul RÉACTIF des KPI sur le périmètre filtré.
+function calculerKPIs(data: Dataset, f: Filtres) {
+  const filtreProjet = (p: DatasetProjet) => {
     if (f.bailleur && p.bailleur !== f.bailleur) return false;
     if (f.secteur && p.secteur_id !== f.secteur) return false;
     if (f.province && p.province !== f.province) return false;
     if (f.pipeline && p.pipeline !== f.pipeline) return false;
-    if (f.statut && p.statut_registre !== f.statut) return false;
     if (f.recherche && !p.nom.toLowerCase().includes(f.recherche.toLowerCase())) return false;
     return true;
-  });
-  const ids = new Set(projetsFiltres.map((p) => p.id));
-  const suivisScope = suivis.filter(
-    (s) => ids.has(s.projet_id) && (!f.annee || s.annee === f.annee) && (!f.trimestre || s.trimestre === f.trimestre),
-  );
-  const dernier = dernierParProjet(suivisScope);
-  const totalEngage = projetsFiltres.reduce((s, p) => s + Number(p.montant_engage), 0);
-  const totalApprouve = projetsFiltres.reduce((s, p) => s + Number(p.montant_approuve), 0);
-  const totalDecaisse =
-    f.annee || f.trimestre
-      ? suivisScope.reduce((s, r) => s + Number(r.decaissement_periode), 0)
-      : projetsFiltres.reduce((s, p) => s + Number(p.montant_decaisse), 0);
+  };
+  const cible = semestreCible(f, data);
+  const instCible = cible ? data.instantanes.filter((i) => i.annee === cible.annee && i.semestre === cible.semestre) : [];
+  // Semestre clos ET arrêté disponible → valeurs figées ; sinon valeurs courantes validées.
+  const fige = instCible.length > 0;
+  const parId = new Map(data.projets.map((p) => [p.id, p]));
+
+  let lignes: Ligne[];
+  if (fige) {
+    lignes = instCible
+      .map((i) => ({ i, p: parId.get(i.projet_id) }))
+      .filter((x): x is { i: typeof x.i; p: DatasetProjet } => !!x.p && filtreProjet(x.p))
+      .map(({ i, p }) => ({
+        p, engage: Number(i.montant_engage), approuve: Number(i.montant_approuve), decaisse: Number(i.montant_decaisse),
+        avancement: Number(i.avancement_pct), co2: Number(i.co2_evite_tco2), superficie: Number(i.superficie_ha),
+        beneficiaires: Number(i.beneficiaires_directs), etat: i.etat,
+      }));
+  } else {
+    lignes = data.projets
+      .filter((p) => p.statut_registre === 'Actif' && filtreProjet(p))
+      .map((p) => ({
+        p, engage: Number(p.montant_engage), approuve: Number(p.montant_approuve), decaisse: Number(p.montant_decaisse),
+        avancement: Number(p.avancement_pct), co2: Number(p.co2_evite_tco2), superficie: Number(p.superficie_ha),
+        beneficiaires: Number(p.beneficiaires_directs), etat: p.etat_suivi,
+      }));
+  }
+  const ids = new Set(lignes.map((l) => l.p.id));
+  const somme = (k: keyof Omit<Ligne, 'p' | 'etat'>) => lignes.reduce((s, l) => s + l[k], 0);
+  const totalEngage = somme('engage');
+  const totalApprouve = somme('approuve');
+  const totalDecaisse = somme('decaisse');
+
+  // Actualisations (mises à jour validées) de la période de suivi.
+  const semSuivi = cible ?? (f.annee ? null : SEM_COURANT);
+  const actualisations = data.actualisations.filter((a) =>
+    ids.has(a.projet_id)
+    && (semSuivi ? a.annee === semSuivi.annee && a.semestre === semSuivi.semestre : a.annee === f.annee));
+  const projetsActualises = new Set(actualisations.map((a) => a.projet_id)).size;
+  const parEtat = Object.fromEntries(ETATS.map((e) => [e, lignes.filter((l) => (l.etat ?? 'a_jour') === e).length])) as Record<EtatSuivi, number>;
 
   return {
-    projetsFiltres,
-    suivisScope,
-    nbProjets: projetsFiltres.length,
-    nbActifs: projetsFiltres.filter((p) => p.pipeline === 'actif_finance').length,
-    nbAmont: projetsFiltres.filter((p) => p.pipeline === 'amont_non_finance').length,
-    nbFvc: projetsFiltres.filter((p) => p.est_fvc).length,
-    nbRedd: projetsFiltres.filter((p) => p.est_redd).length,
+    lignes,
+    ids,
+    fige,
+    cible,
+    periode: fige && cible
+      ? `Valeurs figées à l'arrêté du ${dateArrete(cible.annee, cible.semestre)}`
+      : 'Dernières valeurs validées (projets actifs)',
+    semSuivi,
+    nbProjets: lignes.length,
+    nbActifs: lignes.filter((l) => l.p.pipeline === 'actif_finance').length,
+    nbAmont: lignes.filter((l) => l.p.pipeline === 'amont_non_finance').length,
+    nbFvc: lignes.filter((l) => l.p.est_fvc || l.p.bailleur === 'FVC' || l.p.bailleur === 'GCF').length,
+    nbRedd: lignes.filter((l) => l.p.est_redd).length,
     totalEngage,
     totalApprouve,
     totalDecaisse,
-    taux: totalEngage > 0 ? Math.round((totalDecaisse / totalEngage) * 100) : 0,
-    co2: dernier.reduce((s, r) => s + Number(r.co2_evite_tco2 ?? 0), 0),
-    beneficiaires: dernier.reduce((s, r) => s + Number(r.beneficiaires_directs ?? 0), 0),
+    taux: totalApprouve > 0 ? Math.round((totalDecaisse / totalApprouve) * 100) : 0,
+    co2: somme('co2'),
+    superficie: somme('superficie'),
+    beneficiaires: somme('beneficiaires'),
+    nbActualisations: actualisations.length,
+    projetsActualises,
+    pctActualises: lignes.length ? Math.round((projetsActualises / lignes.length) * 100) : 0,
+    parEtat,
   };
 }
 type KPIs = ReturnType<typeof calculerKPIs>;
 
-// Décaissé d'une année donnée (somme des périodes) — pour la variation N-1.
-function decaisseAnnee(suivis: DatasetSuivi[], ids: Set<string>, annee: number): number {
-  return suivis.filter((s) => ids.has(s.projet_id) && s.annee === annee).reduce((a, s) => a + Number(s.decaissement_periode), 0);
+// KPI FVC (§10) : notes conceptuelles, NNO délivrées / en attente, entités candidates.
+function calculerFvc(data: Dataset) {
+  const estFvc = (p: DatasetProjet) => p.est_fvc || p.bailleur === 'FVC' || p.bailleur === 'GCF';
+  const nno = data.projets.filter((p) => p.nno_requise && !(p.statut_registre === 'Brouillon' && !p.soumis));
+  return {
+    notesConceptuelles: data.projets.filter((p) => p.statut_registre === 'Actif' && estFvc(p) && p.statut_projet === 'Concept note').length,
+    nnoDelivrees: nno.filter((p) => p.nno_validee).length,
+    nnoEnAttente: nno.filter((p) => !p.nno_validee).length,
+    nnoAVerifier: nno.filter((p) => !p.nno_validee && p.nno_fournie).length,
+    candidates: data.entites.candidates,
+    accreditees: data.entites.accreditees,
+  };
+}
+
+// Évolution semestre par semestre (instantanés figés), pour la comparaison S1 / S2.
+function evolutionSemestres(data: Dataset, ids: Set<string> | null) {
+  const cles = [...new Set(data.instantanes.map((i) => ordS(i.annee, i.semestre)))].sort();
+  return cles.map((o) => {
+    const annee = Math.floor(o / 10);
+    const semestre = o % 10;
+    const inst = data.instantanes.filter((i) => i.annee === annee && i.semestre === semestre && (!ids || ids.has(i.projet_id)));
+    return {
+      label: libS(annee, semestre),
+      approuve: inst.reduce((s, i) => s + Number(i.montant_approuve), 0),
+      decaisse: inst.reduce((s, i) => s + Number(i.montant_decaisse), 0),
+      majValidees: inst.reduce((s, i) => s + i.nb_maj_validees, 0),
+      etats: Object.fromEntries(ETATS.map((e) => [e, inst.filter((i) => i.etat === e).length])) as Record<EtatSuivi, number>,
+      nb: inst.length,
+    };
+  });
 }
 
 export function DashboardPage() {
   const { user, can } = useAuth();
   const nav = useNavigate();
   const [data, setData] = useState<Dataset | null>(null);
-  const [ref, setRef] = useState<{ institutions: { statut_membre_agadev: boolean }[] } | null>(null);
-  const [audit, setAudit] = useState<AuditEntree[]>([]);
   const [stats, setStats] = useState<AdminStats | null>(null);
+  const [taches, setTaches] = useState<{ projets: number; rejetes: number; maj: number; majRejetees: number } | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [f, setF] = useState<Filtres>(FILTRES_VIDES);
 
   useEffect(() => {
     projetsApi.dataset().then(setData).catch(() => setErreur('Impossible de charger les données (API démarrée ?).'));
-    projetsApi.reference().then((r) => setRef({ institutions: r.institutions })).catch(() => {});
-    if (can('admin:dashboard')) {
-      adminApi.audit(50).then(setAudit).catch(() => {});
-      adminApi.stats().then(setStats).catch(() => {});
-    }
+    if (can('admin:dashboard')) adminApi.stats().then(setStats).catch(() => {});
+    // Ce qui attend l'utilisateur (validation, brouillons, rejets).
+    Promise.all([projetsApi.aTraiter(), suiviApi.aTraiter()])
+      .then(([p, m]) => setTaches({
+        projets: p.filter((x) => !x.motif_rejet || x.soumis).length,
+        rejetes: p.filter((x) => x.motif_rejet && !x.soumis).length,
+        maj: m.filter((x) => x.statut !== 'rejetee').length,
+        majRejetees: m.filter((x) => x.statut === 'rejetee').length,
+      }))
+      .catch(() => {});
   }, [can]);
 
-  const k = useMemo(() => (data ? calculerKPIs(data.projets, data.suivis, f) : null), [data, f]);
+  const k = useMemo(() => (data ? calculerKPIs(data, f) : null), [data, f]);
   if (!user) return null;
 
   const role = user.role as Role;
-  const analytique = role === 'admin' || role === 'dso' || role === 'dg' || role === 'bailleur';
-
+  const membreEntite = role === 'declarant' || role === 'validateur';
   const secteurs = data
     ? [...new Map(data.projets.map((p) => [p.secteur_id, p.secteur])).entries()].map(([id, nom]) => ({ id, nom }))
     : [];
   const set = <K extends keyof Filtres>(key: K, val: Filtres[K]) => setF((p) => ({ ...p, [key]: val }));
   const tags = construireTags(f, secteurs);
-  const entitesNonMembres = ref ? ref.institutions.filter((i) => !i.statut_membre_agadev).length : 0;
-
-  const ctx: Ctx = { data: data!, k: k!, f, set, reset: () => setF(FILTRES_VIDES), secteurs, audit, stats, entitesNonMembres, nav, userId: user.id };
+  const ctx: Ctx = { data: data!, k: k!, f, set, secteurs, nav };
 
   return (
     <>
@@ -161,9 +239,10 @@ export function DashboardPage() {
 
       {data && k && (
         <>
-          {/* Barre de filtres + bandeau — profils analytiques (§6) */}
-          {analytique && <FiltresBar ctx={ctx} masquerBailleur={role === 'bailleur'} />}
-          {analytique && tags.length > 0 && (
+          <Taches role={role} taches={taches} stats={stats} data={data} nav={nav} />
+
+          <FiltresBar ctx={ctx} masquerBailleur={role === 'bailleur'} />
+          {tags.length > 0 && (
             <div style={S.bandeau}>
               <span>🔍 Filtres actifs :</span>
               {tags.map((t) => (
@@ -172,13 +251,39 @@ export function DashboardPage() {
               <button style={S.resetAll} onClick={() => setF(FILTRES_VIDES)}>Réinitialiser ×</button>
             </div>
           )}
+          <div style={{ fontSize: 11, color: k.fige ? '#6C3483' : '#64748B', marginBottom: 8, fontWeight: 600 }}>
+            {k.fige ? '🔒 ' : ''}{k.periode}
+          </div>
 
-          {role === 'admin' && <AdminDash ctx={ctx} />}
-          {role === 'dso' && <DsoDash ctx={ctx} />}
-          {role === 'dg' && <DgDash ctx={ctx} />}
-          {role === 'validateur' && <PfDash ctx={ctx} />}
-          {role === 'declarant' && <ReferentDash ctx={ctx} />}
-          {role === 'bailleur' && <BailleurDash ctx={ctx} />}
+          <SectionTitre>Financement (USD)</SectionTitre>
+          <div style={S.kpiGrid}>
+            <Kpi label="Total mobilisé (engagé)" value={formatMontant(k.totalEngage, true)} color="#1A5276" bg="#EBF5FB" />
+            <Kpi label="Approuvé" value={formatMontant(k.totalApprouve, true)} color="#1E8449" bg="#EAFAF1" />
+            <Kpi label="Décaissé (cumul)" value={formatMontant(k.totalDecaisse, true)} color="#0E6655" bg="#E8F8F5" sous={variationDecaisse(ctx)} />
+            <Kpi label="Taux de décaissement" value={`${k.taux}%`} color="#B9770E" bg="#FEF9E7" sous="décaissé / approuvé" />
+          </div>
+
+          <SectionTitre>Projets et résultats (cliquer pour filtrer)</SectionTitre>
+          <div style={S.kpiGrid}>
+            <Kpi label="Projets actifs au registre" value={k.nbProjets} color="#1E8449" bg="#EAFAF1" />
+            <Kpi label="Pipeline financé" value={k.nbActifs} color="#1A5276" bg="#EBF5FB" onClick={() => set('pipeline', 'actif_finance')} />
+            <Kpi label="Pipeline non financé" value={k.nbAmont} color="#B9770E" bg="#FEF9E7" onClick={() => set('pipeline', 'amont_non_finance')} />
+            <Kpi label="Projets FVC" value={k.nbFvc} color="#6C3483" bg="#F4ECF7" onClick={role === 'bailleur' ? undefined : () => set('bailleur', 'FVC')} />
+            <Kpi label="Initiatives REDD+" value={k.nbRedd} color="#922B21" bg="#FDEDEC" />
+            <Kpi label="CO₂ évité (tCO₂e)" value={formatNombre(k.co2)} color="#0E6655" />
+            <Kpi label="Bénéficiaires directs" value={formatNombre(k.beneficiaires)} color="#2471A3" />
+          </div>
+
+          {can('registre:read:all') && <BlocFvc data={data} />}
+
+          <BlocSuivi ctx={ctx} />
+
+          {membreEntite && <MesProjets ctx={ctx} />}
+
+          <SectionTitre right={<ExportBoutons ctx={ctx} />}>Graphiques</SectionTitre>
+          {k.nbProjets === 0
+            ? <Vide />
+            : <Graphiques ctx={ctx} charts={role === 'bailleur' ? ['semestres', 'etats', 'secteur', 'type', 'province'] : ['semestres', 'etats', 'secteur', 'bailleur', 'type', 'province']} />}
         </>
       )}
     </>
@@ -190,337 +295,112 @@ interface Ctx {
   k: KPIs;
   f: Filtres;
   set: <K extends keyof Filtres>(k: K, v: Filtres[K]) => void;
-  reset: () => void;
   secteurs: { id: number; nom: string }[];
-  audit: AuditEntree[];
-  stats: AdminStats | null;
-  entitesNonMembres: number;
   nav: ReturnType<typeof useNavigate>;
-  userId: string;
 }
 
 // =====================================================================
-// 4A — Super Administrateur
+// Tâches en attente (selon le profil)
 // =====================================================================
-function AdminDash({ ctx }: { ctx: Ctx }) {
-  const { data, k, set, nav, entitesNonMembres } = ctx;
-  const enAttente = data.projets.filter((p) => STATUTS_EN_ATTENTE.includes(p.statut_registre)).length;
-  const sansSuivi = projetsSansSuiviRecent(data);
-  const enRetard = projetsEnRetard(data);
-  const variation = variationDecaisse(ctx);
+function Taches({ role, taches, stats, data, nav }: {
+  role: Role; taches: { projets: number; rejetes: number; maj: number; majRejetees: number } | null;
+  stats: AdminStats | null; data: Dataset; nav: ReturnType<typeof useNavigate>;
+}) {
+  const enRetard = data.projets.filter((p) => p.statut_registre === 'Actif' && estEnRetard(p.date_fin_prevue, p.statut_projet, p.prolonge));
+  const dormants = data.projets.filter((p) => p.statut_registre === 'Actif' && p.etat_suivi === 'dormant');
+  const lignes: React.ReactNode[] = [];
+  if (taches?.projets) lignes.push(<Tache key="p" label={`${taches.projets} projet(s) attendent votre action`} action="Voir →" onClick={() => nav('/registre')} />);
+  if (taches?.rejetes) lignes.push(<Tache key="r" label={`${taches.rejetes} projet(s) rejeté(s) à corriger`} action="Voir →" onClick={() => nav('/registre')} />);
+  if (taches?.maj) lignes.push(<Tache key="m" label={`${taches.maj} mise(s) à jour à traiter`} action="Ouvrir →" onClick={() => nav('/suivi')} />);
+  if (taches?.majRejetees) lignes.push(<Tache key="mr" label={`${taches.majRejetees} mise(s) à jour rejetée(s) à corriger`} action="Ouvrir →" onClick={() => nav('/suivi')} />);
+  if (role !== 'bailleur' && dormants.length) lignes.push(<Tache key="d" label={`${dormants.length} projet(s) dormant(s) (2 semestres sans mise à jour validée)`} action="Voir →" onClick={() => nav('/registre')} />);
+  if (role !== 'bailleur' && enRetard.length) lignes.push(<Tache key="t" label={`${enRetard.length} projet(s) en retard (date de fin dépassée)`} action="Voir →" onClick={() => nav('/registre')} />);
+  if (stats?.entites_sans_membre) lignes.push(<Tache key="e" label={`${stats.entites_sans_membre} entité(s) sans déclarant ni validateur actif`} action="Gérer →" onClick={() => nav('/admin')} />);
+  if (stats?.nno_en_attente && role === 'dso') lignes.push(<Tache key="n" label={`${stats.nno_en_attente} NNO en attente`} action="Voir →" onClick={() => nav('/registre')} />);
+  if (lignes.length === 0) return null;
+  return <ZoneRouge titre="À traiter">{lignes}</ZoneRouge>;
+}
 
+// =====================================================================
+// KPI FVC (lecture globale)
+// =====================================================================
+function BlocFvc({ data }: { data: Dataset }) {
+  const v = calculerFvc(data);
   return (
     <>
-      {(enAttente > 0 || sansSuivi.length > 0 || entitesNonMembres > 0 || enRetard.length > 0) && (
-        <ZoneRouge titre="Tâches en attente">
-          {enAttente > 0 && <Tache label={`${enAttente} projet(s) en attente de validation`} action="Voir les projets →" onClick={() => nav('/registre')} />}
-          {enRetard.length > 0 && <Tache label={`${enRetard.length} projet(s) en retard`} action="Voir le registre →" onClick={() => nav('/registre')} />}
-          {sansSuivi.length > 0 && <Tache label={`${sansSuivi.length} projet(s) actif(s) sans suivi récent`} action="Voir les alertes →" onClick={() => nav('/suivi')} />}
-          {entitesNonMembres > 0 && <Tache label={`${entitesNonMembres} entité(s) non membre(s) AGADEV/AND`} action="Gérer les entités →" onClick={() => nav('/admin')} />}
-          {sansSuivi.length > 0 && (
-            <div style={{ marginTop: 8, fontSize: 11, color: '#922B21' }}>
-              Alertes actives : {sansSuivi.slice(0, 5).map((p) => p.nom).join(' · ')}
-            </div>
-          )}
-        </ZoneRouge>
-      )}
-
-      <SectionTitre>KPIs financiers</SectionTitre>
+      <SectionTitre>Fonds Vert pour le Climat</SectionTitre>
       <div style={S.kpiGrid}>
-        <Kpi label="Total mobilisé" value={formatMontant(k.totalEngage, true)} color="#1A5276" bg="#EBF5FB" />
-        <Kpi label="Approuvé" value={formatMontant(k.totalApprouve, true)} color="#1E8449" bg="#EAFAF1" />
-        <Kpi label="Décaissé" value={formatMontant(k.totalDecaisse, true)} color="#0E6655" bg="#E8F8F5" sous={variation} />
-        <Kpi label="Taux décaissement" value={`${k.taux}%`} color="#B9770E" bg="#FEF9E7" />
+        <Kpi label="Notes conceptuelles FVC" value={v.notesConceptuelles} color="#6C3483" bg="#F4ECF7" />
+        <Kpi label="NNO délivrées" value={v.nnoDelivrees} color="#1E8449" bg="#EAFAF1" />
+        <Kpi label="NNO en attente" value={v.nnoEnAttente} color="#B9770E" bg="#FEF9E7" sous={v.nnoAVerifier ? `dont ${v.nnoAVerifier} fournie(s) à vérifier` : undefined} />
+        <Kpi label="Entités candidates à l'accréditation" value={v.candidates} color="#2471A3" bg="#EBF5FB" sous={`${v.accreditees} accréditée(s)`} />
       </div>
+    </>
+  );
+}
 
-      <SectionTitre>KPIs projets (cliquer pour filtrer)</SectionTitre>
+// =====================================================================
+// Indicateurs de suivi (§7.5) et projets dormants
+// =====================================================================
+function BlocSuivi({ ctx }: { ctx: Ctx }) {
+  const { k, nav } = ctx;
+  const libSem = k.semSuivi ? libS(k.semSuivi.annee, k.semSuivi.semestre) : `année ${ctx.f.annee}`;
+  const dormants = k.lignes.filter((l) => l.etat === 'dormant');
+  return (
+    <>
+      <SectionTitre>Suivi des projets · {libSem}</SectionTitre>
       <div style={S.kpiGrid}>
-        <Kpi label="Projets actifs" value={k.nbActifs} color="#1E8449" bg="#EAFAF1" onClick={() => set('pipeline', 'actif_finance')} />
-        <Kpi label="Projets FVC" value={k.nbFvc} color="#6C3483" bg="#F4ECF7" onClick={() => set('bailleur', 'FVC')} />
-        <Kpi label="Initiatives REDD+" value={k.nbRedd} color="#922B21" bg="#FDEDEC" />
-        <Kpi label="Pipeline financé" value={k.nbActifs} color="#1A5276" bg="#EBF5FB" onClick={() => set('pipeline', 'actif_finance')} />
-        <Kpi label="Pipeline non financé" value={k.nbAmont} color="#B9770E" bg="#FEF9E7" onClick={() => set('pipeline', 'amont_non_finance')} />
-      </div>
-
-      <SectionTitre right={<ExportBoutons ctx={ctx} />}>Graphiques</SectionTitre>
-      {k.nbProjets === 0 ? <Vide /> : <Graphiques k={k} suffixe={resumePerimetre(ctx)} charts={['annee', 'secteur', 'bailleur', 'type', 'province']} provinceSpan={3} />}
-
-      <div style={{ fontSize: 11, color: '#888', marginTop: 8 }}>
-        Le journal d'audit est désormais dans <LienBouton onClick={() => nav('/admin')}>Administration → Journal d'audit</LienBouton>.
-      </div>
-    </>
-  );
-}
-
-// =====================================================================
-// 4C — DSO
-// =====================================================================
-function DsoDash({ ctx }: { ctx: Ctx }) {
-  const { data, k, nav } = ctx;
-  const aValiderDso = data.suivis.filter((s) => s.statut === 'soumis_dso');
-  const enAttentePf = data.suivis.filter((s) => s.statut === 'soumis_point_focal');
-  const sansId = data.projets.filter((p) => ['Validé tech.', 'En attente NNO'].includes(p.statut_registre));
-  const enRetard = projetsEnRetard(data);
-  const enCours = data.suivis.filter((s) => ['brouillon', 'soumis_point_focal', 'soumis_dso'].includes(s.statut)).length;
-  const archives = data.suivis.filter((s) => s.statut === 'archive').length;
-  const projById = new Map(data.projets.map((p) => [p.id, p]));
-
-  return (
-    <>
-      {(aValiderDso.length > 0 || sansId.length > 0 || ctx.entitesNonMembres > 0 || enRetard.length > 0) && (
-        <ZoneRouge titre="Mes actions requises">
-          {aValiderDso.length > 0 && <Tache label={`${aValiderDso.length} rapport(s) « soumis DSO » à valider`} action="Aller au suivi →" onClick={() => nav('/suivi')} />}
-          {enRetard.length > 0 && <Tache label={`${enRetard.length} projet(s) en retard`} action="Aller au registre →" onClick={() => nav('/registre')} />}
-          {sansId.length > 0 && <Tache label={`${sansId.length} projet(s) en attente d'identifiant national`} action="Aller au registre →" onClick={() => nav('/registre')} />}
-          {ctx.entitesNonMembres > 0 && <Tache label={`${ctx.entitesNonMembres} entité(s) en attente de validation`} action="Gérer les entités →" onClick={() => nav('/admin')} />}
-        </ZoneRouge>
-      )}
-
-      <SectionTitre>KPIs</SectionTitre>
-      <div style={S.kpiGrid}>
-        <Kpi label="Projets actifs" value={k.nbActifs} color="#1E8449" bg="#EAFAF1" />
-        <Kpi label="Rapports archivés" value={archives} color="#0E6655" bg="#E8F8F5" />
-        <Kpi label="Rapports en cours" value={enCours} color="#B9770E" bg="#FEF9E7" />
-        <Kpi label="Pipeline (projets)" value={k.nbProjets} color="#5D6D7E" bg="#F2F3F4" />
-        <Kpi label="Actions au journal (récentes)" value={ctx.audit.length} color="#1A5276" bg="#EBF5FB" />
-      </div>
-
-      <SectionTitre>File d'attente de validation</SectionTitre>
-      <table style={S.table}>
-        <thead><tr>{['Projet', 'Période', 'Statut', 'Action'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
-        <tbody>
-          {[...aValiderDso, ...enAttentePf].map((s, i) => {
-            const p = projById.get(s.projet_id);
-            const pret = s.statut === 'soumis_dso';
-            return (
-              <tr key={i}>
-                <td style={S.td}>{p?.nom ?? '—'}</td>
-                <td style={S.td}>{s.trimestre} {s.annee}</td>
-                <td style={S.td}>
-                  <span style={{ ...S.miniBadge, background: pret ? '#D5F5E3' : '#F2F3F4', color: pret ? '#1E8449' : '#5D6D7E' }}>
-                    {pret ? 'Prêt à valider DSO' : 'En attente PF'}
-                  </span>
-                </td>
-                <td style={S.td}>
-                  <ActionsIcones
-                    onVoir={() => nav(`/projets/${s.projet_id}`)}
-                    onModifier={() => nav('/suivi')}
-                    peutModifier={pret}
-                    titreModifier="Valider le rapport"
-                  />
-                </td>
-              </tr>
-            );
-          })}
-          {aValiderDso.length + enAttentePf.length === 0 && <tr><td style={S.td} colSpan={4}>File vide — rien à valider.</td></tr>}
-        </tbody>
-      </table>
-
-      <SectionTitre>Graphiques</SectionTitre>
-      {k.nbProjets === 0 ? <Vide /> : <Graphiques k={k} suffixe={resumePerimetre(ctx)} charts={['annee', 'secteur', 'bailleur', 'type', 'province']} provinceSpan={3} />}
-    </>
-  );
-}
-
-// =====================================================================
-// 4B — Directeur Général (lecture seule)
-// =====================================================================
-function DgDash({ ctx }: { ctx: Ctx }) {
-  const { data, k, nav } = ctx;
-  const provinces = new Set(k.projetsFiltres.map((p) => p.province)).size;
-  const sansSuivi = projetsSansSuiviRecent(data).length;
-  const enAttenteDso = data.suivis.filter((s) => s.statut === 'soumis_dso').length;
-
-  return (
-    <>
-      <SectionTitre right={<LienBouton onClick={() => window.print()}>Exporter rapport PDF →</LienBouton>}>Résumé exécutif</SectionTitre>
-      <div style={S.synthese}>
-        <Synth label="Total mobilisé" value={formatMontant(k.totalEngage, true)} />
-        <Synth label="Décaissé" value={`${k.taux}%`} />
-        <Synth label="Projets" value={k.nbProjets} />
-        <Synth label="Provinces" value={provinces} />
-        <Synth label="Projets FVC" value={k.nbFvc} />
-        <Synth label="REDD+" value={k.nbRedd} />
-      </div>
-
-      <SectionTitre>Graphiques stratégiques</SectionTitre>
-      {k.nbProjets === 0 ? <Vide /> : <Graphiques k={k} suffixe={resumePerimetre(ctx)} charts={['annee', 'secteur', 'bailleur', 'type', 'province']} provinceSpan={3} />}
-
-      <SectionTitre>Signaux d'attention</SectionTitre>
-      <div style={S.kpiGrid}>
-        <Kpi label="Projets sans suivi récent" value={sansSuivi} color="#B9770E" bg="#FEF9E7" />
-        <Kpi label="Rapports en attente DSO" value={enAttenteDso} color="#922B21" bg="#FDEDEC" />
-        <Kpi label="Entités non membres" value={ctx.entitesNonMembres} color="#5D6D7E" bg="#F2F3F4" />
-      </div>
-      <div style={{ fontSize: 11, color: '#888', marginTop: 6 }}>
-        Lecture seule — pour information. <LienBouton onClick={() => nav('/registre')}>Voir tous les projets →</LienBouton>
-      </div>
-    </>
-  );
-}
-
-// =====================================================================
-// 4D — Point Focal
-// =====================================================================
-function PfDash({ ctx }: { ctx: Ctx }) {
-  const { data, k, nav } = ctx;
-  const aReviser = data.suivis.filter((s) => s.statut === 'soumis_point_focal');
-  const brouillons = data.suivis.filter((s) => s.statut === 'brouillon').length;
-  const projById = new Map(data.projets.map((p) => [p.id, p]));
-  const dernier = dernierParProjet(data.suivis);
-  const dernierMap = new Map(dernier.map((s) => [s.projet_id, s]));
-
-  return (
-    <>
-      {(aReviser.length > 0 || brouillons > 0) && (
-        <ZoneRouge titre="Mes actions requises">
-          {aReviser.length > 0 && <Tache label={`${aReviser.length} rapport(s) « soumis Point focal » à réviser`} action="Aller au suivi →" onClick={() => nav('/suivi')} />}
-          {brouillons > 0 && <Tache label={`${brouillons} rapport(s) brouillon en attente de soumission`} action="Aller au suivi →" onClick={() => nav('/suivi')} />}
-        </ZoneRouge>
-      )}
-
-      <SectionTitre>Mes projets en cours (mon entité)</SectionTitre>
-      <table style={S.table}>
-        <thead><tr>{['Projet', 'Statut', 'Progression', 'Dernier suivi'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
-        <tbody>
-          {data.projets.map((p) => {
-            const d = dernierMap.get(p.id);
-            return (
-              <tr key={p.id}>
-                <td style={S.td}>{p.nom}</td>
-                <td style={S.td}><span style={S.miniBadge}>{p.statut_registre}</span></td>
-                <td style={S.td}><Jauge pct={tauxDecaissement(p.montant_decaisse, p.montant_approuve)} /></td>
-                <td style={S.td}>{d ? `${d.trimestre} ${d.annee}` : '—'}</td>
-              </tr>
-            );
-          })}
-          {data.projets.length === 0 && <tr><td style={S.td} colSpan={4}>Aucun projet dans votre périmètre.</td></tr>}
-        </tbody>
-      </table>
-      <SectionTitre>Graphiques · Mon entité</SectionTitre>
-      {k.nbProjets === 0 ? <Vide /> : <Graphiques k={k} suffixe="Mon entité" charts={['annee', 'secteur', 'province']} provinceSpan={2} />}
-      <Raccourcis nav={nav} />
-      <span style={{ fontSize: 11, color: '#888' }}>{projById.size} projet(s) dans votre périmètre.</span>
-    </>
-  );
-}
-
-// =====================================================================
-// 4G — Référent projet (initie désormais le suivi ; dashboard linéaire, Mod 18)
-// =====================================================================
-function ReferentDash({ ctx }: { ctx: Ctx }) {
-  const { data, k, nav } = ctx;
-  const mesProjets = data.projets; // déjà scopé RBAC (referent_id ou entité)
-  const actifs = mesProjets.filter((p) => p.pipeline === 'actif_finance');
-  const limite = echeanceTrim(AN_COURANT, TRIM_COURANT);
-  const joursRestants = Math.ceil((limite.getTime() - NOW.getTime()) / 86_400_000);
-
-  // Statut du rapport du trimestre courant par projet financé.
-  const statutCourant = (pid: string): { label: string; couleur: string; retard: number } => {
-    const s = data.suivis.find((x) => x.projet_id === pid && x.annee === AN_COURANT && x.trimestre === TRIM_COURANT);
-    if (s && s.statut !== 'brouillon' && s.statut !== 'rejete') return { label: '✅ Soumis', couleur: '#1E8449', retard: 0 };
-    const retard = Math.max(0, Math.ceil((NOW.getTime() - limite.getTime()) / 86_400_000));
-    if (retard > 0) return { label: '🔴 En retard', couleur: '#922B21', retard };
-    return { label: '🟡 À initier', couleur: '#B9770E', retard: 0 };
-  };
-  const enRetard = actifs.map((p) => ({ p, st: statutCourant(p.id) })).filter((x) => x.st.retard > 0);
-  const soumis = actifs.filter((p) => statutCourant(p.id).label === '✅ Soumis').length;
-
-  return (
-    <>
-      {enRetard.length > 0 && (
-        <ZoneRouge titre="Alertes retard">
-          {enRetard.map(({ p, st }) => (
-            <Tache key={p.id} label={`${p.nom} — ${TRIM_COURANT} ${AN_COURANT} · ${st.retard} j de retard`} action="Initier le suivi →" onClick={() => nav('/suivi')} />
-          ))}
-        </ZoneRouge>
-      )}
-
-      <SectionTitre>Mes projets</SectionTitre>
-      <table style={S.table}>
-        <thead><tr>{['Code projet', 'Projet', 'Statut', 'Progression', 'Suivi trim.', ''].map((h, i) => <th key={i} style={S.th}>{h}</th>)}</tr></thead>
-        <tbody>
-          {mesProjets.map((p) => {
-            const st = p.pipeline === 'actif_finance' ? statutCourant(p.id) : null;
-            return (
-              <tr key={p.id}>
-                <td style={S.td}>{p.code_projet}</td>
-                <td style={S.td}>{p.nom}</td>
-                <td style={S.td}><span style={S.miniBadge}>{p.statut_registre}</span></td>
-                <td style={S.td}><Jauge pct={tauxDecaissement(p.montant_decaisse, p.montant_approuve)} /></td>
-                <td style={S.td}>{st ? <span style={{ ...S.miniBadge, color: st.couleur }}>{st.label}</span> : <span style={{ color: '#aaa', fontSize: 11 }}>—</span>}</td>
-                <td style={S.td}>
-                  <ActionsIcones onVoir={() => nav(`/projets/${p.id}`)} onModifier={() => nav('/suivi')} titreModifier="Initier / saisir le suivi" />
-                </td>
-              </tr>
-            );
-          })}
-          {mesProjets.length === 0 && <tr><td style={S.td} colSpan={6}>Aucun projet dans votre périmètre.</td></tr>}
-        </tbody>
-      </table>
-
-      <SectionTitre>Graphiques · Mes projets</SectionTitre>
-      {k.nbProjets === 0 ? <Vide /> : <Graphiques k={k} suffixe="Mes projets" charts={['annee', 'progression']} />}
-
-      <SectionTitre>Prochaine échéance de suivi</SectionTitre>
-      <div style={S.echeance}>
-        📅 {TRIM_COURANT} {AN_COURANT} — Clôture le {limite.toLocaleDateString('fr-FR')} ({joursRestants > 0 ? `dans ${joursRestants} jours` : 'échéance dépassée'})
-        <div style={{ marginTop: 8 }}><Barre pct={actifs.length ? Math.round((soumis / actifs.length) * 100) : 0} libelle={`${soumis} / ${actifs.length} rapports soumis`} /></div>
-      </div>
-      <Raccourcis nav={nav} />
-    </>
-  );
-}
-
-// =====================================================================
-// 4F — Bailleur FVC (lecture seule, périmètre strict)
-// =====================================================================
-function BailleurDash({ ctx }: { ctx: Ctx }) {
-  const { k, data, nav } = ctx;
-  const dernier = new Map(dernierParProjet(k.suivisScope).map((s) => [s.projet_id, s]));
-  const provinces = new Set(k.projetsFiltres.map((p) => p.province)).size;
-
-  return (
-    <>
-      <SectionTitre right={<button className="no-print" style={S.exportBtn} onClick={() => window.print()}>Télécharger rapport PDF</button>}>Mes projets financés</SectionTitre>
-      <div style={S.cartes}>
-        {k.projetsFiltres.map((p) => (
-          <div key={p.id} style={S.carte}>
-            <div style={{ fontWeight: 600, fontSize: 13, color: '#1A5276' }}>{p.nom}</div>
-            <div style={{ fontSize: 12, color: '#666', margin: '6px 0' }}>{formatMontant(p.montant_engage, true)} engagés</div>
-            <span style={S.miniBadge}>{p.statut_registre}</span>
-            <div style={{ marginTop: 8 }}><LienBouton onClick={() => nav(`/projets/${p.id}`)}>Détails →</LienBouton></div>
-          </div>
+        <Kpi label="Mises à jour validées" value={k.nbActualisations} color="#1A5276" sous={`${k.projetsActualises} projet(s) actualisé(s)`} />
+        <Kpi label="Projets actualisés" value={`${k.pctActualises}%`} color="#1E8449" sous="des projets du périmètre" />
+        {ETATS.map((e) => (
+          <Kpi key={e} label={ETAT_LABEL[e]} value={k.parEtat[e]} color={ETAT_COULEUR[e]} />
         ))}
-        {k.projetsFiltres.length === 0 && <Vide />}
       </div>
-
-      <SectionTitre>Indicateurs agrégés (vos projets)</SectionTitre>
-      <div style={S.kpiGrid}>
-        <Kpi label="Total engagé" value={formatMontant(k.totalEngage, true)} color="#1A5276" bg="#EBF5FB" />
-        <Kpi label="CO₂ évité cumulé (t)" value={formatNombre(k.co2)} color="#6C3483" bg="#F4ECF7" />
-        <Kpi label="Provinces couvertes" value={provinces} color="#1E8449" bg="#EAFAF1" />
-      </div>
-
-      <SectionTitre>Graphiques · Mes projets</SectionTitre>
-      {k.nbProjets === 0 ? <Vide /> : <Graphiques k={k} suffixe="Mes projets" charts={['annee', 'province', 'type']} />}
-
-      <SectionTitre>Derniers rapports de suivi</SectionTitre>
-      <table style={S.table}>
-        <thead><tr>{['Projet', 'Période', 'Avancement', 'Statut'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
-        <tbody>
-          {[...dernier.values()].map((s) => {
-            const p = data.projets.find((x) => x.id === s.projet_id);
-            return (
-              <tr key={s.projet_id}>
-                <td style={S.td}>{p?.nom ?? '—'}</td>
-                <td style={S.td}>{s.trimestre} {s.annee}</td>
-                <td style={S.td}><Barre pct={Number(s.avancement_pct)} /></td>
-                <td style={S.td}><span style={S.miniBadge}>{STATUT_LABELS[s.statut] ?? s.statut}</span></td>
+      {dormants.length > 0 && (
+        <table style={S.table}>
+          <thead><tr>{['Projet dormant', 'Secteur', 'Bailleur', 'Avancement'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+          <tbody>
+            {dormants.map((l) => (
+              <tr key={l.p.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/projets/${l.p.id}`)}>
+                <td style={S.td}><strong>{l.p.code_projet}</strong> — {l.p.nom}</td>
+                <td style={S.td}>{l.p.secteur}</td>
+                <td style={S.td}>{l.p.bailleur ?? '—'}</td>
+                <td style={S.td}><Barre pct={Math.round(l.avancement)} /></td>
               </tr>
-            );
-          })}
-          {dernier.size === 0 && <tr><td style={S.td} colSpan={4}>Aucun rapport.</td></tr>}
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
+// =====================================================================
+// Membres d'entité : mes projets (circuit et suivi)
+// =====================================================================
+function MesProjets({ ctx }: { ctx: Ctx }) {
+  const { data, nav } = ctx;
+  const projets = [...data.projets].sort((a, b) => a.code_projet.localeCompare(b.code_projet));
+  return (
+    <>
+      <SectionTitre right={<Raccourcis nav={nav} />}>Projets de mon entité</SectionTitre>
+      <table style={S.table}>
+        <thead><tr>{['Projet', 'Statut', 'Suivi', 'Décaissement', 'Avancement'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+        <tbody>
+          {projets.map((p) => (
+            <tr key={p.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/projets/${p.id}`)}>
+              <td style={S.td}><strong>{p.code_projet}</strong> — {p.nom}</td>
+              <td style={S.td}>
+                {p.statut_registre === 'Brouillon' && p.soumis
+                  ? <StatutBadge statut="soumis_entite" libelle="Soumis à l'entité" />
+                  : <StatutBadge statut={p.statut_registre} />}
+              </td>
+              <td style={S.td}>{p.statut_registre === 'Actif' && p.etat_suivi ? <StatutBadge statut={p.etat_suivi} /> : '—'}</td>
+              <td style={S.td}><Jauge pct={tauxDecaissement(p.montant_decaisse, p.montant_approuve)} /></td>
+              <td style={S.td}><Barre pct={Math.round(Number(p.avancement_pct))} /></td>
+            </tr>
+          ))}
+          {projets.length === 0 && <tr><td style={S.td} colSpan={5}>Aucun projet pour votre entité.</td></tr>}
         </tbody>
       </table>
     </>
@@ -528,33 +408,38 @@ function BailleurDash({ ctx }: { ctx: Ctx }) {
 }
 
 // =====================================================================
-// Graphiques réactifs (partagés)
+// Graphiques réactifs (partagés) — données issues du périmètre RBAC
 // =====================================================================
-// Chaque profil reçoit le même composant, mais la liste `charts` et le `suffixe`
-// de titre varient. Les données proviennent de `k` (dérivé du dataset scopé RBAC),
-// donc un profil ne voit jamais que son propre périmètre.
-type ChartKey = 'annee' | 'secteur' | 'bailleur' | 'type' | 'province' | 'progression';
+type ChartKey = 'semestres' | 'etats' | 'secteur' | 'bailleur' | 'type' | 'province';
 
-function Graphiques({ k, suffixe, charts, provinceSpan }: { k: KPIs; suffixe: string; charts: ChartKey[]; provinceSpan?: 2 | 3 }) {
-  const { projetsFiltres, suivisScope } = k;
-  const parSecteur = regroupe(projetsFiltres, (p) => p.secteur, () => 1);
-  const secteurCouleur = new Map(projetsFiltres.map((p) => [p.secteur, p.secteur_couleur]));
-  const parBailleur = regroupe(projetsFiltres.filter((p) => p.bailleur), (p) => p.bailleur as string, (p) => enM(Number(p.montant_engage)));
-  const parProvince = regroupe(projetsFiltres, (p) => p.province, () => 1);
-  const parType = regroupe(projetsFiltres.filter((p) => p.type_action), (p) => p.type_action as string, () => 1);
-  const annees = [...new Set([...(projetsFiltres.map((p) => p.annee_declaration).filter(Boolean) as number[]), ...suivisScope.map((s) => s.annee)])].sort();
-  const engageParAn = annees.map((a) => enM(projetsFiltres.filter((p) => p.annee_declaration === a).reduce((s, p) => s + Number(p.montant_engage), 0)));
-  const decaisseParAn = annees.map((a) => enM(suivisScope.filter((s) => s.annee === a).reduce((s, r) => s + Number(r.decaissement_periode), 0)));
-  // Avancement % du dernier rapport, par projet (graphique « Progression » du Référent).
-  const dernierAvanc = new Map(dernierParProjet(suivisScope).map((s) => [s.projet_id, Number(s.avancement_pct)]));
-  const progression = projetsFiltres.map((p) => ({ nom: p.nom, pct: dernierAvanc.get(p.id) ?? 0 }));
+function Graphiques({ ctx, charts }: { ctx: Ctx; charts: ChartKey[] }) {
+  const { k, data } = ctx;
+  const suffixe = resumePerimetre(ctx);
+  const projets = k.lignes.map((l) => l.p);
+  const parSecteur = regroupe(projets, (p) => p.secteur, () => 1);
+  const secteurCouleur = new Map(projets.map((p) => [p.secteur, p.secteur_couleur]));
+  const parBailleur = regroupe(k.lignes.filter((l) => l.p.bailleur), (l) => l.p.bailleur as string, (l) => enM(l.engage));
+  const parProvince = regroupe(projets, (p) => p.province, () => 1);
+  const parType = regroupe(projets.filter((p) => p.type_action), (p) => p.type_action as string, () => 1);
+  // Évolution aux arrêtés, restreinte aux projets répondant aux filtres d'attributs.
+  const filtresAttributs = ctx.f.bailleur || ctx.f.secteur || ctx.f.province || ctx.f.pipeline || ctx.f.recherche;
+  const evo = evolutionSemestres(data, filtresAttributs ? new Set(data.projets.filter((p) =>
+    (!ctx.f.bailleur || p.bailleur === ctx.f.bailleur) && (!ctx.f.secteur || p.secteur_id === ctx.f.secteur)
+    && (!ctx.f.province || p.province === ctx.f.province) && (!ctx.f.pipeline || p.pipeline === ctx.f.pipeline)
+    && (!ctx.f.recherche || p.nom.toLowerCase().includes(ctx.f.recherche.toLowerCase()))).map((p) => p.id)) : null);
 
   const cartes: Record<ChartKey, React.ReactNode> = {
-    annee: (
-      <ChartCard key="annee" titre={`Financement par année (M$) · ${suffixe}`}>
-        <Bar data={{ labels: annees.map(String), datasets: [
-          { label: 'Engagé', data: engageParAn, backgroundColor: '#1A5276' },
-          { label: 'Décaissé', data: decaisseParAn, backgroundColor: '#1E8449' }] }} options={optBar} />
+    semestres: (
+      <ChartCard key="semestres" titre="Comparaison des arrêtés semestriels (M$)" span={2}>
+        <Bar data={{ labels: evo.map((e) => e.label), datasets: [
+          { label: 'Approuvé', data: evo.map((e) => enM(e.approuve)), backgroundColor: '#1A5276' },
+          { label: 'Décaissé (cumul)', data: evo.map((e) => enM(e.decaisse)), backgroundColor: '#1E8449' }] }} options={optBar} />
+      </ChartCard>
+    ),
+    etats: (
+      <ChartCard key="etats" titre="État de suivi aux arrêtés (projets)">
+        <Bar data={{ labels: evo.map((e) => e.label), datasets: ETATS.map((et) => ({
+          label: ETAT_LABEL[et], data: evo.map((e) => e.etats[et]), backgroundColor: ETAT_COULEUR[et] })) }} options={optBarEmpile} />
       </ChartCard>
     ),
     secteur: (
@@ -573,13 +458,8 @@ function Graphiques({ k, suffixe, charts, provinceSpan }: { k: KPIs; suffixe: st
       </ChartCard>
     ),
     province: (
-      <ChartCard key="province" titre={`Projets par province · ${suffixe}`} span={provinceSpan}>
+      <ChartCard key="province" titre={`Projets par province · ${suffixe}`} span={charts.includes('bailleur') ? 3 : 2}>
         <Bar data={{ labels: parProvince.map((d) => d.cle), datasets: [{ label: 'Projets', data: parProvince.map((d) => d.val), backgroundColor: parProvince.map((_, i) => PALETTE[i % PALETTE.length]) }] }} options={optBarH} />
-      </ChartCard>
-    ),
-    progression: (
-      <ChartCard key="progression" titre={`Progression de mes projets (%) · ${suffixe}`} span={2}>
-        <Bar data={{ labels: progression.map((d) => d.nom), datasets: [{ label: 'Avancement', data: progression.map((d) => d.pct), backgroundColor: progression.map((_, i) => PALETTE[i % PALETTE.length]) }] }} options={optBarHpct} />
       </ChartCard>
     ),
   };
@@ -596,51 +476,33 @@ function regroupe<T>(items: T[], cle: (x: T) => string, val: (x: T) => number): 
   return [...m.entries()].map(([cle, val]) => ({ cle, val })).sort((a, b) => b.val - a.val);
 }
 
-// Projets actifs publiés dont le dernier rapport est antérieur au trimestre précédent.
-function projetsSansSuiviRecent(data: Dataset): DatasetProjet[] {
-  const seuil = ord(AN_COURANT, TRIM_COURANT) - 1;
-  const dernier = new Map<string, number>();
-  for (const s of data.suivis) {
-    const o = ord(s.annee, s.trimestre);
-    dernier.set(s.projet_id, Math.max(dernier.get(s.projet_id) ?? 0, o));
-  }
-  return data.projets.filter(
-    (p) => p.pipeline === 'actif_finance' && p.statut_registre === 'Actif' && (dernier.get(p.id) ?? 0) < seuil,
-  );
-}
-
-// Projets « en retard » (BLOC 3) : date de fin dépassée, non clôturés, non prolongés (rouge).
-function projetsEnRetard(data: Dataset): DatasetProjet[] {
-  return data.projets.filter((p) => estEnRetard(p.date_fin_prevue, p.statut_projet, p.prolonge));
-}
-
+// Variation du cumul décaissé par rapport à l'arrêté précédent (semestre clos uniquement).
 function variationDecaisse(ctx: Ctx): string | undefined {
-  const { data, f } = ctx;
-  if (!f.annee) return undefined;
-  const ids = new Set(ctx.k.projetsFiltres.map((p) => p.id));
-  const prev = decaisseAnnee(data.suivis, ids, f.annee - 1);
-  const cur = decaisseAnnee(data.suivis, ids, f.annee);
-  if (prev === 0) return '— (pas de N-1)';
-  const pct = Math.round(((cur - prev) / prev) * 100);
-  return `${pct >= 0 ? '↑ +' : '↓ '}${pct}% vs ${f.annee - 1}`;
+  const { k, data } = ctx;
+  if (!k.fige || !k.cible) return undefined;
+  const prec = k.cible.semestre === 2 ? { annee: k.cible.annee, semestre: 1 } : { annee: k.cible.annee - 1, semestre: 2 };
+  const inst = data.instantanes.filter((i) => i.annee === prec.annee && i.semestre === prec.semestre && k.ids.has(i.projet_id));
+  const avant = inst.reduce((s, i) => s + Number(i.montant_decaisse), 0);
+  if (inst.length === 0 || avant === 0) return `— (pas d'arrêté ${libS(prec.annee, prec.semestre)})`;
+  const pct = Math.round(((k.totalDecaisse - avant) / avant) * 100);
+  return `${pct >= 0 ? '↑ +' : '↓ '}${pct}% vs ${libS(prec.annee, prec.semestre)}`;
 }
 
 function construireTags(f: Filtres, secteurs: { id: number; nom: string }[]) {
   const t: { key: keyof Filtres; label: string; reset: unknown }[] = [];
   if (f.annee) t.push({ key: 'annee', label: String(f.annee), reset: null });
-  if (f.trimestre) t.push({ key: 'trimestre', label: f.trimestre, reset: null });
+  if (f.semestre) t.push({ key: 'semestre', label: `S${f.semestre}`, reset: null });
   if (f.secteur) t.push({ key: 'secteur', label: secteurs.find((s) => s.id === f.secteur)?.nom ?? 'Secteur', reset: null });
   if (f.bailleur) t.push({ key: 'bailleur', label: f.bailleur, reset: null });
   if (f.province) t.push({ key: 'province', label: f.province, reset: null });
   if (f.pipeline) t.push({ key: 'pipeline', label: PIPELINE_LABEL[f.pipeline], reset: null });
-  if (f.statut) t.push({ key: 'statut', label: f.statut, reset: null });
   if (f.recherche) t.push({ key: 'recherche', label: `« ${f.recherche} »`, reset: '' });
   return t;
 }
 
 function resumePerimetre(ctx: Ctx): string {
   const { f, secteurs } = ctx;
-  const parts = [f.annee && String(f.annee), f.trimestre, f.secteur && secteurs.find((s) => s.id === f.secteur)?.nom, f.bailleur, f.province].filter(Boolean);
+  const parts = [f.annee && (f.semestre ? libS(f.annee, f.semestre) : String(f.annee)), f.secteur && secteurs.find((s) => s.id === f.secteur)?.nom, f.bailleur, f.province].filter(Boolean);
   return parts.length ? parts.join(' · ') : 'Vue globale';
 }
 
@@ -649,13 +511,18 @@ function resumePerimetre(ctx: Ctx): string {
 // =====================================================================
 function FiltresBar({ ctx, masquerBailleur }: { ctx: Ctx; masquerBailleur: boolean }) {
   const { data, f, set, secteurs } = ctx;
-  const annees = [...new Set(data.projets.map((p) => p.annee_declaration).filter(Boolean))].sort() as number[];
+  const annees = [...new Set([
+    ...data.instantanes.map((i) => i.annee),
+    ...data.actualisations.map((a) => a.annee),
+    SEM_COURANT.annee,
+  ])].sort();
   const bailleurs = [...new Set(data.projets.map((p) => p.bailleur).filter(Boolean))] as string[];
   const provinces = [...new Set(data.projets.map((p) => p.province))].sort();
   return (
     <div style={S.filtres}>
       <Sel label="Année" value={f.annee ?? ''} onChange={(v) => set('annee', v ? Number(v) : null)} options={annees.map((a) => ({ value: String(a), label: String(a) }))} />
-      <Sel label="Trimestre" value={f.trimestre ?? ''} onChange={(v) => set('trimestre', v || null)} options={['T1', 'T2', 'T3', 'T4'].map((t) => ({ value: t, label: t }))} />
+      <Sel label="Semestre" value={f.semestre ?? ''} onChange={(v) => set('semestre', v ? (Number(v) as 1 | 2) : null)}
+        options={[{ value: '1', label: 'S1 (janv.–juin)' }, { value: '2', label: 'S2 (juil.–déc.)' }]} />
       <Sel label="Secteur" value={f.secteur ?? ''} onChange={(v) => set('secteur', v ? Number(v) : null)} options={secteurs.map((s) => ({ value: String(s.id), label: s.nom }))} />
       {!masquerBailleur && <Sel label="Bailleur" value={f.bailleur ?? ''} onChange={(v) => set('bailleur', v || null)} options={bailleurs.map((b) => ({ value: b, label: b }))} />}
       <Sel label="Province" value={f.province ?? ''} onChange={(v) => set('province', v || null)} options={provinces.map((p) => ({ value: p, label: p }))} />
@@ -683,7 +550,7 @@ function Sel({ label, value, onChange, options }: { label: string; value: string
 function ExportBoutons({ ctx }: { ctx: Ctx }) {
   const exporterCsv = () => {
     const cols = ['code_projet', 'nom', 'secteur', 'bailleur', 'province', 'pipeline', 'statut_registre', 'montant_engage', 'montant_decaisse'];
-    const lignes = [cols.join(';'), ...ctx.k.projetsFiltres.map((p) => cols.map((c) => `"${String((p as unknown as Record<string, unknown>)[c] ?? '').replace(/"/g, '""')}"`).join(';'))];
+    const lignes = [cols.join(';'), ...ctx.k.lignes.map(({ p }) => cols.map((c) => `"${String((p as unknown as Record<string, unknown>)[c] ?? '').replace(/"/g, '""')}"`).join(';'))];
     const blob = new Blob(['﻿' + lignes.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -747,19 +614,8 @@ function Barre({ pct, libelle }: { pct: number; libelle?: string }) {
     </div>
   );
 }
-function Synth({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div>
-      <div style={{ fontSize: 11, color: 'rgba(255,255,255,0.85)', fontWeight: 500 }}>{label}</div>
-      <div style={{ fontSize: 20, fontWeight: 700, color: '#fff', fontVariantNumeric: 'tabular-nums' }}>{value}</div>
-    </div>
-  );
-}
 function Vide() {
   return <div style={S.vide}>Aucun projet ne correspond aux filtres sélectionnés.</div>;
-}
-function LienBouton({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
-  return <button style={S.lien} onClick={onClick}>{children}</button>;
 }
 function ChartCard({ titre, large, span, children }: { titre: string; large?: boolean; span?: 2 | 3; children: React.ReactNode }) {
   const cls = span === 3 ? ' chart-span3' : span === 2 ? ' chart-span2' : '';
@@ -794,7 +650,7 @@ function Kpi({ label, value, color, bg, sous, onClick }: { label: string; value:
 
 const optBar: ChartOptions<'bar'> = { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } }, scales: { y: { beginAtZero: true } } };
 const optBarH: ChartOptions<'bar'> = { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } };
-const optBarHpct: ChartOptions<'bar'> = { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, max: 100, ticks: { callback: (v) => `${v}%` } } } };
+const optBarEmpile: ChartOptions<'bar'> = { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } }, scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } } };
 const optDoughnut: ChartOptions<'doughnut'> = { responsive: true, maintainAspectRatio: false, cutout: '58%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } } };
 
 const S: Record<string, React.CSSProperties> = {

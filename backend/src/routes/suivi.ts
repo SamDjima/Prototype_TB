@@ -147,7 +147,7 @@ suiviRouter.get('/a-traiter', authenticate, async (req, res) => {
   }
   const rows = await query(
     `SELECT ${COLONNES_LISTE} ${JOINTURES_LISTE} WHERE ${conds.join(' OR ')} ORDER BY m.modifie_le DESC`,
-    [user.id],
+    conds.some((c) => c.includes('$1')) ? [user.id] : [],
   );
   res.json({ mises_a_jour: rows });
 });

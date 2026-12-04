@@ -155,19 +155,8 @@ export interface InstantaneProjet {
   corrige: boolean;
 }
 
-export interface SuiviHisto {
-  id: string;
-  annee: number;
-  trimestre: string;
-  statut: string;
-  decaissement_periode: string;
-  decaissement_cumule: string;
-  avancement_pct: string;
-  co2_evite_tco2: string | null;
-  beneficiaires_directs: number | null;
-}
-
-// Jeu de données complet (scopé RBAC) pour le calcul réactif des KPIs/graphiques (briefing §6).
+// Jeu de données du tableau de bord (périmètre RBAC). Les KPI ne comptent que les projets actifs.
+export type EtatSuivi = 'a_jour' | 'a_actualiser' | 'dormant';
 export interface DatasetProjet {
   id: string;
   code_projet: string;
@@ -179,36 +168,58 @@ export interface DatasetProjet {
   secteur_id: number;
   bailleur_id: number | null;
   localisation_id: number;
+  institution_id: string;
   annee_declaration: number | null;
   montant_engage: string;
   montant_approuve: string;
   montant_decaisse: string;
+  avancement_pct: string;
+  co2_evite_tco2: string;
+  superficie_ha: string;
+  beneficiaires_directs: number;
+  beneficiaires_femmes: number;
   est_fvc: boolean;
   est_redd: boolean;
-  referent_id: string | null;
-  institution_id: string;
+  nno_requise: boolean;
+  nno_validee: boolean;
+  nno_fournie: boolean;
+  soumis: boolean;
+  date_publication: string | null;
+  date_fin_prevue: string | null;
+  prolonge: boolean;
   secteur: string;
   secteur_couleur: string;
   bailleur: string | null;
   province: string;
-  date_fin_prevue: string | null;
-  prolonge: boolean;
+  etat_suivi: EtatSuivi | null;
 }
-export interface DatasetSuivi {
+// Mise à jour validée (actualisation), rattachée au semestre de sa validation DSO.
+export interface DatasetActualisation {
+  projet_id: string;
+  id: string;
+  date_validation: string;
+  annee: number;
+  semestre: number;
+}
+export interface DatasetInstantane {
   projet_id: string;
   annee: number;
-  trimestre: string;
-  statut: string;
-  decaissement_periode: string;
-  decaissement_cumule: string;
+  semestre: number;
+  etat: EtatSuivi;
+  nb_maj_validees: number;
+  montant_engage: string;
+  montant_approuve: string;
+  montant_decaisse: string;
   avancement_pct: string;
-  co2_evite_tco2: string | null;
-  superficie_ha: string | null;
-  beneficiaires_directs: number | null;
+  co2_evite_tco2: string;
+  superficie_ha: string;
+  beneficiaires_directs: number;
 }
 export interface Dataset {
   projets: DatasetProjet[];
-  suivis: DatasetSuivi[];
+  actualisations: DatasetActualisation[];
+  instantanes: DatasetInstantane[];
+  entites: { candidates: number; accreditees: number };
 }
 
 export interface NouveauProjet {
@@ -250,6 +261,8 @@ export const projetsApi = {
   liste: () => api.get<{ projets: ProjetListe[]; count: number }>('/projets').then((r) => r.data),
   kpi: () => api.get<{ kpi: Kpi }>('/projets/kpi').then((r) => r.data.kpi),
   dataset: () => api.get<Dataset>('/projets/dataset').then((r) => r.data),
+  aTraiter: () =>
+    api.get<{ projets: (ProjetListe & { motif_rejet: string | null })[] }>('/projets/a-traiter').then((r) => r.data.projets),
   fiche: (id: string) =>
     api
       .get<{ projet: ProjetDetail; mises_a_jour: MajProjet[]; instantanes: InstantaneProjet[]; membre_entite: boolean }>(`/projets/${id}`)
