@@ -10,13 +10,16 @@ adminRouter.get('/stats', authenticate, requirePermission('admin:dashboard'), as
   res.json({ stats });
 });
 
-// GET /api/admin/alertes — projets actifs sans suivi récent (vue v_projets_sans_suivi).
+// GET /api/admin/alertes — projets à actualiser ou dormants (§7.5, vue v_projets_etat_suivi).
 adminRouter.get('/alertes', authenticate, requirePermission('admin:dashboard'), async (_req, res) => {
   const rows = await query(
-    `SELECT v.*, b.nom AS bailleur_nom
-       FROM v_projets_sans_suivi v
+    `SELECT v.projet_id AS id, v.code_projet, v.nom, v.etat, v.derniere_validation,
+            v.dernier_arrete_annee, v.dernier_arrete_semestre, b.nom AS bailleur_nom, i.nom AS institution_nom
+       FROM v_projets_etat_suivi v
        LEFT JOIN bailleurs b ON b.id = v.bailleur_id
-      ORDER BY v.dernier_suivi_le NULLS FIRST`,
+       LEFT JOIN institutions i ON i.id = v.institution_id
+      WHERE v.etat IN ('a_actualiser', 'dormant')
+      ORDER BY v.etat DESC, v.derniere_validation NULLS FIRST`,
   );
   res.json({ alertes: rows, count: rows.length });
 });

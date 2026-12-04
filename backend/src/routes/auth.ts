@@ -19,6 +19,7 @@ interface UserRow {
   nom: string;
   prenom: string;
   fonction: string | null;
+  qualite: string | null;
   institution_id: string | null;
   bailleur_id: number | null;
   mot_de_passe_hash: string;
@@ -35,7 +36,7 @@ authRouter.post('/login', async (req, res) => {
   const { email, motDePasse } = parsed.data;
 
   const rows = await query<UserRow>(
-    `SELECT id, email, role, nom, prenom, fonction, institution_id, bailleur_id, mot_de_passe_hash, actif
+    `SELECT id, email, role, nom, prenom, fonction, qualite, institution_id, bailleur_id, mot_de_passe_hash, actif
        FROM utilisateurs
       WHERE lower(email) = lower($1)
       LIMIT 1`,
@@ -72,6 +73,7 @@ authRouter.post('/login', async (req, res) => {
     user: {
       ...authUser,
       fonction: user.fonction,
+      qualite: user.qualite,
       badge: RBAC[user.role].badge,
       description: RBAC[user.role].description,
       permissions: permissionsFor(user.role),
@@ -79,23 +81,33 @@ authRouter.post('/login', async (req, res) => {
   });
 });
 
-// GET /api/auth/me — profil courant + permissions
+// GET /api/auth/me — profil courant + permissions, relus en base (un compte désactivé
+// ou dont le rôle a changé ne conserve pas les droits de son jeton).
 authRouter.get('/me', authenticate, async (req, res) => {
-  const u = req.user!;
   const rows = await query<UserRow>(
-    `SELECT id, email, role, nom, prenom, fonction, institution_id, bailleur_id FROM utilisateurs WHERE id = $1`,
-    [u.id],
+    `SELECT id, email, role, nom, prenom, fonction, qualite, institution_id, bailleur_id, actif
+       FROM utilisateurs WHERE id = $1`,
+    [req.user!.id],
   );
-  const user = rows[0] ?? u;
+  const user = rows[0];
+  if (!user || !user.actif) {
+    res.status(401).json({ error: 'Session invalide.' });
+    return;
+  }
   res.json({
     user: {
-      ...u,
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      nom: user.nom,
+      prenom: user.prenom,
       institution_id: user.institution_id ?? null,
       bailleur_id: user.bailleur_id ?? null,
-      fonction: (user as UserRow).fonction ?? null,
-      badge: RBAC[u.role].badge,
-      description: RBAC[u.role].description,
-      permissions: permissionsFor(u.role),
+      fonction: user.fonction ?? null,
+      qualite: user.qualite ?? null,
+      badge: RBAC[user.role].badge,
+      description: RBAC[user.role].description,
+      permissions: permissionsFor(user.role),
     },
   });
 });

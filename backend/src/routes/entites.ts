@@ -47,18 +47,24 @@ const gererUpload =
 entitesRouter.get('/', authenticate, async (req, res) => {
   const user = req.user!;
   const peutTout = hasPermission(user.role, 'entite:manage');
-  const cols = `id, nom, type, categorie, statut, statut_membre_agadev, statut_accreditee,
-                logo_url, ministere_tutelle`;
+  // nb_membres : déclarants / validateurs actifs (avertissement si l'entité n'en a aucun).
+  const cols = `i.id, i.nom, i.type, i.categorie, i.statut, i.statut_membre_agadev, i.statut_accreditee,
+                i.candidate_accreditation, i.lecture_sectorielle, i.logo_url, i.ministere_tutelle,
+                (SELECT count(*) FROM utilisateurs u
+                  WHERE u.institution_id = i.id AND u.actif AND u.role IN ('declarant', 'validateur'))::int AS nb_membres,
+                (SELECT count(*) FROM projets p WHERE p.institution_id = i.id)::int AS nb_projets,
+                COALESCE((SELECT array_agg(s.secteur_id ORDER BY s.secteur_id) FROM institution_secteurs s
+                           WHERE s.institution_id = i.id), '{}') AS secteurs_lecture`;
   if (peutTout) {
-    const rows = await query(`SELECT ${cols} FROM institutions ORDER BY nom`);
+    const rows = await query(`SELECT ${cols} FROM institutions i ORDER BY i.nom`);
     res.json({ entites: rows, count: rows.length });
     return;
   }
   // Restreint à l'entité de rattachement de l'utilisateur.
   const rows = await query(
-    `SELECT ${cols} FROM institutions
-       WHERE id = (SELECT institution_id FROM utilisateurs WHERE id = $1)
-       ORDER BY nom`,
+    `SELECT ${cols} FROM institutions i
+       WHERE i.id = (SELECT institution_id FROM utilisateurs WHERE id = $1)
+       ORDER BY i.nom`,
     [user.id],
   );
   res.json({ entites: rows, count: rows.length });
@@ -288,15 +294,24 @@ entitesRouter.post('/:id/statut', authenticate, requirePermission('entite:valida
   }
 });
 
-// POST /api/entites/:id/validation — DSO valide/retire « membre permanent » et/ou « accréditée ».
+// POST /api/entites/:id/validation — DSO : « membre permanent », « candidate à l'accréditation »,
+// « accréditée ». Candidate et accréditée sont exclusifs : accréditer retire la candidature.
 const validationSchema = z.object({
   membre: z.boolean().optional(),
+  candidate: z.boolean().optional(),
   accreditee: z.boolean().optional(),
 });
 entitesRouter.post('/:id/validation', authenticate, requirePermission('entite:validate'), async (req, res) => {
   const parsed = validationSchema.safeParse(req.body);
-  if (!parsed.success || (parsed.data.membre === undefined && parsed.data.accreditee === undefined)) {
-    res.status(400).json({ error: 'Indiquez « membre » et/ou « accreditee » (booléen).' });
+  if (
+    !parsed.success ||
+    (parsed.data.membre === undefined && parsed.data.accreditee === undefined && parsed.data.candidate === undefined)
+  ) {
+    res.status(400).json({ error: 'Indiquez « membre », « candidate » et/ou « accreditee » (booléen).' });
+    return;
+  }
+  if (parsed.data.candidate && parsed.data.accreditee) {
+    res.status(400).json({ error: 'Une entité ne peut pas être à la fois candidate et accréditée.' });
     return;
   }
   const sets: string[] = [];
@@ -310,6 +325,13 @@ entitesRouter.post('/:id/validation', authenticate, requirePermission('entite:va
     params.push(parsed.data.accreditee);
     sets.push(`statut_accreditee = $${params.length}`);
     sets.push(`date_accreditation = ${parsed.data.accreditee ? 'CURRENT_DATE' : 'NULL'}`);
+    if (parsed.data.accreditee) sets.push('candidate_accreditation = FALSE', 'date_candidature = NULL');
+  }
+  if (parsed.data.candidate !== undefined) {
+    params.push(parsed.data.candidate);
+    sets.push(`candidate_accreditation = $${params.length}`);
+    sets.push(`date_candidature = ${parsed.data.candidate ? 'CURRENT_DATE' : 'NULL'}`);
+    if (parsed.data.candidate) sets.push('statut_accreditee = FALSE', 'date_accreditation = NULL');
   }
   params.push(req.params.id);
 
@@ -318,7 +340,7 @@ entitesRouter.post('/:id/validation', authenticate, requirePermission('entite:va
     await client.query('BEGIN');
     const { rows } = await client.query(
       `UPDATE institutions SET ${sets.join(', ')} WHERE id = $${params.length}
-       RETURNING id, nom, statut_membre_agadev, statut_accreditee`,
+       RETURNING id, nom, statut_membre_agadev, statut_accreditee, candidate_accreditation`,
       params,
     );
     if (!rows[0]) {
@@ -333,6 +355,7 @@ entitesRouter.post('/:id/validation', authenticate, requirePermission('entite:va
       utilisateurId: req.user!.id,
       details: {
         membre: parsed.data.membre ?? null,
+        candidate: parsed.data.candidate ?? null,
         accreditee: parsed.data.accreditee ?? null,
       },
     });
@@ -342,6 +365,54 @@ entitesRouter.post('/:id/validation', authenticate, requirePermission('entite:va
     await client.query('ROLLBACK');
     console.error('[entites] Échec validation :', err);
     res.status(500).json({ error: 'Échec de la validation.' });
+  } finally {
+    client.release();
+  }
+});
+
+// PUT /api/entites/:id/lecture-sectorielle — option §5.1 (DSO / Admin) : l'entité lit tous
+// les projets actifs des secteurs choisis, sans aucun droit de validation.
+const lectureSchema = z.object({
+  active: z.boolean(),
+  secteur_ids: z.array(z.number().int().positive()).max(50).default([]),
+});
+entitesRouter.put('/:id/lecture-sectorielle', authenticate, requirePermission('entite:validate'), async (req, res) => {
+  const parsed = lectureSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Données invalides.', details: parsed.error.flatten() });
+    return;
+  }
+  const { active, secteur_ids } = parsed.data;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const r = await client.query(`UPDATE institutions SET lecture_sectorielle = $1 WHERE id = $2 RETURNING id`, [active, req.params.id]);
+    if (r.rowCount === 0) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ error: 'Entité introuvable.' });
+      return;
+    }
+    await client.query(`DELETE FROM institution_secteurs WHERE institution_id = $1`, [req.params.id]);
+    if (active && secteur_ids.length > 0) {
+      await client.query(
+        `INSERT INTO institution_secteurs (institution_id, secteur_id) SELECT $1, unnest($2::int[])`,
+        [req.params.id, secteur_ids],
+      );
+    }
+    await journaliser(client, {
+      table: 'institutions', enregistrementId: String(req.params.id), action: 'MODIFICATION', utilisateurId: req.user!.id,
+      details: { lecture_sectorielle: active, secteur_ids: active ? secteur_ids : [] },
+    });
+    await client.query('COMMIT');
+    res.json({ entite: { id: req.params.id, lecture_sectorielle: active, secteurs_lecture: active ? secteur_ids : [] } });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    if ((err as { code?: string }).code === '23503') {
+      res.status(400).json({ error: 'Secteur inconnu.' });
+      return;
+    }
+    console.error('[entites] Échec lecture sectorielle :', err);
+    res.status(500).json({ error: 'Échec de la mise à jour.' });
   } finally {
     client.release();
   }

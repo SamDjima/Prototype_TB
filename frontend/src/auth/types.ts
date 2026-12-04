@@ -1,20 +1,32 @@
-// Miroir de backend/src/rbac.ts — 6 rôles (« charge_suivi » supprimé).
+// Miroir de backend/src/rbac.ts — 7 profils (Feuille de route BIS §5 et §8).
+// Toute modification est reportée dans le même commit des deux côtés.
+// Les permissions effectives sont renvoyées par l'API à la connexion ; ce fichier
+// ne sert qu'au typage et aux libellés. Le contrôle réel reste côté serveur.
 export type Role =
   | 'admin'
   | 'dg'
   | 'dso'
-  | 'point_focal'
-  | 'referent'
-  | 'bailleur';
+  | 'declarant'
+  | 'validateur'
+  | 'bailleur'
+  | 'consultation';
+
+export const ROLES: Role[] = ['admin', 'dg', 'dso', 'declarant', 'validateur', 'bailleur', 'consultation'];
+export const ROLES_ENTITE: Role[] = ['declarant', 'validateur'];
 
 export const ROLE_LABELS: Record<Role, string> = {
-  admin: 'Super Administrateur',
-  dg: 'Directeur Général',
-  dso: 'DSO · Cellule AGADEV',
-  point_focal: 'Point Focal Climat',
-  referent: 'Référent projet',
-  bailleur: 'Bailleur FVC',
+  admin: 'Administrateur',
+  dg: 'DG AND',
+  dso: 'DSO · AND / AGADEV',
+  declarant: 'Déclarant',
+  validateur: 'Validateur',
+  bailleur: 'Bailleur',
+  consultation: 'Consultation',
 };
+
+// Qualité d'un membre d'entité (§5.1) — libellé, sans effet sur les droits.
+export const QUALITES = ['Point focal', 'Référent projet', 'Technique', 'Opérationnel'] as const;
+export type Qualite = (typeof QUALITES)[number];
 
 export type Permission =
   | 'dashboard:read'
@@ -22,6 +34,9 @@ export type Permission =
   | 'registre:read:all'
   | 'registre:read:own'
   | 'registre:read:bailleur'
+  | 'registre:read:public'
+  | 'registre:export'
+  | 'bilan:read'
   | 'entite:create'
   | 'entite:manage'
   | 'entite:edit:own'
@@ -33,15 +48,17 @@ export type Permission =
   | 'projet:edit:dates'
   | 'projet:delete'
   | 'suivi:create'
-  | 'suivi:validate:pf'
+  | 'suivi:validate:entite'
   | 'suivi:validate:dso'
+  | 'instantane:correct'
+  | 'nno:deposit'
+  | 'nno:manage'
   | 'admin:users'
   | 'admin:system'
   | 'admin:dashboard'
   | 'admin:entites'
   | 'referentiel:manage'
-  | 'correspondance:manage'
-  | 'nno:manage';
+  | 'correspondance:manage';
 
 export interface AuthenticatedUser {
   id: string;
@@ -50,6 +67,7 @@ export interface AuthenticatedUser {
   nom: string;
   prenom: string;
   fonction?: string | null;
+  qualite?: Qualite | null;
   institution_id?: string | null;
   bailleur_id?: number | null;
   badge: string;

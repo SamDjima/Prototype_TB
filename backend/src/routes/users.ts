@@ -4,11 +4,43 @@ import { z } from 'zod';
 import { pool, query } from '../db.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
 import { journaliser } from '../audit.js';
-import { ROLES } from '../rbac.js';
+import { ROLES, ROLES_ENTITE, type Role } from '../rbac.js';
+import type { PoolClient } from 'pg';
 
 export const usersRouter = Router();
 
 const roleEnum = z.enum(ROLES as [string, ...string[]]);
+// Qualité affichée (§5.1) : libellé sans effet sur les droits.
+const qualiteEnum = z.enum(['Point focal', 'Référent projet', 'Technique', 'Opérationnel']);
+
+// Déclarants et validateurs appartiennent obligatoirement à une entité (§5.1).
+function rattachementValide(role: string, institutionId: string | null | undefined): boolean {
+  return !ROLES_ENTITE.includes(role as Role) || !!institutionId;
+}
+
+// Règle « au moins un membre par entité » (décision du 04/12/2026) : on ne peut pas retirer
+// le dernier déclarant / validateur actif d'une entité qui porte des projets.
+async function retireDernierMembre(
+  client: PoolClient,
+  userId: string,
+  futur: { role: string; actif: boolean; institution_id: string | null } | null,
+): Promise<string | null> {
+  const cur = await client.query(`SELECT role, actif, institution_id FROM utilisateurs WHERE id = $1`, [userId]);
+  const u = cur.rows[0];
+  if (!u || !u.actif || !u.institution_id || !ROLES_ENTITE.includes(u.role)) return null;
+  const resteMembre = futur && futur.actif && futur.institution_id === u.institution_id && ROLES_ENTITE.includes(futur.role as Role);
+  if (resteMembre) return null;
+  const r = await client.query(
+    `SELECT (SELECT count(*) FROM utilisateurs
+              WHERE institution_id = $1 AND actif AND role IN ('declarant', 'validateur') AND id <> $2)::int AS autres,
+            (SELECT count(*) FROM projets WHERE institution_id = $1)::int AS projets`,
+    [u.institution_id, userId],
+  );
+  if (r.rows[0].autres === 0 && r.rows[0].projets > 0) {
+    return 'Ce compte est le dernier déclarant / validateur actif d’une entité qui porte des projets : désignez d’abord un autre membre.';
+  }
+  return null;
+}
 
 // Cohérence du lien bailleur (contrainte chk_bailleur_lien).
 function lienBailleurValide(role: string, bailleurId: number | null | undefined): boolean {
@@ -18,7 +50,7 @@ function lienBailleurValide(role: string, bailleurId: number | null | undefined)
 // GET /api/users — liste des comptes.
 usersRouter.get('/', authenticate, requirePermission('admin:users'), async (_req, res) => {
   const rows = await query(
-    `SELECT u.id, u.nom, u.prenom, u.email, u.role, u.fonction, u.actif,
+    `SELECT u.id, u.nom, u.prenom, u.email, u.role, u.qualite, u.fonction, u.actif,
             u.derniere_connexion, u.institution_id, u.bailleur_id,
             i.nom AS institution_nom, b.nom AS bailleur_nom
        FROM utilisateurs u
@@ -45,6 +77,7 @@ const createSchema = z.object({
   prenom: z.string().min(1).max(80),
   email: z.string().email().max(160),
   role: roleEnum,
+  qualite: qualiteEnum.nullable().optional(),
   fonction: z.string().max(120).optional(),
   institution_id: z.string().uuid().nullable().optional(),
   bailleur_id: z.number().int().positive().nullable().optional(),
@@ -63,14 +96,18 @@ usersRouter.post('/', authenticate, requirePermission('admin:users'), async (req
     res.status(400).json({ error: 'Le rôle « bailleur » exige un bailleur lié (et inversement).' });
     return;
   }
+  if (!rattachementValide(d.role, d.institution_id)) {
+    res.status(400).json({ error: 'Un déclarant ou un validateur doit être rattaché à une entité.' });
+    return;
+  }
   const hash = await bcrypt.hash(d.motDePasse, 10);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const { rows } = await client.query(
-      `INSERT INTO utilisateurs (nom, prenom, email, mot_de_passe_hash, role, fonction, institution_id, bailleur_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id, email`,
-      [d.nom, d.prenom, d.email, hash, d.role, d.fonction ?? null, d.institution_id ?? null, d.bailleur_id ?? null],
+      `INSERT INTO utilisateurs (nom, prenom, email, mot_de_passe_hash, role, qualite, fonction, institution_id, bailleur_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, email`,
+      [d.nom, d.prenom, d.email, hash, d.role, d.qualite ?? null, d.fonction ?? null, d.institution_id ?? null, d.bailleur_id ?? null],
     );
     await journaliser(client, {
       table: 'utilisateurs',
@@ -96,6 +133,7 @@ usersRouter.post('/', authenticate, requirePermission('admin:users'), async (req
 
 const updateSchema = z.object({
   role: roleEnum.optional(),
+  qualite: qualiteEnum.nullable().optional(),
   fonction: z.string().max(120).nullable().optional(),
   actif: z.boolean().optional(),
   institution_id: z.string().uuid().nullable().optional(),
@@ -112,7 +150,10 @@ usersRouter.put('/:id', authenticate, requirePermission('admin:users'), async (r
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const cur = await client.query(`SELECT role, bailleur_id FROM utilisateurs WHERE id = $1 FOR UPDATE`, [req.params.id]);
+    const cur = await client.query(
+      `SELECT role, bailleur_id, institution_id, actif, qualite FROM utilisateurs WHERE id = $1 FOR UPDATE`,
+      [req.params.id],
+    );
     if (cur.rowCount === 0) {
       await client.query('ROLLBACK');
       res.status(404).json({ error: 'Compte introuvable.' });
@@ -126,21 +167,37 @@ usersRouter.put('/:id', authenticate, requirePermission('admin:users'), async (r
       res.status(400).json({ error: 'Le rôle « bailleur » exige un bailleur lié (et inversement).' });
       return;
     }
+    // Rattachement conservé s'il n'est pas fourni (corrige l'effacement involontaire de l'entité).
+    const institutionId = d.institution_id !== undefined ? d.institution_id : cur.rows[0].institution_id;
+    const actif = d.actif ?? cur.rows[0].actif;
+    if (!rattachementValide(role, institutionId)) {
+      await client.query('ROLLBACK');
+      res.status(400).json({ error: 'Un déclarant ou un validateur doit être rattaché à une entité.' });
+      return;
+    }
+    const blocage = await retireDernierMembre(client, String(req.params.id), { role, actif, institution_id: institutionId });
+    if (blocage) {
+      await client.query('ROLLBACK');
+      res.status(409).json({ error: blocage });
+      return;
+    }
     const { rows } = await client.query(
       `UPDATE utilisateurs
           SET role = $1,
               fonction = COALESCE($2, fonction),
-              actif = COALESCE($3, actif),
+              actif = $3,
               institution_id = $4,
-              bailleur_id = $5
-        WHERE id = $6
+              bailleur_id = $5,
+              qualite = $6
+        WHERE id = $7
         RETURNING id, role, actif`,
       [
         role,
         d.fonction ?? null,
-        d.actif ?? null,
-        d.institution_id !== undefined ? d.institution_id : null,
+        actif,
+        institutionId,
         bailleurId,
+        d.qualite !== undefined ? d.qualite : cur.rows[0].qualite,
         req.params.id,
       ],
     );
@@ -149,7 +206,7 @@ usersRouter.put('/:id', authenticate, requirePermission('admin:users'), async (r
       enregistrementId: String(req.params.id),
       action: 'MODIFICATION',
       utilisateurId: req.user!.id,
-      details: { role, actif: rows[0].actif },
+      details: { role, actif: rows[0].actif, institution_id: institutionId },
     });
     await client.query('COMMIT');
     res.json({ utilisateur: rows[0] });
@@ -191,6 +248,12 @@ usersRouter.delete('/:id', authenticate, requirePermission('admin:users'), async
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const blocage = await retireDernierMembre(client, String(req.params.id), null);
+    if (blocage) {
+      await client.query('ROLLBACK');
+      res.status(409).json({ error: blocage });
+      return;
+    }
     const rows = await client.query(`DELETE FROM utilisateurs WHERE id = $1 RETURNING email`, [req.params.id]);
     if (rows.rowCount === 0) {
       await client.query('ROLLBACK');

@@ -14,9 +14,10 @@ export interface Alerte {
   id: string;
   code_projet: string;
   nom: string;
-  nb_suivis: number;
-  dernier_suivi_le: string | null;
+  etat: 'a_actualiser' | 'dormant';
+  derniere_validation: string | null;
   bailleur_nom: string | null;
+  institution_nom: string | null;
 }
 
 export interface AuditEntree {
@@ -39,6 +40,7 @@ export interface Utilisateur {
   prenom: string;
   email: string;
   role: string;
+  qualite: string | null;
   fonction: string | null;
   actif: boolean;
   derniere_connexion: string | null;
@@ -53,6 +55,7 @@ export interface NouvelUtilisateur {
   prenom: string;
   email: string;
   role: string;
+  qualite?: string | null;
   fonction?: string;
   institution_id?: string | null;
   bailleur_id?: number | null;
@@ -92,7 +95,7 @@ export const adminApi = {
   // Utilisateurs
   users: () => api.get<{ utilisateurs: Utilisateur[] }>('/users').then((r) => r.data.utilisateurs),
   creerUser: (u: NouvelUtilisateur) => api.post('/users', u).then((r) => r.data),
-  majUser: (id: string, body: Partial<Pick<Utilisateur, 'role' | 'fonction' | 'actif'>>) =>
+  majUser: (id: string, body: Partial<Pick<Utilisateur, 'role' | 'qualite' | 'fonction' | 'actif' | 'institution_id'>>) =>
     api.put(`/users/${id}`, body).then((r) => r.data),
   resetMdp: (id: string, motDePasse: string) =>
     api.post(`/users/${id}/reset-password`, { motDePasse }).then((r) => r.data),

@@ -176,8 +176,8 @@ export function DashboardPage() {
           {role === 'admin' && <AdminDash ctx={ctx} />}
           {role === 'dso' && <DsoDash ctx={ctx} />}
           {role === 'dg' && <DgDash ctx={ctx} />}
-          {role === 'point_focal' && <PfDash ctx={ctx} />}
-          {role === 'referent' && <ReferentDash ctx={ctx} />}
+          {role === 'validateur' && <PfDash ctx={ctx} />}
+          {role === 'declarant' && <ReferentDash ctx={ctx} />}
           {role === 'bailleur' && <BailleurDash ctx={ctx} />}
         </>
       )}

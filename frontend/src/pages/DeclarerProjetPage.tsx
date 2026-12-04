@@ -39,9 +39,9 @@ function creerFormulaireNeuf(reference: DonneesReference, u: AuthenticatedUser |
     resultats_attendus: '',
     recommandations: '',
     sources_biblio: '',
-    referent_nom: (u?.role === 'referent' || u?.role === 'point_focal') && u ? `${u.prenom} ${u.nom}`.trim() : '',
+    referent_nom: (u?.role === 'declarant' || u?.role === 'validateur') && u ? `${u.prenom} ${u.nom}`.trim() : '',
     referent_tel: '',
-    referent_email: (u?.role === 'referent' || u?.role === 'point_focal') && u ? u.email : '',
+    referent_email: (u?.role === 'declarant' || u?.role === 'validateur') && u ? u.email : '',
   };
 }
 

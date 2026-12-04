@@ -14,14 +14,14 @@ interface NavItem {
 
 // Sidebar verticale (briefing §1). Les items non autorisés sont grisés, pas masqués.
 const NAV: NavItem[] = [
-  { to: '/', label: 'Accueil', icone: '🏠' },
+  { to: '/', label: 'Accueil', icone: '🏠', anyOf: ['dashboard:read'] },
   { to: '/registre', label: 'Registre', icone: '📋', anyOf: ['registre:read'] },
   { to: '/declarer', label: 'Déclarer', icone: '📝', anyOf: ['projet:create'] },
   {
     to: '/suivi',
     label: 'Suivi',
     icone: '📊',
-    anyOf: ['suivi:create', 'suivi:validate:pf', 'suivi:validate:dso'],
+    anyOf: ['suivi:create', 'suivi:validate:entite', 'suivi:validate:dso'],
   },
   {
     to: '/admin',

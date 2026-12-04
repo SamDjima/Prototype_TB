@@ -23,7 +23,7 @@ interface ActionDispo {
   couleur: string;
 }
 
-type CanSuivi = (p: 'suivi:create' | 'suivi:validate:pf' | 'suivi:validate:dso') => boolean;
+type CanSuivi = (p: 'suivi:create' | 'suivi:validate:entite' | 'suivi:validate:dso') => boolean;
 
 function actionsDisponibles(statut: string, can: CanSuivi): ActionDispo[] {
   const a: ActionDispo[] = [];
@@ -32,7 +32,7 @@ function actionsDisponibles(statut: string, can: CanSuivi): ActionDispo[] {
     a.push({ action: 'soumettre', label: 'Soumettre', couleur: '#1A5276' });
   }
   // Validation niveau Point focal (pipeline CS → PF → DSO).
-  if (statut === 'soumis_point_focal' && can('suivi:validate:pf')) {
+  if (statut === 'soumis_point_focal' && can('suivi:validate:entite')) {
     a.push({ action: 'valider-pf', label: 'Valider (PF)', couleur: '#1A5276' });
     a.push({ action: 'rejeter', label: 'Rejeter', couleur: '#922B21' });
   }

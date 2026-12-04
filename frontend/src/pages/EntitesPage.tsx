@@ -9,6 +9,9 @@ import {
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { ActionsIcones } from '../components/ActionsIcones';
+import { projetsApi } from '../api/projets';
+
+type Secteur = { id: number; nom: string };
 
 const VIDE: NouvelleEntite = {
   nom: '',
@@ -52,6 +55,8 @@ export function EntitesPage() {
     entitesApi.liste().then(setEntites).catch(() => setErreur('Impossible de charger les entités.'));
   }, []);
   useEffect(() => charger(), [charger]);
+  const [secteurs, setSecteurs] = useState<Secteur[]>([]);
+  useEffect(() => { if (peutValider) projetsApi.reference().then((r) => setSecteurs(r.secteurs)).catch(() => {}); }, [peutValider]);
 
   function set<K extends keyof NouvelleEntite>(k: K, v: NouvelleEntite[K]) {
     setForm((f) => ({ ...f, [k]: v }));
@@ -105,14 +110,25 @@ export function EntitesPage() {
     }
   }
 
-  async function valider(ent: EntiteListe, champ: 'membre' | 'accreditee', valeur: boolean) {
+  async function valider(ent: EntiteListe, champ: ChampStatut, valeur: boolean) {
     setErreur(null);
     try {
       await entitesApi.validation(ent.id, { [champ]: valeur });
-      toast.succes(`Statut « ${champ === 'membre' ? 'membre AGADEV/AND' : 'accréditée'} » mis à jour.`);
+      toast.succes(`Statut « ${LIBELLE_STATUT[champ]} » mis à jour.`);
       charger();
     } catch {
       toast.erreur('Échec de la validation.');
+    }
+  }
+
+  // Option « lecture sectorielle » (§5.1) : lecture des projets actifs des secteurs choisis.
+  async function majLecture(ent: EntiteListe, active: boolean, secteurIds: number[]) {
+    try {
+      await entitesApi.lectureSectorielle(ent.id, { active, secteur_ids: secteurIds });
+      toast.succes('Lecture sectorielle mise à jour.');
+      charger();
+    } catch {
+      toast.erreur('Échec de la mise à jour de la lecture sectorielle.');
     }
   }
 
@@ -260,6 +276,8 @@ export function EntitesPage() {
               onVoir={() => setSel(sel === e.id ? null : e.id)}
               onModifier={() => setSel(sel === e.id ? null : e.id)}
               onValider={(champ, val) => valider(e, champ, val)}
+              secteurs={secteurs}
+              onLecture={(active, ids) => majLecture(e, active, ids)}
               onValiderStatut={() => validerStatut(e)}
               onSupprimer={() => supprimer(e)}
               onEditer={() => ouvrirEdition(e)}
@@ -275,10 +293,19 @@ export function EntitesPage() {
 }
 
 // Ligne d'entité + panneau d'actions repliable (👁️/✏️, Mod 21).
-function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos, peutModifier, onVoir, onModifier, onValider, onValiderStatut, onSupprimer, onEditer }: {
+type ChampStatut = 'membre' | 'candidate' | 'accreditee';
+const LIBELLE_STATUT: Record<ChampStatut, string> = {
+  membre: 'membre AGADEV/AND',
+  candidate: "candidate à l'accréditation",
+  accreditee: 'accréditée',
+};
+
+function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos, peutModifier, onVoir, onModifier, onValider, onValiderStatut, onSupprimer, onEditer, secteurs, onLecture }: {
   e: EntiteListe; ouvert: boolean; peutValider: boolean; peutSupprimer: boolean; peutEditerInfos: boolean; peutModifier: boolean;
-  onVoir: () => void; onModifier: () => void; onValider: (c: 'membre' | 'accreditee', v: boolean) => void; onValiderStatut: () => void; onSupprimer: () => void; onEditer: () => void;
+  onVoir: () => void; onModifier: () => void; onValider: (c: ChampStatut, v: boolean) => void; onValiderStatut: () => void; onSupprimer: () => void; onEditer: () => void;
+  secteurs: Secteur[]; onLecture: (active: boolean, ids: number[]) => void;
 }) {
+  const sansMembre = e.nb_membres === 0;
   const enAttente = e.statut === 'En attente';
   return (
     <>
@@ -290,12 +317,21 @@ function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos
           <div style={{ fontWeight: 600 }}>
             {e.nom}
             {enAttente && <span style={S.badgeAttente} title="Modifiée — en attente de validation DSO ; absente du registre">⏳ En attente</span>}
+            {sansMembre && (
+              <span style={S.badgeAttente} title="Aucun déclarant ni validateur actif : l'entité ne peut ni déclarer ni mettre à jour ses projets">
+                ⚠ Aucun membre
+              </span>
+            )}
           </div>
           {e.ministere_tutelle && <div style={{ fontSize: 10, color: '#888' }}>{e.ministere_tutelle}</div>}
         </td>
         <td style={S.td}>{e.categorie ?? e.type}</td>
         <td style={S.td}><Pastille on={e.statut_membre_agadev} /></td>
-        <td style={S.td}><Pastille on={e.statut_accreditee} /></td>
+        <td style={S.td}>
+          {e.candidate_accreditation
+            ? <span style={{ fontSize: 11, fontWeight: 600, color: '#B9770E' }}>Candidate</span>
+            : <Pastille on={e.statut_accreditee} />}
+        </td>
         <td style={S.td}>
           <ActionsIcones onVoir={onVoir} onModifier={onModifier} peutModifier={peutModifier} titreVoir="Voir l'entité" titreModifier="Valider / gérer" />
         </td>
@@ -307,7 +343,11 @@ function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos
               <div><strong>Statut :</strong> {e.statut ?? '—'}</div>
               <div><strong>Catégorie :</strong> {e.categorie ?? e.type}</div>
               <div><strong>Membre AGADEV/AND :</strong> {e.statut_membre_agadev ? 'Oui' : 'Non'}</div>
-              <div><strong>Accréditée :</strong> {e.statut_accreditee ? 'Oui' : 'Non'}</div>
+              <div><strong>Accréditée :</strong> {e.statut_accreditee ? 'Oui' : e.candidate_accreditation ? 'Candidate' : 'Non'}</div>
+              <div><strong>Membres actifs :</strong> {e.nb_membres} · <strong>Projets :</strong> {e.nb_projets}</div>
+              <div><strong>Lecture sectorielle :</strong> {e.lecture_sectorielle
+                ? secteurs.filter((s) => e.secteurs_lecture.includes(s.id)).map((s) => s.nom).join(', ') || 'activée'
+                : 'non'}</div>
             </div>
             {peutModifier && (
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -322,6 +362,11 @@ function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos
                     <button style={btn(e.statut_membre_agadev)} onClick={() => onValider('membre', !e.statut_membre_agadev)}>
                       {e.statut_membre_agadev ? 'Retirer membre' : 'Valider membre'}
                     </button>
+                    {!e.statut_accreditee && (
+                      <button style={btn(e.candidate_accreditation)} onClick={() => onValider('candidate', !e.candidate_accreditation)}>
+                        {e.candidate_accreditation ? 'Retirer candidature' : 'Candidate à l’accréditation'}
+                      </button>
+                    )}
                     <button style={btn(e.statut_accreditee)} onClick={() => onValider('accreditee', !e.statut_accreditee)}>
                       {e.statut_accreditee ? 'Retirer accréd.' : 'Accréditer'}
                     </button>
@@ -330,10 +375,36 @@ function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos
                 {peutSupprimer && <button style={S.danger} onClick={onSupprimer}>Supprimer</button>}
               </div>
             )}
+            {peutValider && secteurs.length > 0 && <LectureSectorielle e={e} secteurs={secteurs} onEnregistrer={onLecture} />}
           </td>
         </tr>
       )}
     </>
+  );
+}
+
+// Éditeur de l'option « lecture sectorielle » : aucune validation, lecture seule des projets actifs.
+function LectureSectorielle({ e, secteurs, onEnregistrer }: {
+  e: EntiteListe; secteurs: Secteur[]; onEnregistrer: (active: boolean, ids: number[]) => void;
+}) {
+  const [active, setActive] = useState(e.lecture_sectorielle);
+  const [ids, setIds] = useState<number[]>(e.secteurs_lecture);
+  const basculer = (id: number) => setIds((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
+  return (
+    <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid #E5E7EB', fontSize: 12 }}>
+      <label style={{ fontWeight: 600 }}>
+        <input type="checkbox" checked={active} onChange={(ev) => setActive(ev.target.checked)} /> Lecture sectorielle
+      </label>
+      <span style={{ color: '#888' }}> — lecture des projets actifs des secteurs cochés, sans droit de validation</span>
+      {active && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, margin: '6px 0' }}>
+          {secteurs.map((s) => (
+            <label key={s.id}><input type="checkbox" checked={ids.includes(s.id)} onChange={() => basculer(s.id)} /> {s.nom}</label>
+          ))}
+        </div>
+      )}
+      <button style={{ ...S.primary, marginTop: 6 }} onClick={() => onEnregistrer(active, active ? ids : [])}>Enregistrer</button>
+    </div>
   );
 }
 

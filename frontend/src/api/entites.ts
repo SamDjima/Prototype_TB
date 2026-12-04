@@ -18,6 +18,11 @@ export interface EntiteListe {
   statut: string;
   statut_membre_agadev: boolean;
   statut_accreditee: boolean;
+  candidate_accreditation: boolean;
+  lecture_sectorielle: boolean;
+  secteurs_lecture: number[];
+  nb_membres: number;
+  nb_projets: number;
   logo_url: string | null;
   ministere_tutelle: string | null;
 }
@@ -57,7 +62,7 @@ export const entitesApi = {
     fd.append('logo', file);
     return api.post<{ logo_url: string }>(`/entites/${id}/logo`, fd).then((r) => r.data.logo_url);
   },
-  validation: (id: string, body: { membre?: boolean; accreditee?: boolean }) =>
+  validation: (id: string, body: { membre?: boolean; candidate?: boolean; accreditee?: boolean }) =>
     api
       .post<{ entite: EntiteListe }>(`/entites/${id}/validation`, body)
       .then((r) => r.data.entite),
@@ -65,5 +70,7 @@ export const entitesApi = {
     api
       .post<{ entite: { id: string; nom: string; statut: string } }>(`/entites/${id}/statut`, { statut })
       .then((r) => r.data.entite),
+  lectureSectorielle: (id: string, body: { active: boolean; secteur_ids: number[] }) =>
+    api.put(`/entites/${id}/lecture-sectorielle`, body).then((r) => r.data),
   supprimer: (id: string) => api.delete(`/entites/${id}`).then((r) => r.data),
 };

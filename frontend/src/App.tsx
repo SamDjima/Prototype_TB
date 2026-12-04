@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider } from './auth/AuthContext';
+import { AuthProvider, useAuth } from './auth/AuthContext';
 import { ToastProvider } from './components/Toast';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { Layout } from './components/Layout';
@@ -11,6 +11,12 @@ import { DeclarerProjetPage } from './pages/DeclarerProjetPage';
 import { SuiviPage } from './pages/SuiviPage';
 import { AdminPage } from './pages/AdminPage';
 
+// Accueil : tableau de bord si le profil y a droit ; sinon (Consultation) le registre.
+function Accueil() {
+  const { can } = useAuth();
+  return can('dashboard:read') ? <DashboardPage /> : <Navigate to="/registre" replace />;
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -20,12 +26,12 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route
             element={
-              <ProtectedRoute permission="dashboard:read">
+              <ProtectedRoute permission="registre:read">
                 <Layout />
               </ProtectedRoute>
             }
           >
-            <Route path="/" element={<DashboardPage />} />
+            <Route path="/" element={<Accueil />} />
             <Route
               path="/registre"
               element={

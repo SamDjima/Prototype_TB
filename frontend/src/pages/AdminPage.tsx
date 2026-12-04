@@ -11,10 +11,13 @@ import {
 } from '../api/admin';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
-import { ROLE_LABELS, type Role } from '../auth/types';
+import { ROLES, ROLES_ENTITE, ROLE_LABELS, QUALITES, type Role } from '../auth/types';
+import { entitesApi, type EntiteListe } from '../api/entites';
 import { EntitesPage } from './EntitesPage';
 
-const ROLES: Role[] = ['admin', 'dg', 'dso', 'point_focal', 'referent', 'bailleur'];
+const estRoleEntite = (r: string) => ROLES_ENTITE.includes(r as Role);
+const erreurApi = (e: unknown, defaut = 'Échec.') =>
+  (e as { response?: { data?: { error?: string } } }).response?.data?.error ?? defaut;
 type Onglet = 'audit' | 'users' | 'referentiels' | 'provinces' | 'entites';
 
 export function AdminPage() {
@@ -62,17 +65,21 @@ function JournalAudit() {
   return (
     <>
       <div style={S.card}>
-        <div style={S.cardTitle}>⚠ Alertes — projets actifs sans suivi récent ({alertes.length})</div>
+        <div style={S.cardTitle}>⚠ Alertes — projets à actualiser ou dormants ({alertes.length})</div>
         <table style={S.table}>
-          <thead><tr>{['Code projet', 'Projet', 'Bailleur', 'Nb suivis', 'Dernier suivi'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+          <thead><tr>{['Code projet', 'Projet', 'Entité', 'État', 'Dernière mise à jour validée'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
           <tbody>
             {alertes.map((a) => (
               <tr key={a.id}>
                 <td style={S.td}>{a.code_projet}</td>
                 <td style={S.td}>{a.nom}</td>
-                <td style={S.td}>{a.bailleur_nom ?? '—'}</td>
-                <td style={S.td}>{a.nb_suivis}</td>
-                <td style={S.td}>{a.dernier_suivi_le ? new Date(a.dernier_suivi_le).toLocaleDateString('fr-FR') : 'jamais'}</td>
+                <td style={S.td}>{a.institution_nom ?? '—'}</td>
+                <td style={S.td}>
+                  <span style={{ fontWeight: 600, fontSize: 11, color: a.etat === 'dormant' ? '#922B21' : '#B9770E' }}>
+                    {a.etat === 'dormant' ? 'Dormant' : 'À actualiser'}
+                  </span>
+                </td>
+                <td style={S.td}>{a.derniere_validation ? new Date(a.derniere_validation).toLocaleDateString('fr-FR') : 'jamais'}</td>
               </tr>
             ))}
             {alertes.length === 0 && <tr><td style={S.td} colSpan={5}>Aucune alerte.</td></tr>}
@@ -103,7 +110,7 @@ function JournalAudit() {
 }
 
 // ---------------------------------------------------------------- Utilisateurs
-const USER_VIDE: NouvelUtilisateur = { nom: '', prenom: '', email: '', role: 'referent', fonction: '', motDePasse: '' };
+const USER_VIDE: NouvelUtilisateur = { nom: '', prenom: '', email: '', role: 'declarant', qualite: 'Référent projet', fonction: '', institution_id: null, motDePasse: '' };
 
 function Users({ moiId }: { moiId: string }) {
   const toast = useToast();
@@ -111,23 +118,36 @@ function Users({ moiId }: { moiId: string }) {
   const [form, setForm] = useState<NouvelUtilisateur>(USER_VIDE);
   const [ouvert, setOuvert] = useState(false);
   const [msg, setMsg] = useState<{ t: 'ok' | 'err'; m: string } | null>(null);
+  const [entites, setEntites] = useState<EntiteListe[]>([]);
 
   const charger = useCallback(() => { adminApi.users().then(setUsers).catch(() => {}); }, []);
   useEffect(() => charger(), [charger]);
+  useEffect(() => { entitesApi.liste().then(setEntites).catch(() => {}); }, []);
 
   async function creer(e: FormEvent) {
     e.preventDefault();
     setMsg(null);
     try {
-      await adminApi.creerUser({ ...form, bailleur_id: form.role === 'bailleur' ? form.bailleur_id : null });
+      await adminApi.creerUser({
+        ...form,
+        bailleur_id: form.role === 'bailleur' ? form.bailleur_id : null,
+        institution_id: estRoleEntite(form.role) ? form.institution_id : null,
+        qualite: estRoleEntite(form.role) ? form.qualite : null,
+      });
       setMsg({ t: 'ok', m: `Compte ${form.email} créé.` });
       setForm(USER_VIDE); setOuvert(false); charger();
     } catch (e2) {
-      setMsg({ t: 'err', m: (e2 as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Échec.' });
+      setMsg({ t: 'err', m: erreurApi(e2) });
     }
   }
-  async function toggleActif(u: Utilisateur) { await adminApi.majUser(u.id, { actif: !u.actif }).catch(() => {}); charger(); }
-  async function changerRole(u: Utilisateur, role: string) { await adminApi.majUser(u.id, { role }).catch(() => {}); charger(); }
+  // Les refus serveur (dernier membre d'une entité, rattachement manquant) sont affichés.
+  async function maj(u: Utilisateur, body: Parameters<typeof adminApi.majUser>[1]) {
+    try { await adminApi.majUser(u.id, body); }
+    catch (e) { toast.erreur(erreurApi(e)); }
+    charger();
+  }
+  const toggleActif = (u: Utilisateur) => maj(u, { actif: !u.actif });
+  const changerRole = (u: Utilisateur, role: string) => maj(u, { role });
   async function reset(u: Utilisateur) {
     const mdp = window.prompt(`Nouveau mot de passe pour ${u.email} (≥ 6 caractères) :`);
     if (!mdp) return;
@@ -159,6 +179,18 @@ function Users({ moiId }: { moiId: string }) {
               {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
             </select>
             <input style={S.input} placeholder="Fonction" value={form.fonction} onChange={(e) => setForm({ ...form, fonction: e.target.value })} />
+            {estRoleEntite(form.role) && (
+              <>
+                <select style={S.input} value={form.institution_id ?? ''} required onChange={(e) => setForm({ ...form, institution_id: e.target.value || null })}>
+                  <option value="">— Entité de rattachement —</option>
+                  {entites.map((en) => <option key={en.id} value={en.id}>{en.nom}</option>)}
+                </select>
+                <select style={S.input} value={form.qualite ?? ''} onChange={(e) => setForm({ ...form, qualite: e.target.value || null })}>
+                  <option value="">— Qualité —</option>
+                  {QUALITES.map((q) => <option key={q} value={q}>{q}</option>)}
+                </select>
+              </>
+            )}
             <input style={S.input} type="password" placeholder="Mot de passe (≥ 6)" value={form.motDePasse} onChange={(e) => setForm({ ...form, motDePasse: e.target.value })} required minLength={6} />
           </div>
           {form.role === 'bailleur' && (
@@ -169,7 +201,7 @@ function Users({ moiId }: { moiId: string }) {
       )}
 
       <table style={S.table}>
-        <thead><tr>{['Nom', 'Email', 'Rôle', 'Actif', 'Dernière connexion', 'Actions'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+        <thead><tr>{['Nom', 'Email', 'Rôle', 'Entité / qualité', 'Actif', 'Dernière connexion', 'Actions'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
         <tbody>
           {users.map((u) => (
             <tr key={u.id}>
@@ -179,6 +211,15 @@ function Users({ moiId }: { moiId: string }) {
                 <select value={u.role} onChange={(e) => changerRole(u, e.target.value)} style={S.miniSelect}>
                   {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
                 </select>
+              </td>
+              <td style={S.td}>
+                {u.institution_nom ?? u.bailleur_nom ?? '—'}
+                {estRoleEntite(u.role) && (
+                  <select value={u.qualite ?? ''} onChange={(e) => maj(u, { qualite: e.target.value || null })} style={{ ...S.miniSelect, display: 'block', marginTop: 2 }}>
+                    <option value="">— Qualité —</option>
+                    {QUALITES.map((q) => <option key={q} value={q}>{q}</option>)}
+                  </select>
+                )}
               </td>
               <td style={S.td}><span style={{ color: u.actif ? '#1E8449' : '#aaa', fontWeight: 600, fontSize: 11 }}>{u.actif ? '✓ Actif' : '— Inactif'}</span></td>
               <td style={S.td}>{u.derniere_connexion ? new Date(u.derniere_connexion).toLocaleString('fr-FR') : '—'}</td>
