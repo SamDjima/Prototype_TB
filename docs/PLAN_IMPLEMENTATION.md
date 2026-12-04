@@ -57,7 +57,7 @@
 - [x] 2. Données de démonstration — 46c451f
 - [x] 3. Moteur de workflow (circuit unique, raccourcis, envoi groupé, auto-validation interdite, NNO) — b6b149a (+ routes projets/suivi, acces.ts, transaction.ts)
 - [x] 4. RBAC et menus, profil Consultation, lecture sectorielle — 69ba0b0
-- [ ] 5. Écran de mise à jour, détail d'une mise à jour, arrêté semestriel automatique
+- [x] 5. Écran de mise à jour, détail d'une mise à jour, arrêté semestriel automatique — 8c2e2cd
 - [ ] 6. Tableau de bord : filtre semestre, KPI FVC, indicateurs de suivi, dormants
 - [ ] 7. Notifications : panneau cliquable, rappel J-30, alerte dormant
 - [ ] 8. README, manuel, recette (§14)
