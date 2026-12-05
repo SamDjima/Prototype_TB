@@ -1,6 +1,6 @@
 # AND — Registre national déclaratif des financements climatiques
 
-Système national de suivi du financement climatique pour l'AND (Agence Nationale Désignée, Gabon).
+Système national de suivi du financement climatique pour l'AND (Autorité Nationale Désignée, Gabon).
 
 Application web complète : registre des projets et financements climatiques, circuit unique de
 validation (entité → DSO), mises à jour datées avec indicateurs MRV, arrêté semestriel automatique

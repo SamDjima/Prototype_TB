@@ -2,7 +2,7 @@
 
 ## 1. Projet
 
-**AND** — registre déclaratif national du financement climatique (Agence Nationale Désignée, Gabon).
+**AND** — registre déclaratif national du financement climatique (Autorité Nationale Désignée, Gabon).
 Maîtrise d'ouvrage : AND. Tutelle technique / financement : **FAO — projet Readiness GCP/GAB/017/GCR**.
 
 Monorepo en deux parties : une API REST **Express/PostgreSQL** (`backend/`) et une SPA **React/Vite** (`frontend/`).
@@ -97,7 +97,7 @@ Les pages sous `src/pages/` (Dashboard, Registre, FicheProjet, DeclarerProjet, S
 - **`code_projet` est saisi à la création** (unique, requis, présent dès le brouillon). La validation nationale ne génère aucun identifiant.
 - **NNO — écart documenté avec la Feuille de route** (décision MOA) : les **membres de l'entité** déposent, remplacent ou suppriment le PDF jusqu'à sa validation DSO, et peuvent l'ouvrir ; le **registre affiche une icône d'état** (requise / fournie / validée) à tous les profils qui le lisent. Le PDF et ses métadonnées (dates, auteurs) ne sont jamais servis statiquement ni hors entité / DSO / admin (`masquerNnoInterne` dans `acces.ts`).
 - **USD, seule devise de la plateforme** (décision MOA du 5 décembre 2026) : saisie, stockage, affichage et exports en USD. La devise d'affichage multiple (XAF / EUR) a été retirée pour ne pas complexifier la plateforme.
-- **Libellés** (décision MOA du 5 décembre 2026) : « **AND** » (Agence Nationale Désignée) remplace « AGADEV » dans tout texte visible ; « **GCF** » remplace « FVC » et « FVC/GCF » (code du bailleur : `GCF`). Les noms techniques (base `agadev`, `statut_membre_agadev`, `est_fvc`…) sont conservés.
+- **Libellés** (décision MOA du 5 décembre 2026) : « **AND** » (Autorité Nationale Désignée) remplace « AGADEV » dans tout texte visible ; « **GCF** » remplace « FVC » et « FVC/GCF » (code du bailleur : `GCF`). Les noms techniques (base `agadev`, `statut_membre_agadev`, `est_fvc`…) sont conservés.
 - **Cofinancement et multi-provinces** (lot B) : `projet_financements` (une ligne par bailleur, un seul principal) et `projet_localisations` (parts en %, total 100 %, ou `projets.est_national`). **`projets.bailleur_id`, `localisation_id` et `montant_*` sont des valeurs calculées** (`ecrireFinancements` / `ecrireLocalisations` dans `financement.ts`, même transaction) : ne jamais les écrire directement. Les instantanés figent `financements` / `localisations` en JSONB.
 - **Semestres, pas trimestres** : les arrêtés sont au 30/06 et au 31/12 ; la table `suivi_trimestriel` et le type `trimestre_periode` ont été supprimés.
 - Comptes de démonstration : mot de passe partagé `Agadev2026!` (ex. `admin@and.ga`, `dso@and.ga`, `declarant@environnement.ga`, `pointfocal@environnement.ga`).

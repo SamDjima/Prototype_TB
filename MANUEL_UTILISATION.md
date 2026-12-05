@@ -1,6 +1,6 @@
 # Manuel d'utilisation — Plateforme AND
 
-**Système national de suivi du financement climatique — Agence Nationale Désignée (Gabon)**
+**Système national de suivi du financement climatique — Autorité Nationale Désignée (Gabon)**
 
 Ce manuel présente l'application profil par profil, conformément au modèle de la Feuille de route
 BIS : un circuit unique de validation (entité → DSO), des mises à jour datées et un arrêté

@@ -42,7 +42,7 @@ export function LoginPage() {
           <div style={S.logo}>AND</div>
           <div>
             <div style={S.title}>Financement climatique</div>
-            <div style={S.sub}>AND · Agence Nationale Désignée · Gabon</div>
+            <div style={S.sub}>AND · Autorité Nationale Désignée · Gabon</div>
           </div>
         </div>
 

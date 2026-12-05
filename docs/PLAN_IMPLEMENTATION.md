@@ -148,7 +148,7 @@ Décisions MOA :
 | Projet « National » de démo | 2026-011 intégré au registre (Actif, amont non financé) | 6f43b33 |
 | Correction d'instantané | Montants corrigés **par ligne** de financement, totaux recalculés ; provinces avec parts | a6a32d5 |
 | GCF | « GCF » remplace « FVC » et « FVC/GCF » partout (code bailleur `GCF`) | 85f861e |
-| AND | « AND » (Agence Nationale Désignée) remplace « AGADEV » ; comptes de démo en `@and.ga` | 65ab1e7 |
+| AND | « AND » (Autorité Nationale Désignée) remplace « AGADEV » ; comptes de démo en `@and.ga` | 65ab1e7 |
 
 Noms techniques conservés : base `agadev`, colonne `statut_membre_agadev`, `est_fvc`, clés du
 navigateur, configuration Docker de déploiement. Mot de passe de démonstration inchangé.
