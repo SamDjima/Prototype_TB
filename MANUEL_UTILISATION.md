@@ -28,7 +28,7 @@ pré-remplit l'e-mail d'un profil d'un clic.
 | Bailleur | `bailleur@gcfund.org` | Fonds vert pour le climat |
 | Consultation | `consultation@and.ga` | Observateur |
 
-Mot de passe commun de démonstration : `Agadev2026!` (à ne jamais réutiliser en production).
+Mot de passe commun de démonstration : `And2026!` (à ne jamais réutiliser en production).
 
 ### 1.2 Navigation générale
 

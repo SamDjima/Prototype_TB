@@ -56,7 +56,7 @@ function definitions(ref: DonneesReference | null) {
     { k: 'pipeline', type: 'liste', options: [{ v: 'actif_finance', l: 'Actif financé' }, { v: 'amont_non_finance', l: 'Amont non financé' }] },
     { k: 'secteur_id', type: 'liste', options: (ref?.secteurs ?? []).map((s) => ({ v: String(s.id), l: s.nom })) },
     { k: 'type_action', type: 'liste', options: opt(['Adaptation', 'Atténuation', 'Transversal']) },
-    { k: 'est_fvc', type: 'oui-non' },
+    { k: 'est_gcf', type: 'oui-non' },
     { k: 'est_redd', type: 'oui-non' },
   ];
   const mrv: DefChamp[] = [
@@ -251,7 +251,7 @@ export function FormulaireMaj({ projets, initial, projetInitial, onTermine, onAn
   // NNO (règle non rétroactive, lot C) : exigée si la mise à jour AJOUTE un bailleur soumis à NNO,
   // ou si le projet l'exigeait déjà et garde un tel bailleur.
   const anciens = new Set((projet?.financements ?? []).map((l) => l.bailleur_id));
-  const bailleurFvc = !!ref && (
+  const bailleurGcf = !!ref && (
     contientBailleurNno(lignes.map((l) => l.bailleur_id).filter((b) => !anciens.has(b)), ref.bailleurs)
     || (!!projet?.nno_requise && contientBailleurNno(lignes.map((l) => l.bailleur_id), ref.bailleurs)));
 
@@ -297,7 +297,7 @@ export function FormulaireMaj({ projets, initial, projetInitial, onTermine, onAn
             <EditeurFinancements lignes={lignes} onChange={setLignes} reference={ref} modeMaj cumuls={cumuls} />
           )}
           <span style={S.actuel}>Ajoutez ou retirez un cofinanceur, changez le principal ; le décaissement saisi s'ajoute au cumul de chaque bailleur.</span>
-          {bailleurFvc && !projet.nno_validee && (
+          {bailleurGcf && !projet.nno_validee && (
             <div style={{ ...S.notice, marginTop: 10 }}>
               Un bailleur soumis à NNO figure parmi les bailleurs : une lettre de non-objection (NNO) est exigée. La mise
               à jour ne pourra être validée par le DSO qu'une fois la NNO du projet accordée (demande de NNO depuis la fiche projet).

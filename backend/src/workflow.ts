@@ -154,7 +154,7 @@ export const CHAMPS_LIBRES = [
 //  • les MRV sont portés par indicateurs_mrv.
 export const CHAMPS_VALIDES = [
   'financements', 'localisations',
-  'statut_projet', 'pipeline', 'est_fvc', 'est_redd',
+  'statut_projet', 'pipeline', 'est_gcf', 'est_redd',
   'secteur_id', 'type_action',
 ] as const;
 export const CHAMPS_MRV = ['co2_evite_tco2', 'superficie_ha', 'beneficiaires_directs', 'beneficiaires_femmes'] as const;

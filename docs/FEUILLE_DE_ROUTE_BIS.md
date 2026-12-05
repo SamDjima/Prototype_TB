@@ -1,4 +1,4 @@
-# Feuille de route BIS — Tableau de bord de suivi du financement climatique (AGADEV / AND)
+# Feuille de route BIS — Tableau de bord de suivi du financement climatique (AND)
 
 > **Statut** : version BIS, décembre 2026. Document de référence pour faire évoluer le prototype.
 > Elle intègre les arbitrages du 3 décembre 2026 : moins de profils, un circuit de validation unique, un suivi libre au fil de l'eau et un bilan semestriel automatique.
@@ -55,7 +55,7 @@
 - Déclaratif dans la collecte, validé avant publication, permanent dans la mémoire, gouverné par des droits et un journal d'audit.
 - Deux pipelines : amont (Idée · Concept note · En recherche) et actif (Approuvé · En cours · Clôturé).
 - Code projet unique saisi dès la création ; pas d'identifiant national supplémentaire.
-- NNO requise uniquement pour les projets financés par le FVC/GCF.
+- NNO requise uniquement pour les projets financés par le GCF.
 - Les pièces NNO restent internes au DSO et n'apparaissent jamais au registre.
 - Tous les montants sont exprimés en USD.
 
@@ -80,10 +80,10 @@ Les 4 blocs des TDR sont conservés. Les ajouts BIS sont signalés « BIS ».
 | --- | --- | --- |
 | Financement | Montant mobilisé, approuvé, décaissé (USD) ; taux de décaissement | Somme des parts validées de chaque bailleur des projets actifs ; décaissé / approuvé × 100 |
 | Portefeuille | Nombre de projets ; par secteur, bailleur, province | Registre (tous pipelines) ; un projet cofinancé compte pour chacun de ses bailleurs, un projet multi-provinces pour chacune de ses provinces, « National » à part |
-| FVC | Nombre de projets FVC | Projets dont le bailleur est le FVC/GCF |
-| FVC | Notes conceptuelles (BIS, lot 1) | Projets FVC au statut « Concept note » |
-| FVC | Demandes de NNO (BIS, lot 1) | Projets avec NNO requise : délivrées / en attente |
-| FVC | Entités candidates à l'accréditation (BIS, lot 1) | Nouveau statut « candidate », distinct de « accréditée » |
+| GCF | Nombre de projets GCF | Projets dont le bailleur est le GCF |
+| GCF | Notes conceptuelles (BIS, lot 1) | Projets GCF au statut « Concept note » |
+| GCF | Demandes de NNO (BIS, lot 1) | Projets avec NNO requise : délivrées / en attente |
+| GCF | Entités candidates à l'accréditation (BIS, lot 1) | Nouveau statut « candidate », distinct de « accréditée » |
 | REDD+ | Nombre d'initiatives REDD+ | Projets marqués REDD+ |
 | REDD+ | Avancement des exigences REDD+ (lot 2) | Référentiel des 4 éléments REDD+ |
 | REDD+ | Paiements basés sur les résultats (lot 2) | Registre des paiements : source, période, tCO₂, montant |
@@ -100,11 +100,11 @@ Les 4 blocs des TDR sont conservés. Les ajouts BIS sont signalés « BIS ».
 | --- | --- | --- | --- |
 | Déclarant | Point focal ou référent projet de l'entité demandeuse (même rôle, appellation au choix de l'entité). Plusieurs déclarants possibles par entité. | Projets de son entité | Enregistre les projets et les met à jour |
 | Validateur | Validateur technique ou opérationnel de la même entité (interchangeables). Plusieurs validateurs possibles. | Projets de son entité | Double contrôle interne. Peut aussi déclarer et mettre à jour : envoi direct au DSO |
-| DSO | AND / AGADEV | Tous les projets | NNO (FVC/GCF), validation nationale obligatoire, intégration au registre |
-| DG AND | Direction AGADEV | Vue globale, filtres, KPI | — |
-| Bailleur | FVC, FEM, BM… | Projets qu'il finance ou cofinance, filtres, KPI | — |
+| DSO | AND | Tous les projets | NNO (GCF), validation nationale obligatoire, intégration au registre |
+| DG AND | Direction AND | Vue globale, filtres, KPI | — |
+| Bailleur | GCF, FEM, BM… | Projets qu'il finance ou cofinance, filtres, KPI | — |
 | Consultation | Partenaires, observateurs | Registre en lecture seule | — |
-| Administrateur | Service informatique AGADEV | Accès total | Corrections exceptionnelles documentées |
+| Administrateur | Service informatique AND | Accès total | Corrections exceptionnelles documentées |
 
 #### 5.1 Règles d'appartenance
 - Déclarants et validateurs appartiennent à une entité enregistrée. Une entité est créée uniquement par le DSO ou l'Administrateur.
@@ -113,7 +113,7 @@ Les 4 blocs des TDR sont conservés. Les ajouts BIS sont signalés « BIS ».
 - « Point focal » / « référent » et « technique » / « opérationnel » sont des **qualités affichées**, sans effet sur les droits.
 - Un ministère sectoriel est une entité comme une autre. Option : lecture de tous les projets de son secteur, sans validation.
 - Le Bailleur ne voit que les projets qu'il finance ; le profil Consultation ne voit que le registre, en lecture seule.
-- Le DSO ne déclare pas de projet (séparation des tâches) ; l'AGADEV déclare ses propres projets par ses déclarants, comme toute autre entité.
+- Le DSO ne déclare pas de projet (séparation des tâches) ; l'AND déclare ses propres projets par ses déclarants, comme toute autre entité.
 
 ### 6. Workflow d'un nouveau projet
 Tout nouveau projet est validé en entier. Les statuts actuels de `statut_registre` sont **conservés**.
@@ -122,7 +122,7 @@ Tout nouveau projet est validé en entier. Les statuts actuels de `statut_regist
 | --- | --- | --- |
 | Brouillon | Déclarant (ou validateur) | Saisie en 3 étapes : Identification → Financement → Résumé. Code projet unique obligatoire. |
 | Validé tech. | Validateurs de l'entité | Tous sont notifiés, le premier qui agit traite ; désignation nominative possible. Étape sautée si l'auteur est validateur ou si l'entité n'a qu'une personne (mention « sans validation entité »). |
-| En attente NNO | DSO | Uniquement pour les projets financés par le FVC/GCF. Blocage jusqu'au téléversement et à la validation de la NNO. |
+| En attente NNO | DSO | Uniquement pour les projets financés par le GCF. Blocage jusqu'au téléversement et à la validation de la NNO. |
 | Validé nat. | DSO | Validation nationale obligatoire, faite uniquement par le DSO. |
 | Actif | Registre | Projet intégré au registre et dans les KPI. |
 | Rejet | Validateur ou DSO | Retour en brouillon chez l'auteur, motif obligatoire (3 caractères minimum). |
@@ -131,7 +131,7 @@ Tout nouveau projet est validé en entier. Les statuts actuels de `statut_regist
 - Tous les montants sont saisis en USD, dès la déclaration ; la conversion éventuelle est faite par le déclarant.
 - Un projet peut avoir plusieurs bailleurs : pour chacun, montants engagé, approuvé et décaissé ; un seul est désigné bailleur principal.
 - Les montants du projet sont la somme des parts de ses bailleurs ; la règle décaissé ≤ approuvé ≤ engagé s'applique à chaque part.
-- Si le FVC/GCF figure parmi les bailleurs, principal ou cofinanceur, la NNO est exigée.
+- Si le GCF figure parmi les bailleurs, principal ou cofinanceur, la NNO est exigée.
 - Un bailleur voit tous les projets qu'il finance ou cofinance ; les KPI par bailleur reprennent sa part.
 - Un projet peut couvrir plusieurs provinces, ou être marqué « National ». Il est compté dans chacune de ses provinces ; « National » forme une catégorie à part. Les montants ne sont pas répartis entre provinces.
 - Assistant de déclaration : choix multiple des provinces (étape Identification) et tableau des bailleurs avec leurs montants (étape Financement).
@@ -199,7 +199,7 @@ Le statut « dormant » est un **simple signalement** : il n'exclut pas le proje
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Déclarer un nouveau projet | Son entité | Son entité → DSO | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Valider au niveau entité | ❌ | Son entité, sauf sa saisie | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Gérer la NNO (FVC/GCF) | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ | ✅ |
+| Gérer la NNO (GCF) | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ | ✅ |
 | Validation nationale et intégration au registre | ❌ | ❌ | Seul | ❌ | ❌ | ❌ | ❌ |
 | Gérer les correspondances de codes | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ | ✅ |
 
@@ -232,12 +232,12 @@ Le statut « dormant » est un **simple signalement** : il n'exclut pas le proje
 | Gérer référentiels et provinces | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ | ✅ |
 | Consulter le journal d'audit | ❌ | ❌ | Lecture | ❌ | ❌ | ❌ | ✅ |
 
-* Plus, en option, lecture de tous les projets de son secteur pour un ministère sectoriel (sans droit de validation). Le DSO ne déclare pas de projet lui-même : séparation des tâches ; l'AGADEV déclare ses propres projets par ses déclarants.
+* Plus, en option, lecture de tous les projets de son secteur pour un ministère sectoriel (sans droit de validation). Le DSO ne déclare pas de projet lui-même : séparation des tâches ; l'AND déclare ses propres projets par ses déclarants.
 
 ### 9. Règles métier critiques
 - Le code projet est l'identifiant unique, saisi à la création et visible partout ; il ne peut plus être modifié ensuite, sauf par l'Administrateur sur erreur documentée.
 - Tout nouveau projet est validé en entier ; la validation nationale est faite uniquement par le DSO.
-- La NNO ne concerne que les projets financés par le FVC/GCF. Si le FVC/GCF figure parmi les bailleurs, principal ou cofinanceur, la NNO est exigée ; son arrivée en cours de projet la rend de nouveau exigée.
+- La NNO ne concerne que les projets financés par le GCF. Si le GCF figure parmi les bailleurs, principal ou cofinanceur, la NNO est exigée ; son arrivée en cours de projet la rend de nouveau exigée.
 - Tous les montants sont saisis en USD ; les montants du projet sont la somme des parts de ses bailleurs.
 - Personne ne valide sa propre saisie. Un validateur auteur envoie directement au DSO.
 - Une entité d'une seule personne envoie directement au DSO avec la mention « sans validation entité ».
@@ -273,7 +273,7 @@ Critère : on valide un champ quand il modifie un KPI ou une obligation régleme
 
 | Catégorie | Champs | Raison |
 | --- | --- | --- |
-| Soumis à validation (entité puis DSO) | Montants en USD engagé / approuvé / décaissé par bailleur, décaissement de la période et cumul · indicateurs MRV (CO₂, superficie, bénéficiaires dont femmes) · statut du projet et pipeline · bailleurs (ajout ou retrait d'un cofinanceur, bailleur principal ; l'arrivée du FVC/GCF rend la NNO exigée) · indicateurs FVC et REDD+ du projet · secteur, provinces (ou « National »), type d'action | Ces champs alimentent les KPI ou une obligation réglementaire. |
+| Soumis à validation (entité puis DSO) | Montants en USD engagé / approuvé / décaissé par bailleur, décaissement de la période et cumul · indicateurs MRV (CO₂, superficie, bénéficiaires dont femmes) · statut du projet et pipeline · bailleurs (ajout ou retrait d'un cofinanceur, bailleur principal ; l'arrivée du GCF rend la NNO exigée) · indicateurs GCF et REDD+ du projet · secteur, provinces (ou « National »), type d'action | Ces champs alimentent les KPI ou une obligation réglementaire. |
 | Libres, tracés au journal d'audit | Dates de début et de fin (retard ou prolongation signalés en couleur) · avancement (%) · nom, description, bénéficiaire, contacts · partenaire d'exécution, programme · résultats attendus, recommandations, bibliographie · narration (avancement, difficultés, mesures correctives) | Publiés dès la soumission ; chaque modification reste dans l'historique. |
 | Non modifiables par l'entité | Code projet (Administrateur seul, sur erreur documentée) · code partenaire et correspondances (DSO) · pièces NNO (DSO) | Identifiants et pièces de contrôle. |
 
@@ -284,17 +284,17 @@ Critère : on valide un champ quand il modifie un KPI ou une obligation régleme
 ### 12. Ordre de développement
 1. Finaliser le schéma : rôles, mises à jour datées, instantanés, champs soumis à validation, drapeaux.
 2. Mettre à jour les données de démonstration (comptes Déclarant, Validateur, Consultation ; une entité d'une seule personne ; un projet dormant ; des mises à jour en attente).
-3. Réécrire le moteur de workflow : circuit unique, raccourcis vers le DSO, envoi groupé aux validateurs, interdiction de valider sa propre saisie, NNO de nouveau exigée si le bailleur devient FVC/GCF.
+3. Réécrire le moteur de workflow : circuit unique, raccourcis vers le DSO, envoi groupé aux validateurs, interdiction de valider sa propre saisie, NNO de nouveau exigée si le bailleur devient GCF.
 4. Adapter la matrice RBAC et les menus ; créer le profil Consultation ; lecture sectorielle en option.
 5. Construire l'écran de mise à jour, la page de détail d'une mise à jour et l'arrêté semestriel automatique (planificateur interne, comme le moteur de notifications actuel).
-6. Adapter le tableau de bord : filtre semestre, KPI FVC complets, indicateurs de suivi, projets dormants.
+6. Adapter le tableau de bord : filtre semestre, KPI GCF complets, indicateurs de suivi, projets dormants.
 7. Adapter les notifications : panneau cliquable avec redirection, rappel J-30 semestriel, alerte « dormant » au DSO (e-mail : lot 2).
 8. Mettre à jour le README et le manuel d'utilisation ; dérouler les critères de recette.
 
 ### 13. Lots de développement
 | Lot | Contenu | Objectif |
 | --- | --- | --- |
-| **Lot 1 — Alignement sur le modèle cible (cette branche)** | L1 modèle cible · L2 panneau de notifications et rappels semestriels · L9 narration en 3 rubriques · L10 vue détail d'une mise à jour · L5 KPI FVC · L6 cofinancement et multi-provinces · L15 cohérence documentaire | Version conforme à la Feuille de route BIS, présentable aux pilotes |
+| **Lot 1 — Alignement sur le modèle cible (cette branche)** | L1 modèle cible · L2 panneau de notifications et rappels semestriels · L9 narration en 3 rubriques · L10 vue détail d'une mise à jour · L5 KPI GCF · L6 cofinancement et multi-provinces · L15 cohérence documentaire | Version conforme à la Feuille de route BIS, présentable aux pilotes |
 | Lot 2 — Pilote et mise en ligne (hors branche) | L3 hébergement et sécurité · L8 import Excel · L2 e-mail · L7 circuit de demande NNO · L4 KPI REDD+ | Prototype accessible, alimenté par les projets réels des ministères pilotes |
 | Lot 3 — Extension (hors branche) | L12 MRV paramétrable · L13 bilan semestriel PDF · L14 délais et escalade · portail public · interopérabilité | Évolution vers un système de production |
 
@@ -306,7 +306,7 @@ Détail des lacunes de référence :
 | L2 | Notifications inachevées | Critique | Panneau cliquable, envoi par e-mail, demandes de validation adressées à tous les validateurs de l'entité, rappel J-30 avant chaque arrêté semestriel. |
 | L3 | Hébergement local et sécurité minimale | Critique | Mise en ligne (Supabase ou VPS), sauvegardes automatiques, politique de mots de passe, double authentification pour les profils Admin et DSO. |
 | L4 | Indicateurs REDD+ incomplets | Haute | Référentiel des 4 éléments REDD+ (stratégie nationale, niveau de référence, système de surveillance des forêts, système d'information sur les garanties) avec leur statut, et un registre des paiements basés sur les résultats (source, période, tCO₂, montant). |
-| L5 | Indicateurs FVC incomplets | Haute | Calcul de ces KPI à partir des données existantes (statut « Concept note », drapeaux NNO) et ajout d'un statut « candidate à l'accréditation », distinct de « accréditée ». |
+| L5 | Indicateurs GCF incomplets | Haute | Calcul de ces KPI à partir des données existantes (statut « Concept note », drapeaux NNO) et ajout d'un statut « candidate à l'accréditation », distinct de « accréditée ». |
 | L6 | Cofinancements et projets multi-provinces non gérés | Haute | Décision du 4 décembre 2026 : retenu pour le lot 1. Ventilation des financements par bailleur et des localisations par projet, avec une option « National ». |
 | L7 | Pas de circuit de demande de NNO | Haute | Formulaire de demande lié au code projet, instruction par le DSO, délais, modèle de lettre ; liste paramétrable des bailleurs soumis à NNO. |
 | L8 | Pas d'import en masse | Haute | Modèle Excel standard et import contrôlé (pré-validation, détection des doublons, rapport d'erreurs). |
@@ -319,22 +319,22 @@ Détail des lacunes de référence :
 | L15 | Incohérences entre documents et code | Moyenne | Aligner Feuille de route, manuel et code sur le modèle cible avant diffusion du cahier des charges. |
 
 ### 14. Critères de recette du lot 1
-- [ ] Un déclarant déclare un projet non FVC : il passe par l'entité puis le DSO, sans étape NNO.
-- [ ] Un projet FVC reste « En attente NNO » tant que le DSO n'a pas validé la NNO.
+- [ ] Un déclarant déclare un projet non GCF : il passe par l'entité puis le DSO, sans étape NNO.
+- [ ] Un projet GCF reste « En attente NNO » tant que le DSO n'a pas validé la NNO.
 - [ ] Un validateur déclare un projet : le dossier arrive directement au DSO.
 - [ ] Une entité d'une seule personne : le dossier arrive au DSO avec la mention « sans validation entité ».
 - [ ] Un validateur ne peut pas valider sa propre saisie.
 - [ ] Le DSO ne peut pas déclarer de projet.
 - [ ] Une demande de validation est visible par tous les validateurs de l'entité ; dès que l'un agit, elle disparaît chez les autres.
 - [ ] Une mise à jour de champs libres seuls est publiée sans validation ; une mise à jour de montants attend la validation, et le registre affiche l'ancienne valeur entre-temps.
-- [ ] Une modification de dates ou d'avancement est publiée sans validation ; une modification du bailleur vers le FVC/GCF repasse par le DSO et la NNO.
+- [ ] Une modification de dates ou d'avancement est publiée sans validation ; une modification du bailleur vers le GCF repasse par le DSO et la NNO.
 - [ ] Plusieurs mises à jour d'un même projet dans un semestre sont acceptées.
 - [ ] L'arrêté semestriel produit un instantané par projet ; un projet sans mise à jour validée est « à actualiser », puis « dormant » au 2e semestre consécutif, sans sortir des KPI.
 - [ ] Le rappel J-30 ne part que pour les projets sans mise à jour validée, vers tous les validateurs de l'entité.
 - [ ] Le filtre semestre remplace le trimestre dans le tableau de bord.
 - [ ] Le profil Consultation ne voit que le registre, en lecture seule ; aucune information NNO n'est visible hors DSO et Administrateur.
 - [ ] Un projet cofinancé par deux bailleurs est visible par chacun ; les KPI par bailleur reprennent les parts et le total du projet est leur somme.
-- [ ] Ajouter le FVC/GCF comme cofinanceur fait passer le projet par l'étape « En attente NNO ».
+- [ ] Ajouter le GCF comme cofinanceur fait passer le projet par l'étape « En attente NNO ».
 - [ ] Un projet sur deux provinces apparaît dans les deux ; un projet « National » apparaît dans sa propre catégorie.
 - [ ] Tous les montants sont saisis et affichés en USD.
 - [ ] `npm run build` passe côté backend et frontend ; `npm run db:reset` fonctionne.

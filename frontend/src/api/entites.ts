@@ -16,7 +16,7 @@ export interface EntiteListe {
   type: string;
   categorie: string | null;
   statut: string;
-  statut_membre_agadev: boolean;
+  statut_membre_and: boolean;
   statut_accreditee: boolean;
   candidate_accreditation: boolean;
   lecture_sectorielle: boolean;

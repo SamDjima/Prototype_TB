@@ -164,8 +164,8 @@ export function EntitesPage() {
   const categories = [...new Set(entites.map((e) => e.categorie ?? e.type).filter(Boolean))].sort() as string[];
   const entitesFiltres = entites.filter((e) => {
     if (fCat && (e.categorie ?? e.type) !== fCat) return false;
-    if (fMembre === 'oui' && !e.statut_membre_agadev) return false;
-    if (fMembre === 'non' && e.statut_membre_agadev) return false;
+    if (fMembre === 'oui' && !e.statut_membre_and) return false;
+    if (fMembre === 'non' && e.statut_membre_and) return false;
     if (fBailleur === 'oui' && (e.categorie ?? '') !== 'Bailleur de fonds') return false;
     return true;
   });
@@ -326,7 +326,7 @@ function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos
           {e.ministere_tutelle && <div style={{ fontSize: 10, color: '#888' }}>{e.ministere_tutelle}</div>}
         </td>
         <td style={S.td}>{e.categorie ?? e.type}</td>
-        <td style={S.td}><Pastille on={e.statut_membre_agadev} /></td>
+        <td style={S.td}><Pastille on={e.statut_membre_and} /></td>
         <td style={S.td}>
           {e.candidate_accreditation
             ? <span style={{ fontSize: 11, fontWeight: 600, color: '#B9770E' }}>Candidate</span>
@@ -342,7 +342,7 @@ function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 12, marginBottom: peutModifier ? 10 : 0 }}>
               <div><strong>Statut :</strong> {e.statut ?? '—'}</div>
               <div><strong>Catégorie :</strong> {e.categorie ?? e.type}</div>
-              <div><strong>Membre AND :</strong> {e.statut_membre_agadev ? 'Oui' : 'Non'}</div>
+              <div><strong>Membre AND :</strong> {e.statut_membre_and ? 'Oui' : 'Non'}</div>
               <div><strong>Accréditée :</strong> {e.statut_accreditee ? 'Oui' : e.candidate_accreditation ? 'Candidate' : 'Non'}</div>
               <div><strong>Membres actifs :</strong> {e.nb_membres} · <strong>Projets :</strong> {e.nb_projets}</div>
               <div><strong>Lecture sectorielle :</strong> {e.lecture_sectorielle
@@ -359,8 +359,8 @@ function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos
                 )}
                 {peutValider && (
                   <>
-                    <button style={btn(e.statut_membre_agadev)} onClick={() => onValider('membre', !e.statut_membre_agadev)}>
-                      {e.statut_membre_agadev ? 'Retirer membre' : 'Valider membre'}
+                    <button style={btn(e.statut_membre_and)} onClick={() => onValider('membre', !e.statut_membre_and)}>
+                      {e.statut_membre_and ? 'Retirer membre' : 'Valider membre'}
                     </button>
                     {!e.statut_accreditee && (
                       <button style={btn(e.candidate_accreditation)} onClick={() => onValider('candidate', !e.candidate_accreditation)}>

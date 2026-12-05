@@ -95,7 +95,7 @@ const texteBailleurs = (p: DatasetProjet) => bailleursProjet(p).join(', ') || '�
 const texteProvinces = (p: DatasetProjet) => (p.est_national
   ? NATIONAL
   : (p.localisations?.provinces ?? []).map((x) => (p.localisations.provinces.length > 1 ? `${x.province} (${Number(x.part_pct)} %)` : x.province)).join(', ') || '—');
-const estFvcProjet = (p: DatasetProjet) => p.est_fvc || bailleursProjet(p).some((c) => CODES_GCF.includes(c));
+const estGcfProjet = (p: DatasetProjet) => p.est_gcf || bailleursProjet(p).some((c) => CODES_GCF.includes(c));
 
 // Ligne de calcul : un projet et ses valeurs pour la période retenue.
 interface Ligne {
@@ -207,7 +207,7 @@ function calculerKPIs(data: Dataset, f: Filtres, bailleurId: number | null) {
     nbProjets: lignes.length,
     nbActifs: lignes.filter((l) => l.p.pipeline === 'actif_finance').length,
     nbAmont: lignes.filter((l) => l.p.pipeline === 'amont_non_finance').length,
-    nbFvc: lignes.filter((l) => l.p.est_fvc || l.fin.some((x) => CODES_GCF.includes(x.code)) || estFvcProjet(l.p)).length,
+    nbGcf: lignes.filter((l) => l.p.est_gcf || l.fin.some((x) => CODES_GCF.includes(x.code)) || estGcfProjet(l.p)).length,
     nbRedd: lignes.filter((l) => l.p.est_redd).length,
     totalEngage,
     totalApprouve,
@@ -225,11 +225,11 @@ function calculerKPIs(data: Dataset, f: Filtres, bailleurId: number | null) {
 type KPIs = ReturnType<typeof calculerKPIs>;
 
 // KPI GCF (§10) : notes conceptuelles, NNO délivrées / en attente, entités candidates.
-function calculerFvc(data: Dataset) {
-  const estFvc = estFvcProjet;
+function calculerGcf(data: Dataset) {
+  const estGcf = estGcfProjet;
   const nno = data.projets.filter((p) => p.nno_requise && !(p.statut_registre === 'Brouillon' && !p.soumis));
   return {
-    notesConceptuelles: data.projets.filter((p) => p.statut_registre === 'Actif' && estFvc(p) && p.statut_projet === 'Concept note').length,
+    notesConceptuelles: data.projets.filter((p) => p.statut_registre === 'Actif' && estGcf(p) && p.statut_projet === 'Concept note').length,
     nnoDelivrees: nno.filter((p) => p.nno_validee).length,
     nnoEnAttente: nno.filter((p) => !p.nno_validee).length,
     candidates: data.entites.candidates,
@@ -342,13 +342,13 @@ export function DashboardPage() {
             <Kpi label="Projets actifs au registre" value={k.nbProjets} color="#1E8449" bg="#EAFAF1" />
             <Kpi label="Pipeline financé" value={k.nbActifs} color="#1A5276" bg="#EBF5FB" onClick={() => set('pipeline', 'actif_finance')} />
             <Kpi label="Pipeline non financé" value={k.nbAmont} color="#B9770E" bg="#FEF9E7" onClick={() => set('pipeline', 'amont_non_finance')} />
-            <Kpi label="Projets GCF" value={k.nbFvc} color="#6C3483" bg="#F4ECF7" onClick={role === 'bailleur' ? undefined : () => set('bailleur', 'GCF')} />
+            <Kpi label="Projets GCF" value={k.nbGcf} color="#6C3483" bg="#F4ECF7" onClick={role === 'bailleur' ? undefined : () => set('bailleur', 'GCF')} />
             <Kpi label="Initiatives REDD+" value={k.nbRedd} color="#922B21" bg="#FDEDEC" />
             <Kpi label="CO₂ évité (tCO₂e)" value={formatNombre(k.co2)} color="#0E6655" />
             <Kpi label="Bénéficiaires directs" value={formatNombre(k.beneficiaires)} color="#2471A3" />
           </div>
 
-          {can('registre:read:all') && <BlocFvc data={data} nno={kpiNno} nav={nav} />}
+          {can('registre:read:all') && <BlocGcf data={data} nno={kpiNno} nav={nav} />}
 
           {redd && <BlocRedd redd={redd} />}
 
@@ -405,8 +405,8 @@ function Taches({ role, taches, stats, data, nav, nno, complementsNno }: {
 // =====================================================================
 // KPI GCF (lecture globale)
 // =====================================================================
-function BlocFvc({ data, nno, nav }: { data: Dataset; nno: KpiNno | null; nav: ReturnType<typeof useNavigate> }) {
-  const v = calculerFvc(data);
+function BlocGcf({ data, nno, nav }: { data: Dataset; nno: KpiNno | null; nav: ReturnType<typeof useNavigate> }) {
+  const v = calculerGcf(data);
   return (
     <>
       <SectionTitre>Fonds Vert pour le Climat (GCF) et NNO</SectionTitre>

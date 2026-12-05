@@ -38,7 +38,7 @@ export class ErreurMetier extends Error {
 const COLONNES_PROJET = [
   ...CHAMPS_LIBRES.filter((c) => c !== 'date_debut' && c !== 'date_fin_prevue'),
   'montant_engage', 'montant_approuve', 'montant_decaisse', 'bailleur_id', 'localisation_id',
-  'statut_projet', 'pipeline', 'est_fvc', 'est_redd', 'secteur_id', 'type_action',
+  'statut_projet', 'pipeline', 'est_gcf', 'est_redd', 'secteur_id', 'type_action',
   ...CHAMPS_MRV,
   'nno_requise', 'nno_validee',
 ];

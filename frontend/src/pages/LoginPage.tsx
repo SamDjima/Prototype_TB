@@ -16,7 +16,7 @@ export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
-  const [motDePasse, setMotDePasse] = useState('Agadev2026!');
+  const [motDePasse, setMotDePasse] = useState('And2026!');
   const [erreur, setErreur] = useState<string | null>(null);
   const [chargement, setChargement] = useState(false);
   const [infoMdp, setInfoMdp] = useState(false);
@@ -82,7 +82,7 @@ export function LoginPage() {
         </form>
 
         <div style={S.demoBox}>
-          <div style={S.demoTitle}>Comptes de démonstration (mot de passe : Agadev2026!)</div>
+          <div style={S.demoTitle}>Comptes de démonstration (mot de passe : And2026!)</div>
           <div style={S.demoGrid}>
             {COMPTES_DEMO.map((c) => (
               <button

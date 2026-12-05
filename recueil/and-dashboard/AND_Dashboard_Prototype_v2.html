@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Tableau de bord — Financement climatique · AGADEV Gabon · v2</title>
+<title>Tableau de bord — Financement climatique · AND Gabon · v2</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@2.44.0/tabler-icons.min.css">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -81,10 +81,10 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;ba
 .p-red{background:#FADBD8;color:#922B21}
 .p-purple{background:#F4ECF7;color:#6C3483}
 .p-gray{background:#F2F3F4;color:#5D6D7E}
-.fvc-stat{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #f0f0f0}
-.fvc-stat:last-child{border-bottom:none}
-.fvc-stat-label{font-size:12px;color:#888}
-.fvc-stat-val{font-size:13px;font-weight:600;color:#333}
+.gcf-stat{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid #f0f0f0}
+.gcf-stat:last-child{border-bottom:none}
+.gcf-stat-label{font-size:12px;color:#888}
+.gcf-stat-val{font-size:13px;font-weight:600;color:#333}
 .divider{height:1px;background:#f0f0f0;margin:8px 0}
 .redd-row{display:flex;align-items:center;gap:7px;font-size:11px;margin-bottom:9px}
 .redd-name{flex:1;color:#777;font-size:11px}
@@ -164,7 +164,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;ba
     <div class="logo">AG</div>
     <div>
       <div class="topbar-title">Tableau de bord — Financement climatique</div>
-      <div class="topbar-sub">AGADEV · Autorité Nationale Désignée · Gabon</div>
+      <div class="topbar-sub">AND · Autorité Nationale Désignée · Gabon</div>
     </div>
   </div>
   <div style="display:flex;align-items:center;gap:8px">
@@ -173,7 +173,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;ba
       <div class="user-avatar" id="user-av">DM</div>
       <div>
         <div style="font-size:12px;color:#fff;font-weight:500" id="user-name">Dr. Diane Moussavou</div>
-        <div style="font-size:10px;color:rgba(255,255,255,.7)" id="user-role">Directrice Générale · AGADEV</div>
+        <div style="font-size:10px;color:rgba(255,255,255,.7)" id="user-role">Directrice Générale · AND</div>
       </div>
     </div>
   </div>
@@ -185,11 +185,11 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;ba
   <label>Simuler le profil :</label>
   <select id="role-select" onchange="switchRole(this.value)">
     <option value="dg">Directeur Général</option>
-    <option value="dso">DSO / Cellule AGADEV</option>
+    <option value="dso">DSO / Cellule AND</option>
     <option value="minist">Ministère / Point focal</option>
     <option value="referent">Référent projet</option>
     <option value="suivi">Chargé de suivi</option>
-    <option value="bailleur">Bailleur (FVC)</option>
+    <option value="bailleur">Bailleur (GCF)</option>
     <option value="admin">Super Admin</option>
   </select>
   <span class="role-desc" id="role-desc">Vision globale complète — lecture seule, aucune saisie</span>
@@ -201,7 +201,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;ba
   <button class="nav-btn active" onclick="showTab('vue',this)"><i class="ti ti-layout-dashboard"></i> Vue d'ensemble</button>
   <button class="nav-btn" onclick="showTab('fin',this)"><i class="ti ti-coin"></i> Financement</button>
   <button class="nav-btn" onclick="showTab('port',this)"><i class="ti ti-briefcase"></i> Portefeuille</button>
-  <button class="nav-btn" onclick="showTab('fvc',this)"><i class="ti ti-leaf"></i> FVC & REDD+</button>
+  <button class="nav-btn" onclick="showTab('gcf',this)"><i class="ti ti-leaf"></i> GCF & REDD+</button>
   <button class="nav-btn" onclick="showTab('geo',this)"><i class="ti ti-map"></i> Carte</button>
   <button class="nav-btn" onclick="showTab('reg',this)"><i class="ti ti-database"></i> Registre</button>
   <button class="nav-btn" onclick="showTab('form',this)"><i class="ti ti-forms"></i> Saisie</button>
@@ -226,7 +226,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;ba
     <div class="kpi-card green"><div class="kpi-label"><i class="ti ti-check"></i> Approuvé</div><div class="kpi-value" id="kv-approuve">$231M</div><div class="kpi-sub">81% du total</div></div>
     <div class="kpi-card teal"><div class="kpi-label"><i class="ti ti-arrow-down-circle"></i> Décaissé</div><div class="kpi-value" id="kv-decaisse">$162M</div><div class="kpi-sub" id="kv-taux-sub">Taux : 70%</div></div>
     <div class="kpi-card gold"><div class="kpi-label"><i class="ti ti-briefcase"></i> Projets actifs</div><div class="kpi-value" id="kv-projets">47</div><div class="kpi-sub">9 provinces</div></div>
-    <div class="kpi-card purple"><div class="kpi-label"><i class="ti ti-leaf"></i> Projets FVC</div><div class="kpi-value" id="kv-fvc">12</div><div class="kpi-sub">3 en instruction</div></div>
+    <div class="kpi-card purple"><div class="kpi-label"><i class="ti ti-leaf"></i> Projets GCF</div><div class="kpi-value" id="kv-gcf">12</div><div class="kpi-sub">3 en instruction</div></div>
     <div class="kpi-card coral"><div class="kpi-label"><i class="ti ti-trees"></i> REDD+</div><div class="kpi-value" id="kv-redd">8</div><div class="kpi-sub">2 paiements RBP</div></div>
   </div>
   <div class="row2">
@@ -252,7 +252,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;ba
 <div id="tab-fin" class="section">
   <div class="filter-row">
     <select id="f-year" onchange="applyFilters()"><option value="all">Toutes les années</option><option value="2026">2026</option><option value="2025">2025</option><option value="2024">2024</option><option value="2023">2023</option></select>
-    <select id="f-bailleur" onchange="applyFilters()"><option value="all">Tous les bailleurs</option><option value="fvc">FVC</option><option value="fem">FEM</option><option value="bm">Banque Mondiale</option><option value="pnud">PNUD</option><option value="fao">FAO</option></select>
+    <select id="f-bailleur" onchange="applyFilters()"><option value="all">Tous les bailleurs</option><option value="gcf">GCF</option><option value="fem">FEM</option><option value="bm">Banque Mondiale</option><option value="pnud">PNUD</option><option value="fao">FAO</option></select>
     <select id="f-secteur" onchange="applyFilters()"><option value="all">Tous les secteurs</option><option value="foret">Forêt</option><option value="energie">Énergie</option><option value="agri">Agriculture</option><option value="eau">Eau</option></select>
     <span class="filter-badge" id="filter-info">Affichage global</span>
   </div>
@@ -266,7 +266,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;ba
     <div class="card">
       <div class="card-title"><i class="ti ti-chart-bar"></i> Taux de décaissement par bailleur</div>
       <div class="prog-row" style="margin-top:8px" id="prog-bailleurs">
-        <div class="prog-item"><span class="prog-label">FVC</span><div class="prog-bar-bg"><div class="prog-bar" style="width:74%;background:#1A5276"></div></div><span class="prog-val">74%</span></div>
+        <div class="prog-item"><span class="prog-label">GCF</span><div class="prog-bar-bg"><div class="prog-bar" style="width:74%;background:#1A5276"></div></div><span class="prog-val">74%</span></div>
         <div class="prog-item"><span class="prog-label">FEM</span><div class="prog-bar-bg"><div class="prog-bar" style="width:68%;background:#1E8449"></div></div><span class="prog-val">68%</span></div>
         <div class="prog-item"><span class="prog-label">Banque Mondiale</span><div class="prog-bar-bg"><div class="prog-bar" style="width:82%;background:#2471A3"></div></div><span class="prog-val">82%</span></div>
         <div class="prog-item"><span class="prog-label">PNUD</span><div class="prog-bar-bg"><div class="prog-bar" style="width:61%;background:#D4AC0D"></div></div><span class="prog-val">61%</span></div>
@@ -298,7 +298,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;ba
     <div class="card">
       <div class="card-title"><i class="ti ti-list"></i> Projets récents</div>
       <div class="status-list" id="proj-list">
-        <div class="status-item"><div><div class="status-name">REDD+ Ogooué-Maritime</div><div class="status-meta">FVC · Forêt · $18M</div></div><span class="pill p-green">En cours</span></div>
+        <div class="status-item"><div><div class="status-name">REDD+ Ogooué-Maritime</div><div class="status-meta">GCF · Forêt · $18M</div></div><span class="pill p-green">En cours</span></div>
         <div class="status-item"><div><div class="status-name">Électrification Haut-Ogooué</div><div class="status-meta">FEM · Énergie · $12M</div></div><span class="pill p-green">En cours</span></div>
         <div class="status-item"><div><div class="status-name">Adaptation Woleu-Ntem</div><div class="status-meta">PNUD · Agriculture · $8M</div></div><span class="pill p-blue">Approuvé</span></div>
         <div class="status-item"><div><div class="status-name">Résilience côtière Estuaire</div><div class="status-meta">Concept note · Non financé</div></div><span class="pill p-amber">En recherche</span></div>
@@ -309,28 +309,28 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;ba
   </div>
 </div>
 
-<!-- FVC & REDD+ -->
-<div id="tab-fvc" class="section">
+<!-- GCF & REDD+ -->
+<div id="tab-gcf" class="section">
   <div class="row2">
     <div class="card">
-      <div class="card-title" style="color:#1A5276"><i class="ti ti-leaf"></i> Fonds Vert pour le Climat (FVC)</div>
-      <div class="fvc-stat"><span class="fvc-stat-label">Projets FVC actifs</span><span class="fvc-stat-val">12</span></div>
-      <div class="fvc-stat"><span class="fvc-stat-label">Notes conceptuelles soumises</span><span class="fvc-stat-val">7</span></div>
-      <div class="fvc-stat"><span class="fvc-stat-label">En cours d'instruction</span><span class="fvc-stat-val">3</span></div>
-      <div class="fvc-stat"><span class="fvc-stat-label">Demandes de non-objection</span><span class="fvc-stat-val">5</span></div>
-      <div class="fvc-stat"><span class="fvc-stat-label">Non-objections accordées</span><span class="fvc-stat-val">4</span></div>
-      <div class="fvc-stat"><span class="fvc-stat-label">Entités candidates accréditation</span><span class="fvc-stat-val">3</span></div>
+      <div class="card-title" style="color:#1A5276"><i class="ti ti-leaf"></i> Fonds Vert pour le Climat (GCF)</div>
+      <div class="gcf-stat"><span class="gcf-stat-label">Projets GCF actifs</span><span class="gcf-stat-val">12</span></div>
+      <div class="gcf-stat"><span class="gcf-stat-label">Notes conceptuelles soumises</span><span class="gcf-stat-val">7</span></div>
+      <div class="gcf-stat"><span class="gcf-stat-label">En cours d'instruction</span><span class="gcf-stat-val">3</span></div>
+      <div class="gcf-stat"><span class="gcf-stat-label">Demandes de non-objection</span><span class="gcf-stat-val">5</span></div>
+      <div class="gcf-stat"><span class="gcf-stat-label">Non-objections accordées</span><span class="gcf-stat-val">4</span></div>
+      <div class="gcf-stat"><span class="gcf-stat-label">Entités candidates accréditation</span><span class="gcf-stat-val">3</span></div>
       <div class="divider"></div>
-      <div style="font-size:11px;color:#888">Total FVC approuvé</div>
+      <div style="font-size:11px;color:#888">Total GCF approuvé</div>
       <div style="font-size:22px;font-weight:600;color:#1A5276;margin-top:4px">$87M</div>
     </div>
     <div class="card">
       <div class="card-title" style="color:#1E8449"><i class="ti ti-trees"></i> Programme REDD+</div>
-      <div class="fvc-stat"><span class="fvc-stat-label">Initiatives REDD+ actives</span><span class="fvc-stat-val">8</span></div>
-      <div class="fvc-stat"><span class="fvc-stat-label">Paiements RBP reçus</span><span class="fvc-stat-val">2</span></div>
-      <div class="fvc-stat"><span class="fvc-stat-label">Superficie couverte</span><span class="fvc-stat-val">2.1M ha</span></div>
-      <div class="fvc-stat"><span class="fvc-stat-label">CO₂ évité (cumulé)</span><span class="fvc-stat-val">14.3M tCO₂</span></div>
-      <div class="fvc-stat"><span class="fvc-stat-label">Revenus RBP générés</span><span class="fvc-stat-val">$28M</span></div>
+      <div class="gcf-stat"><span class="gcf-stat-label">Initiatives REDD+ actives</span><span class="gcf-stat-val">8</span></div>
+      <div class="gcf-stat"><span class="gcf-stat-label">Paiements RBP reçus</span><span class="gcf-stat-val">2</span></div>
+      <div class="gcf-stat"><span class="gcf-stat-label">Superficie couverte</span><span class="gcf-stat-val">2.1M ha</span></div>
+      <div class="gcf-stat"><span class="gcf-stat-label">CO₂ évité (cumulé)</span><span class="gcf-stat-val">14.3M tCO₂</span></div>
+      <div class="gcf-stat"><span class="gcf-stat-label">Revenus RBP générés</span><span class="gcf-stat-val">$28M</span></div>
       <div class="divider"></div>
       <div style="font-size:11px;color:#888">Total REDD+</div>
       <div style="font-size:22px;font-weight:600;color:#1E8449;margin-top:4px">$52M</div>
@@ -441,7 +441,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;ba
         <div class="form-field"><label class="form-label">Secteur <span class="req">*</span></label><select class="form-select" disabled><option>Forêt</option><option>Énergie</option><option>Agriculture</option><option>Eau</option><option>Transport</option><option>Transversal</option></select></div>
         <div class="form-field"><label class="form-label">Type d'action <span class="req">*</span></label><select class="form-select" disabled><option>Adaptation</option><option>Mitigation</option><option>Mixte</option></select></div>
         <div class="form-field"><label class="form-label">Province <span class="req">*</span></label><select class="form-select" disabled><option>Estuaire</option><option>Haut-Ogooué</option><option>Moyen-Ogooué</option><option>Ngounié</option><option>Nyanga</option><option>Ogooué-Ivindo</option><option>Ogooué-Lolo</option><option>Ogooué-Maritime</option><option>Woleu-Ntem</option></select></div>
-        <div class="form-field"><label class="form-label">Bailleur</label><select class="form-select" disabled><option>FVC</option><option>FEM</option><option>Banque Mondiale</option><option>PNUD</option><option>FAO</option><option>Non encore identifié</option></select></div>
+        <div class="form-field"><label class="form-label">Bailleur</label><select class="form-select" disabled><option>GCF</option><option>FEM</option><option>Banque Mondiale</option><option>PNUD</option><option>FAO</option><option>Non encore identifié</option></select></div>
         <div class="form-field"><label class="form-label">Montant engagé (USD)</label><input class="form-input" placeholder="Ex : 18 000 000" disabled></div>
         <div class="form-field full"><label class="form-label">Description</label><textarea class="form-textarea" disabled placeholder="Objectifs, zone d'intervention, bénéficiaires..."></textarea></div>
       </div>
@@ -486,7 +486,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;ba
   </div>
 </div>
 
-<div class="footer">AGADEV · Registre national déclaratif des projets et financements climatiques · Gabon · Prototype Phase 1 v2.0 · Juin 2026 · Données fictives de démonstration</div>
+<div class="footer">AND · Registre national déclaratif des projets et financements climatiques · Gabon · Prototype Phase 1 v2.0 · Juin 2026 · Données fictives de démonstration</div>
 
 </div>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -501,7 +501,7 @@ function buildCharts(tab){
   if(tab==='vue'){
     mk('c1',{type:'bar',data:{labels:['2021','2022','2023','2024','2025','2026'],datasets:[{data:[95,120,145,178,210,231],backgroundColor:'#1A5276'},{data:[60,78,95,115,140,162],backgroundColor:'#1E8449'}]},options:bO});
     mk('c2',{type:'doughnut',data:{labels:['Forêt','Énergie','Agri','Eau','Autres'],datasets:[{data:[38,24,18,12,8],backgroundColor:['#1A5276','#1E8449','#D4AC0D','#2471A3','#5D6D7E'],borderWidth:2,borderColor:'#fff'}]},options:{responsive:true,maintainAspectRatio:false,cutout:'58%',plugins:{legend:{display:false}}}});
-    mk('c3',{type:'bar',data:{labels:['FVC','FEM','BM','PNUD','FAO','Bilatéral'],datasets:[{data:[87,52,44,28,14,6],backgroundColor:'#1A5276'},{data:[64,35,36,17,8,2],backgroundColor:'#1E8449'}]},options:bO});
+    mk('c3',{type:'bar',data:{labels:['GCF','FEM','BM','PNUD','FAO','Bilatéral'],datasets:[{data:[87,52,44,28,14,6],backgroundColor:'#1A5276'},{data:[64,35,36,17,8,2],backgroundColor:'#1E8449'}]},options:bO});
   }
   if(tab==='fin'){mk('c4',{type:'doughnut',data:{labels:['Adaptation','Mitigation','Mixte'],datasets:[{data:[42,51,7],backgroundColor:['#1E8449','#1A5276','#5D6D7E'],borderWidth:2,borderColor:'#fff'}]},options:{responsive:true,maintainAspectRatio:false,cutout:'55%',plugins:{legend:{display:false}}}});}
   if(tab==='port'){mk('c6',{type:'bar',data:{labels:['Forêt','Énergie','Agriculture','Eau','Transport','Transversal'],datasets:[{data:[18,11,9,5,2,2],backgroundColor:['#1A5276','#1E8449','#D4AC0D','#2471A3','#5D6D7E','#922B21']}]},options:bO});}
@@ -519,20 +519,20 @@ function showTab(id,btn){
 }
 
 const ROLES={
-  dg:{name:'Dr. Diane Moussavou',av:'DM',role:'Directrice Générale · AGADEV',desc:'Vision globale complète — lecture seule, aucune saisie',badge:'Lecture',bc:'#EBF5FB',btc:'#1A5276',formAccess:false,formDenied:"Le DG dispose d'un accès en lecture seule. La saisie n'est pas dans son périmètre.",regAll:true,
-    kpi:{total:'$284M',approuve:'$231M',decaisse:'$162M',taux:'70%',projets:47,fvc:12,redd:8,pip_actif:47,pip_amont:12,pip_actif_sub:'En cours / clôturés · $284M mobilisés',pip_amont_sub:'Idées / concepts / en recherche · Gap : $48M'}},
-  dso:{name:'Jean-Pierre Moukala',av:'JP',role:'DSO · Cellule AGADEV',desc:'Validation nationale, publication registre, attribution ID unique',badge:'Validation',bc:'#F4ECF7',btc:'#6C3483',formAccess:true,regAll:true,
-    kpi:{total:'$284M',approuve:'$231M',decaisse:'$162M',taux:'70%',projets:59,fvc:12,redd:8,pip_actif:47,pip_amont:12,pip_actif_sub:'Pipeline actif · 47 projets',pip_amont_sub:'Pipeline amont · 12 projets en attente validation'}},
+  dg:{name:'Dr. Diane Moussavou',av:'DM',role:'Directrice Générale · AND',desc:'Vision globale complète — lecture seule, aucune saisie',badge:'Lecture',bc:'#EBF5FB',btc:'#1A5276',formAccess:false,formDenied:"Le DG dispose d'un accès en lecture seule. La saisie n'est pas dans son périmètre.",regAll:true,
+    kpi:{total:'$284M',approuve:'$231M',decaisse:'$162M',taux:'70%',projets:47,gcf:12,redd:8,pip_actif:47,pip_amont:12,pip_actif_sub:'En cours / clôturés · $284M mobilisés',pip_amont_sub:'Idées / concepts / en recherche · Gap : $48M'}},
+  dso:{name:'Jean-Pierre Moukala',av:'JP',role:'DSO · Cellule AND',desc:'Validation nationale, publication registre, attribution ID unique',badge:'Validation',bc:'#F4ECF7',btc:'#6C3483',formAccess:true,regAll:true,
+    kpi:{total:'$284M',approuve:'$231M',decaisse:'$162M',taux:'70%',projets:59,gcf:12,redd:8,pip_actif:47,pip_amont:12,pip_actif_sub:'Pipeline actif · 47 projets',pip_amont_sub:'Pipeline amont · 12 projets en attente validation'}},
   minist:{name:'Marie Obame',av:'MO',role:'Point focal · Min. Environnement',desc:'Enregistrement institution, déclaration et validation technique projets',badge:'Technique',bc:'#FEF9E7',btc:'#7D6608',formAccess:true,regOwn:true,
-    kpi:{total:'$108M',approuve:'$92M',decaisse:'$71M',taux:'77%',projets:18,fvc:6,redd:4,pip_actif:16,pip_amont:2,pip_actif_sub:'Secteur forêt + environnement · $108M',pip_amont_sub:'2 projets en recherche · Gap : $14M'}},
+    kpi:{total:'$108M',approuve:'$92M',decaisse:'$71M',taux:'77%',projets:18,gcf:6,redd:4,pip_actif:16,pip_amont:2,pip_actif_sub:'Secteur forêt + environnement · $108M',pip_amont_sub:'2 projets en recherche · Gap : $14M'}},
   referent:{name:'Paul Nguema',av:'PN',role:'Référent projet · FAO Gabon',desc:'Enregistrement institution + déclaration de projets uniquement',badge:'Déclaration',bc:'#FDEDEC',btc:'#922B21',formAccess:true,formOnly:['inst','proj'],regOwn:true,
-    kpi:{total:'$14M',approuve:'$14M',decaisse:'$8M',taux:'57%',projets:3,fvc:0,redd:1,pip_actif:3,pip_amont:0,pip_actif_sub:'Mes projets FAO déclarés',pip_amont_sub:'Aucun projet en pipeline amont'}},
+    kpi:{total:'$14M',approuve:'$14M',decaisse:'$8M',taux:'57%',projets:3,gcf:0,redd:1,pip_actif:3,pip_amont:0,pip_actif_sub:'Mes projets FAO déclarés',pip_amont_sub:'Aucun projet en pipeline amont'}},
   suivi:{name:'Lucie Ondo',av:'LO',role:'Chargée de suivi · Min. Agriculture',desc:'Saisie des mises à jour trimestrielles de ses projets assignés',badge:'Suivi',bc:'#E8F8F5',btc:'#0E6655',formAccess:true,formOnly:['suiv'],regOwn:true,
-    kpi:{total:'$8M',approuve:'$8M',decaisse:'$5.2M',taux:'65%',projets:2,fvc:0,redd:0,pip_actif:2,pip_amont:0,pip_actif_sub:'Mes projets assignés en suivi',pip_amont_sub:'Aucun projet amont assigné'}},
-  bailleur:{name:'Ahmed Diallo',av:'AD',role:'Représentant FVC · Gabon',desc:'Lecture seule de ses projets financés par le FVC uniquement',badge:'Lecture',bc:'#EBF5FB',btc:'#1A5276',formAccess:false,formDenied:"Les bailleurs ont un accès en lecture seule. La saisie de données est réservée aux institutions nationales.",regBailleur:true,
-    kpi:{total:'$98M',approuve:'$87M',decaisse:'$64M',taux:'74%',projets:12,fvc:12,redd:3,pip_actif:12,pip_amont:0,pip_actif_sub:'Projets FVC actifs au Gabon',pip_amont_sub:'Aucun projet non financé visible'}},
-  admin:{name:'Admin Système',av:'AS',role:'Super Admin · IT AGADEV',desc:'Accès complet — toutes fonctionnalités système activées',badge:'Admin',bc:'#2C3E50',btc:'#fff',formAccess:true,regAll:true,
-    kpi:{total:'$284M',approuve:'$231M',decaisse:'$162M',taux:'70%',projets:59,fvc:12,redd:8,pip_actif:47,pip_amont:12,pip_actif_sub:'Tous pipelines · Vue complète',pip_amont_sub:'Pipeline amont · 12 projets'}},
+    kpi:{total:'$8M',approuve:'$8M',decaisse:'$5.2M',taux:'65%',projets:2,gcf:0,redd:0,pip_actif:2,pip_amont:0,pip_actif_sub:'Mes projets assignés en suivi',pip_amont_sub:'Aucun projet amont assigné'}},
+  bailleur:{name:'Ahmed Diallo',av:'AD',role:'Représentant GCF · Gabon',desc:'Lecture seule de ses projets financés par le GCF uniquement',badge:'Lecture',bc:'#EBF5FB',btc:'#1A5276',formAccess:false,formDenied:"Les bailleurs ont un accès en lecture seule. La saisie de données est réservée aux institutions nationales.",regBailleur:true,
+    kpi:{total:'$98M',approuve:'$87M',decaisse:'$64M',taux:'74%',projets:12,gcf:12,redd:3,pip_actif:12,pip_amont:0,pip_actif_sub:'Projets GCF actifs au Gabon',pip_amont_sub:'Aucun projet non financé visible'}},
+  admin:{name:'Admin Système',av:'AS',role:'Super Admin · IT AND',desc:'Accès complet — toutes fonctionnalités système activées',badge:'Admin',bc:'#2C3E50',btc:'#fff',formAccess:true,regAll:true,
+    kpi:{total:'$284M',approuve:'$231M',decaisse:'$162M',taux:'70%',projets:59,gcf:12,redd:8,pip_actif:47,pip_amont:12,pip_actif_sub:'Tous pipelines · Vue complète',pip_amont_sub:'Pipeline amont · 12 projets'}},
 };
 
 function switchRole(v){
@@ -554,7 +554,7 @@ function updateKPI(k){
   document.getElementById('kv-decaisse').textContent=k.decaisse;
   document.getElementById('kv-taux-sub').textContent='Taux : '+k.taux;
   document.getElementById('kv-projets').textContent=k.projets;
-  document.getElementById('kv-fvc').textContent=k.fvc;
+  document.getElementById('kv-gcf').textContent=k.gcf;
   document.getElementById('kv-redd').textContent=k.redd;
   document.getElementById('pip-actif-val').textContent=k.pip_actif;
   document.getElementById('pip-amont-val').textContent=k.pip_amont;
@@ -592,13 +592,13 @@ function showFormTab(id,btn){
 }
 
 const PROJETS=[
-  {id:'GAB-CLIM-2024-001',name:'REDD+ Ogooué-Maritime',bailleur:'FVC',secteur:'Forêt',pipeline:'actif',statut:'En cours',pub:'Actif',wf:4},
+  {id:'GAB-CLIM-2024-001',name:'REDD+ Ogooué-Maritime',bailleur:'GCF',secteur:'Forêt',pipeline:'actif',statut:'En cours',pub:'Actif',wf:4},
   {id:'GAB-CLIM-2023-008',name:'Électrification Haut-Ogooué',bailleur:'FEM',secteur:'Énergie',pipeline:'actif',statut:'En cours',pub:'Actif',wf:4},
   {id:'GAB-CLIM-2024-015',name:'Adaptation Woleu-Ntem',bailleur:'PNUD',secteur:'Agriculture',pipeline:'actif',statut:'Approuvé',pub:'Validé nat.',wf:3},
   {id:'GAB-CLIM-2025-003',name:'Reboisement Estuaire',bailleur:'BM',secteur:'Forêt',pipeline:'actif',statut:'En cours',pub:'Actif',wf:4},
   {id:'GAB-CLIM-2025-011',name:'Bassin Ogooué — eau intégrée',bailleur:'FAO',secteur:'Eau',pipeline:'actif',statut:'Approuvé',pub:'Validé tech.',wf:2},
-  {id:'GAB-CLIM-2026-002',name:'Mangroves Nyanga',bailleur:'FVC',secteur:'Forêt',pipeline:'actif',statut:'En cours',pub:'Actif',wf:4},
-  {id:'GAB-CLIM-2026-007',name:'Énergie solaire Haut-Ogooué',bailleur:'FVC',secteur:'Énergie',pipeline:'actif',statut:'Approuvé',pub:'Actif',wf:4},
+  {id:'GAB-CLIM-2026-002',name:'Mangroves Nyanga',bailleur:'GCF',secteur:'Forêt',pipeline:'actif',statut:'En cours',pub:'Actif',wf:4},
+  {id:'GAB-CLIM-2026-007',name:'Énergie solaire Haut-Ogooué',bailleur:'GCF',secteur:'Énergie',pipeline:'actif',statut:'Approuvé',pub:'Actif',wf:4},
   {id:'—',name:'Résilience côtière Estuaire',bailleur:'—',secteur:'Eau',pipeline:'amont',statut:'En recherche',pub:'Validé tech.',wf:2},
   {id:'—',name:'Agriculture durable Ngounié',bailleur:'—',secteur:'Agriculture',pipeline:'amont',statut:'Idée',pub:'Brouillon',wf:1},
   {id:'—',name:'Transport propre Libreville',bailleur:'—',secteur:'Transport',pipeline:'amont',statut:'Concept note',pub:'Brouillon',wf:1},
@@ -623,7 +623,7 @@ function renderReg(){
   const v=document.getElementById('role-select').value;
   const r=ROLES[v];
   let data=[...PROJETS];
-  if(r.regBailleur)data=data.filter(p=>p.bailleur==='FVC');
+  if(r.regBailleur)data=data.filter(p=>p.bailleur==='GCF');
   if(r.regOwn)data=data.filter(p=>p.pipeline==='actif');
   if(regF.pipeline)data=data.filter(p=>p.pipeline===regF.pipeline);
   if(regF.statut)data=data.filter(p=>p.statut===regF.statut);
@@ -644,7 +644,7 @@ const FDATA={
   '2025_all_all':{total:'$58M',approuve:'$47M',ap:'81%',decaisse:'$32M',dp:'68%',taux:'68%',ok:false,label:'2025 · tous bailleurs'},
   '2024_all_all':{total:'$49M',approuve:'$40M',ap:'82%',decaisse:'$28M',dp:'70%',taux:'70%',ok:true,label:'2024 · tous bailleurs'},
   '2023_all_all':{total:'$44M',approuve:'$35M',ap:'80%',decaisse:'$23M',dp:'66%',taux:'66%',ok:false,label:'2023 · tous bailleurs'},
-  'all_fvc_all':{total:'$98M',approuve:'$87M',ap:'89%',decaisse:'$64M',dp:'74%',taux:'74%',ok:true,label:'Tous les ans · FVC'},
+  'all_gcf_all':{total:'$98M',approuve:'$87M',ap:'89%',decaisse:'$64M',dp:'74%',taux:'74%',ok:true,label:'Tous les ans · GCF'},
   'all_fem_all':{total:'$58M',approuve:'$52M',ap:'90%',decaisse:'$35M',dp:'67%',taux:'67%',ok:false,label:'Tous les ans · FEM'},
   'all_bm_all':{total:'$52M',approuve:'$44M',ap:'85%',decaisse:'$36M',dp:'82%',taux:'82%',ok:true,label:'Tous les ans · Banque Mondiale'},
   'all_pnud_all':{total:'$31M',approuve:'$28M',ap:'90%',decaisse:'$17M',dp:'61%',taux:'61%',ok:false,label:'Tous les ans · PNUD'},

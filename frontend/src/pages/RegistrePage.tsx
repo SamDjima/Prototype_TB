@@ -165,7 +165,7 @@ export function RegistrePage() {
   // La colonne « Actions » (icônes 👁️/✏️) est toujours présente : 👁️ ouvre la fiche.
   const colonneActions = true;
 
-  const membres = entites.filter((e) => e.statut_membre_agadev);
+  const membres = entites.filter((e) => e.statut_membre_and);
   const accreditees = entites.filter((e) => e.statut_accreditee);
 
   const onglets: { cle: Vue; label: string; n: number }[] = [
@@ -307,8 +307,8 @@ function RegistreEntites({ entites }: { entites: Entite[] }) {
   const categories = [...new Set(entites.map((e) => e.categorie).filter(Boolean))].sort() as string[];
   const filtres = entites.filter((e) => {
     if (fCat && e.categorie !== fCat) return false;
-    if (fMembre === 'oui' && !e.statut_membre_agadev) return false;
-    if (fMembre === 'non' && e.statut_membre_agadev) return false;
+    if (fMembre === 'oui' && !e.statut_membre_and) return false;
+    if (fMembre === 'non' && e.statut_membre_and) return false;
     if (fAccred === 'oui' && !e.statut_accreditee) return false;
     if (fAccred === 'non' && e.statut_accreditee) return false;
     return true;
@@ -347,7 +347,7 @@ function RegistreEntites({ entites }: { entites: Entite[] }) {
               <td style={{ ...S.td, fontWeight: 600 }}>{e.nom}</td>
               <td style={S.td}>{e.categorie ?? e.type}</td>
               <td style={S.td}>{e.ministere_tutelle ?? '—'}</td>
-              <td style={S.td}><OuiNon on={e.statut_membre_agadev} /></td>
+              <td style={S.td}><OuiNon on={e.statut_membre_and} /></td>
               <td style={S.td}><OuiNon on={e.statut_accreditee} /></td>
             </tr>
           ))}

@@ -1,5 +1,5 @@
 # =============================================================================
-# Build multi-stage AGADEV Dashboard (Frontend Vite/React + Backend Express/TS)
+# Build multi-stage AND Dashboard (Frontend Vite/React + Backend Express/TS)
 # =============================================================================
 
 # --- Stage 1 : Build Frontend ---

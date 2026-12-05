@@ -64,7 +64,7 @@ const COLONNES_REGISTRE = `
   p.montant_engage, p.montant_approuve, p.montant_decaisse, p.avancement_pct,
   p.partenaire_execution, p.programme, p.code_partenaire,
   p.nno_requise, p.nno_validee, (p.nno_fichier_pdf IS NOT NULL) AS nno_fournie,
-  p.est_fvc, p.est_redd, p.cree_par,
+  p.est_gcf, p.est_redd, p.cree_par,
   to_char(p.date_debut, 'YYYY-MM-DD')      AS date_debut,
   to_char(p.date_fin_prevue, 'YYYY-MM-DD') AS date_fin_prevue,
   ${SQL_PROLONGE} AS prolonge,
@@ -136,7 +136,7 @@ projetsRouter.get('/dataset', authenticate, requirePermission('dashboard:read'),
             p.secteur_id, p.bailleur_id, p.localisation_id, p.institution_id, p.annee_declaration,
             p.montant_engage, p.montant_approuve, p.montant_decaisse, p.avancement_pct,
             p.co2_evite_tco2, p.superficie_ha, p.beneficiaires_directs, p.beneficiaires_femmes,
-            p.est_fvc, p.est_redd, p.nno_requise, p.nno_validee, (p.nno_fichier_pdf IS NOT NULL) AS nno_fournie,
+            p.est_gcf, p.est_redd, p.nno_requise, p.nno_validee, (p.nno_fichier_pdf IS NOT NULL) AS nno_fournie,
             (p.date_soumission IS NOT NULL) AS soumis,
             to_char(p.date_publication, 'YYYY-MM-DD') AS date_publication,
             to_char(p.date_fin_prevue, 'YYYY-MM-DD') AS date_fin_prevue, ${SQL_PROLONGE} AS prolonge,
@@ -260,7 +260,7 @@ const champsProjet = {
   financements: z.array(ligneFinancementSchema).max(20),
   // Provinces et parts (%), ou « National ».
   localisations: localisationsSchema,
-  est_fvc: z.boolean().optional(),
+  est_gcf: z.boolean().optional(),
   est_redd: z.boolean().optional(),
   annee_declaration: z.number().int().min(2015).max(2100).optional(),
   date_debut: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
@@ -354,7 +354,7 @@ projetsRouter.post('/', authenticate, requirePermission('projet:create'), async 
         (code_projet, nom, description, pipeline, statut_projet, statut_registre, type_action,
          secteur_id, bailleur_id, institution_id, cree_par, validateur_designe_id,
          referent_nom, referent_tel, referent_email, beneficiaire,
-         est_fvc, est_redd, annee_declaration,
+         est_gcf, est_redd, annee_declaration,
          programme, code_partenaire, partenaire_execution, nno_requise,
          date_debut, date_fin_prevue, resultats_attendus, recommandations, sources_biblio)
        VALUES ($1,$2,$3,$4,$5,'Brouillon',$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,
@@ -366,7 +366,7 @@ projetsRouter.post('/', authenticate, requirePermission('projet:create'), async 
         d.secteur_id, d.financements.find((l) => l.principal)?.bailleur_id ?? null, acteur.institution_id, acteur.id,
         d.validateur_designe_id ?? null,
         d.referent_nom ?? null, d.referent_tel ?? null, d.referent_email ?? null, d.beneficiaire ?? null,
-        d.est_fvc ?? false, d.est_redd ?? false,
+        d.est_gcf ?? false, d.est_redd ?? false,
         d.annee_declaration ?? new Date().getFullYear(),
         d.programme ?? null, d.code_partenaire, d.partenaire_execution ?? null, nnoRequise,
         d.date_debut ?? null, d.date_fin_prevue ?? null,
@@ -584,7 +584,7 @@ projetsRouter.post('/:id/transition', authenticate, async (req, res) => {
 const EDITABLES_ADMIN = [
   'code_projet', 'nom', 'description', 'statut_projet', 'pipeline', 'type_action', 'secteur_id', 'avancement_pct',
   'date_debut', 'date_fin_prevue', 'programme', 'code_partenaire', 'partenaire_execution',
-  'resultats_attendus', 'recommandations', 'sources_biblio', 'est_fvc', 'est_redd',
+  'resultats_attendus', 'recommandations', 'sources_biblio', 'est_gcf', 'est_redd',
 ];
 const editSchema = z.object({
   motif: z.string().trim().min(MOTIF_MIN).max(1000),
@@ -606,7 +606,7 @@ const editSchema = z.object({
   resultats_attendus: z.string().max(4000).nullable().optional(),
   recommandations: z.string().max(4000).nullable().optional(),
   sources_biblio: z.string().max(4000).nullable().optional(),
-  est_fvc: z.boolean().optional(),
+  est_gcf: z.boolean().optional(),
   est_redd: z.boolean().optional(),
 });
 projetsRouter.put('/:id', authenticate, requirePermission('projet:edit:all'), async (req, res) => {

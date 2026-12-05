@@ -4,7 +4,7 @@
 -- Cible : PostgreSQL 16
 -- =============================================================================
 -- Convention : ce script est idempotent (DROP ... CASCADE puis recréation).
---              À exécuter sur une base dédiée « agadev ». Prototype : pas de
+--              À exécuter sur une base dédiée « and_registre ». Prototype : pas de
 --              migration incrémentale, on relance `npm run db:reset`.
 -- =============================================================================
 
@@ -257,7 +257,7 @@ CREATE TABLE institutions (
   -- --- Enrichissement « entité » --------------------------------------------
   categorie               categorie_entite,
   logo_url                TEXT,
-  statut_membre_agadev    BOOLEAN NOT NULL DEFAULT FALSE,  -- membre permanent AND, validé par le DSO
+  statut_membre_and    BOOLEAN NOT NULL DEFAULT FALSE,  -- membre permanent AND, validé par le DSO
   date_validation_membre  DATE,
   -- Accréditation (§4, KPI GCF) : « candidate » et « accréditée » sont deux statuts distincts.
   candidate_accreditation BOOLEAN NOT NULL DEFAULT FALSE,  -- entité candidate à l'accréditation
@@ -290,7 +290,7 @@ COMMENT ON TABLE institutions IS 'Entités déclarantes / partenaires. Créées 
 CREATE INDEX idx_institutions_statut     ON institutions(statut);
 CREATE INDEX idx_institutions_type       ON institutions(type);
 CREATE INDEX idx_institutions_categorie  ON institutions(categorie);
-CREATE INDEX idx_institutions_membre     ON institutions(statut_membre_agadev) WHERE statut_membre_agadev;
+CREATE INDEX idx_institutions_membre     ON institutions(statut_membre_and) WHERE statut_membre_and;
 CREATE INDEX idx_institutions_accreditee ON institutions(statut_accreditee)    WHERE statut_accreditee;
 CREATE INDEX idx_institutions_candidate  ON institutions(candidate_accreditation) WHERE candidate_accreditation;
 
@@ -389,7 +389,7 @@ CREATE TABLE projets (
   beneficiaire       VARCHAR(200),
 
   -- Marqueurs thématiques (soumis à validation)
-  est_fvc            BOOLEAN NOT NULL DEFAULT FALSE,
+  est_gcf            BOOLEAN NOT NULL DEFAULT FALSE,
   est_redd           BOOLEAN NOT NULL DEFAULT FALSE,
 
   -- --- Financement / partenariat -------------------------------------------
@@ -455,7 +455,7 @@ CREATE INDEX idx_projets_bailleur    ON projets(bailleur_id);
 CREATE INDEX idx_projets_province    ON projets(localisation_id);
 CREATE INDEX idx_projets_institution ON projets(institution_id);
 CREATE INDEX idx_projets_cree_par    ON projets(cree_par);
-CREATE INDEX idx_projets_fvc         ON projets(est_fvc) WHERE est_fvc;
+CREATE INDEX idx_projets_gcf         ON projets(est_gcf) WHERE est_gcf;
 CREATE INDEX idx_projets_redd        ON projets(est_redd) WHERE est_redd;
 
 -- =============================================================================
@@ -830,9 +830,9 @@ CREATE OR REPLACE VIEW v_kpi_global AS
 SELECT
   count(*) FILTER (WHERE p.pipeline = 'actif_finance')                         AS projets_actifs,
   count(*) FILTER (WHERE p.pipeline = 'amont_non_finance')                     AS projets_amont,
-  count(*) FILTER (WHERE fvc.present OR p.est_fvc)                             AS projets_fvc,
-  count(*) FILTER (WHERE (fvc.present OR p.est_fvc)
-                     AND p.statut_projet = 'Concept note')                     AS fvc_notes_conceptuelles,
+  count(*) FILTER (WHERE gcf.present OR p.est_gcf)                             AS projets_gcf,
+  count(*) FILTER (WHERE (gcf.present OR p.est_gcf)
+                     AND p.statut_projet = 'Concept note')                     AS gcf_notes_conceptuelles,
   count(*) FILTER (WHERE p.est_redd)                                           AS projets_redd,
   COALESCE(sum(p.montant_engage)   FILTER (WHERE p.pipeline = 'actif_finance'), 0) AS total_mobilise,
   COALESCE(sum(p.montant_approuve) FILTER (WHERE p.pipeline = 'actif_finance'), 0) AS total_approuve,
@@ -843,7 +843,7 @@ CROSS JOIN LATERAL (
     SELECT 1 FROM projet_financements f JOIN bailleurs b ON b.id = f.bailleur_id
      WHERE f.projet_id = p.id AND b.code = 'GCF'
   ) AS present
-) fvc
+) gcf
 WHERE p.statut_registre = 'Actif';
 
 -- Demandes de NNO (KPI GCF) : projets soumis à NNO hors brouillons en saisie, et état des
@@ -875,7 +875,7 @@ WITH agg AS (
     count(*)                                                 AS nb_projets,
     count(*) FILTER (WHERE p.pipeline = 'actif_finance')     AS nb_projets_actifs,
     count(*) FILTER (WHERE p.pipeline = 'amont_non_finance') AS nb_projets_amont,
-    count(*) FILTER (WHERE p.est_fvc)                        AS nb_projets_fvc,
+    count(*) FILTER (WHERE p.est_gcf)                        AS nb_projets_gcf,
     count(*) FILTER (WHERE p.est_redd)                       AS nb_projets_redd,
     count(*) FILTER (WHERE p.statut_projet = 'En cours')     AS nb_en_cours,
     count(*) FILTER (WHERE p.statut_projet = 'Clôturé')      AS nb_clotures,
@@ -895,7 +895,7 @@ SELECT
   COALESCE(a.nb_projets, 0)          AS nb_projets,
   COALESCE(a.nb_projets_actifs, 0)   AS nb_projets_actifs,
   COALESCE(a.nb_projets_amont, 0)    AS nb_projets_amont,
-  COALESCE(a.nb_projets_fvc, 0)      AS nb_projets_fvc,
+  COALESCE(a.nb_projets_gcf, 0)      AS nb_projets_gcf,
   COALESCE(a.nb_projets_redd, 0)     AS nb_projets_redd,
   COALESCE(a.nb_en_cours, 0)         AS nb_en_cours,
   COALESCE(a.nb_clotures, 0)         AS nb_clotures,
@@ -920,7 +920,7 @@ SELECT
   (SELECT count(*) FROM projets WHERE nno_requise AND NOT nno_validee)        AS nno_en_attente,
   (SELECT count(*) FROM mises_a_jour
      WHERE statut IN ('en_attente_entite', 'en_attente_dso'))                 AS maj_en_attente,
-  (SELECT count(*) FROM institutions WHERE NOT statut_membre_agadev)          AS entites_non_membres,
+  (SELECT count(*) FROM institutions WHERE NOT statut_membre_and)          AS entites_non_membres,
   (SELECT count(*) FROM institutions i
      WHERE NOT EXISTS (SELECT 1 FROM utilisateurs u
                         WHERE u.institution_id = i.id AND u.actif

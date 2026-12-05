@@ -17,7 +17,7 @@ export const config = {
     port: Number(process.env.PGPORT ?? 5432),
     user: required('PGUSER', 'postgres'),
     password: required('PGPASSWORD'),
-    database: required('PGDATABASE', 'agadev'),
+    database: required('PGDATABASE', 'and_registre'),
   },
   jwt: {
     secret: required('JWT_SECRET', 'dev-secret-a-remplacer'),

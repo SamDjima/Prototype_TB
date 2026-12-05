@@ -53,7 +53,7 @@ export interface ProjetListe {
   sans_validation_entite: boolean;
   institution_id: string;
   institution_nom: string;
-  est_fvc: boolean;
+  est_gcf: boolean;
   est_redd: boolean;
   avancement_pct: string;
   cree_par?: string | null;
@@ -63,7 +63,7 @@ export interface ProjetListe {
 export interface Kpi {
   projets_actifs: number;
   projets_amont: number;
-  projets_fvc: number;
+  projets_gcf: number;
   projets_redd: number;
   total_mobilise: string;
   total_approuve: string;
@@ -82,7 +82,7 @@ export interface DonneesReference {
     type: string;
     categorie: string | null;
     ministere_tutelle: string | null;
-    statut_membre_agadev: boolean;
+    statut_membre_and: boolean;
     statut_accreditee: boolean;
   }[];
 }
@@ -134,7 +134,7 @@ export interface ProjetDetail {
   referent_tel: string | null;
   referent_email: string | null;
   beneficiaire: string | null;
-  est_fvc: boolean;
+  est_gcf: boolean;
   est_redd: boolean;
   nno_requise: boolean;
   nno_validee: boolean;
@@ -208,7 +208,7 @@ export interface DatasetProjet {
   superficie_ha: string;
   beneficiaires_directs: number;
   beneficiaires_femmes: number;
-  est_fvc: boolean;
+  est_gcf: boolean;
   est_redd: boolean;
   nno_requise: boolean;
   nno_validee: boolean;
@@ -266,7 +266,7 @@ export interface NouveauProjet {
   institution_id?: string; // ignoré : le serveur impose l'entité du déclarant
   financements: LigneFinancement[];
   localisations: Localisations;
-  est_fvc?: boolean;
+  est_gcf?: boolean;
   est_redd?: boolean;
   annee_declaration?: number;
   beneficiaire?: string;

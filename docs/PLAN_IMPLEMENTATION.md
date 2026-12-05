@@ -167,8 +167,7 @@ Décisions MOA :
 | GCF | « GCF » remplace « FVC » et « FVC/GCF » partout (code bailleur `GCF`) | 85f861e |
 | AND | « AND » (Autorité Nationale Désignée) remplace « AGADEV » ; comptes de démo en `@and.ga` | 65ab1e7 |
 
-Noms techniques conservés : base `agadev`, colonne `statut_membre_agadev`, `est_fvc`, clés du
-navigateur, configuration Docker de déploiement. Mot de passe de démonstration inchangé.
+Noms techniques d'abord conservés, puis renommés le 05/12/2026 à la demande de la MOA (voir §9).
 
 Recette (base fraîche, API et frontend compilé sur :4000) :
 
@@ -208,4 +207,24 @@ Suites décidées par la MOA (05/12/2026) :
 - **Paiements REDD+ non traités pour le moment** : retirés des écrans, du tableau de bord et des
   données de démonstration (table et API conservées, sans écran).
 - Case « soumis à NNO » d'un bailleur et trace d'audit : désormais dans **une seule transaction**.
-- Noms techniques renommés (AGADEV → AND, FVC → GCF), voir §9.
+- Noms techniques renommés (AND → AND, GCF → GCF), voir §9.
+
+## 9. Renommage des noms techniques — 5 décembre 2026
+
+Décision MOA : « AND » et « GCF » partout, y compris dans les noms techniques et les archives.
+
+| Avant | Après |
+| --- | --- |
+| Base et utilisateur PostgreSQL `agadev` (Docker, `.env.example`, `config.ts`) | `and_registre` (« and » seul est un mot réservé SQL) |
+| `institutions.statut_membre_agadev` | `statut_membre_and` |
+| `projets.est_fvc`, index, vues (`nb_projets_fvc`…), code (`estFvcProjet`, `BlocFvc`…) | `est_gcf`, `nb_projets_gcf`, `estGcfProjet`, `BlocGcf`… |
+| Clés du navigateur `agadev_token`, `agadev:brouillon…` | `and_token`, `and:brouillon…` (reconnexion nécessaire une fois) |
+| Recueil : clés `agadev_recueil_*` | `and_recueil_*`, avec reprise automatique des retours déjà saisis |
+| Prototype `AGADEV_Dashboard_Prototype_v2.html`, dossier `recueil/agadev-dashboard/` | `AND_Dashboard_Prototype_v2.html`, `recueil/and-dashboard/` |
+| Mot de passe de démonstration `Agadev2026!` | `And2026!` |
+| Libellés « AGADEV » et « FVC » des documents (y compris la Feuille de route) | « AND » et « GCF » |
+
+Seul le nom du dossier du dépôt (`agadev-dashboard`) est inchangé : il est utilisé par le poste
+de travail et le déploiement (`/var/www/tb`). Publication sur l'environnement de test : la base
+Docker existante (`agadev`) devra être recréée en `and_registre` (réinitialisation prévue).
+

@@ -61,7 +61,7 @@ const valeursSchema = z
     localisations: localisationsSchema.optional(),
     statut_projet: z.enum(['Idée', 'Concept note', 'En recherche', 'Approuvé', 'En cours', 'Clôturé']).optional(),
     pipeline: z.enum(['actif_finance', 'amont_non_finance']).optional(),
-    est_fvc: z.boolean().optional(),
+    est_gcf: z.boolean().optional(),
     est_redd: z.boolean().optional(),
     secteur_id: z.number().int().positive().optional(),
     type_action: z.enum(['Adaptation', 'Atténuation', 'Transversal']).nullable().optional(),
@@ -157,7 +157,7 @@ suiviRouter.get('/a-traiter', authenticate, async (req, res) => {
 suiviRouter.get('/projets-suivables', authenticate, requirePermission('suivi:create'), async (req, res) => {
   const rows = await query(
     `SELECT p.id, p.nom, p.code_projet, p.statut_projet, p.pipeline, p.type_action,
-            p.secteur_id, p.localisation_id, p.bailleur_id, b.code AS bailleur_code, p.est_fvc, p.est_redd,
+            p.secteur_id, p.localisation_id, p.bailleur_id, b.code AS bailleur_code, p.est_gcf, p.est_redd,
             ${SQL_FINANCEMENTS_JSON} AS financements, ${SQL_LOCALISATIONS_JSON} AS localisations,
             p.montant_engage, p.montant_approuve, p.montant_decaisse, p.avancement_pct,
             p.co2_evite_tco2, p.superficie_ha, p.beneficiaires_directs, p.beneficiaires_femmes,

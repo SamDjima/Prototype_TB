@@ -20,7 +20,7 @@ d'administration et tableau de bord.
 ```
 agadev-dashboard/
 ├── backend/                  API REST — Express + TypeScript + PostgreSQL (pg) + JWT
-│   ├── db/schema.sql         Schéma des 17 tables (types, contraintes, index, vues)
+│   ├── db/schema.sql         Schéma des 22 tables (types, contraintes, index, vues)
 │   └── src/
 │       ├── config.ts         Configuration via variables d'environnement
 │       ├── db.ts             Pool de connexions PostgreSQL
@@ -61,7 +61,7 @@ agadev-dashboard/
 cd backend
 npm install
 cp .env.example .env        # puis renseigner PGPASSWORD et JWT_SECRET (PowerShell : Copy-Item)
-npm run db:reset            # crée la base agadev + applique le schéma + seed
+npm run db:reset            # crée la base and_registre + applique le schéma + seed
 npm run dev                 # API sur http://localhost:4000
 ```
 
@@ -122,7 +122,7 @@ même commit**.
 
 ### Comptes de démonstration
 
-Mot de passe commun : `Agadev2026!` (démonstration uniquement — à désactiver en production).
+Mot de passe commun : `And2026!` (démonstration uniquement — à désactiver en production).
 
 - `admin@and.ga` · `dg@and.ga` · `dso@and.ga` · `consultation@and.ga` · `bailleur@gcfund.org`
 - Déclarants : `declarant@environnement.ga` · `suivi@agriculture.ga` · `referent@fao.org`

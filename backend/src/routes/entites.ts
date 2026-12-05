@@ -48,7 +48,7 @@ entitesRouter.get('/', authenticate, async (req, res) => {
   const user = req.user!;
   const peutTout = hasPermission(user.role, 'entite:manage');
   // nb_membres : déclarants / validateurs actifs (avertissement si l'entité n'en a aucun).
-  const cols = `i.id, i.nom, i.type, i.categorie, i.statut, i.statut_membre_agadev, i.statut_accreditee,
+  const cols = `i.id, i.nom, i.type, i.categorie, i.statut, i.statut_membre_and, i.statut_accreditee,
                 i.candidate_accreditation, i.lecture_sectorielle, i.logo_url, i.ministere_tutelle,
                 (SELECT count(*) FROM utilisateurs u
                   WHERE u.institution_id = i.id AND u.actif AND u.role IN ('declarant', 'validateur'))::int AS nb_membres,
@@ -318,7 +318,7 @@ entitesRouter.post('/:id/validation', authenticate, requirePermission('entite:va
   const params: unknown[] = [];
   if (parsed.data.membre !== undefined) {
     params.push(parsed.data.membre);
-    sets.push(`statut_membre_agadev = $${params.length}`);
+    sets.push(`statut_membre_and = $${params.length}`);
     sets.push(`date_validation_membre = ${parsed.data.membre ? 'CURRENT_DATE' : 'NULL'}`);
   }
   if (parsed.data.accreditee !== undefined) {
@@ -340,7 +340,7 @@ entitesRouter.post('/:id/validation', authenticate, requirePermission('entite:va
     await client.query('BEGIN');
     const { rows } = await client.query(
       `UPDATE institutions SET ${sets.join(', ')} WHERE id = $${params.length}
-       RETURNING id, nom, statut_membre_agadev, statut_accreditee, candidate_accreditation`,
+       RETURNING id, nom, statut_membre_and, statut_accreditee, candidate_accreditation`,
       params,
     );
     if (!rows[0]) {

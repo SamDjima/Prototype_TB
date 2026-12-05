@@ -4,15 +4,15 @@ services:
     container_name: tb_db
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${PGDATABASE:-agadev}
-      POSTGRES_USER: ${PGUSER:-agadev}
+      POSTGRES_DB: ${PGDATABASE:-and_registre}
+      POSTGRES_USER: ${PGUSER:-and_registre}
       POSTGRES_PASSWORD: ${PGPASSWORD:?PGPASSWORD requis}
     volumes:
       - tb_pgdata:/var/lib/postgresql/data
     networks:
       - tb_network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-agadev} -d ${PGDATABASE:-agadev}"]
+      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-and_registre} -d ${PGDATABASE:-and_registre}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -39,9 +39,9 @@ services:
       PORT: 4000
       PGHOST: db
       PGPORT: 5432
-      PGUSER: ${PGUSER:-agadev}
+      PGUSER: ${PGUSER:-and_registre}
       PGPASSWORD: ${PGPASSWORD:?PGPASSWORD requis}
-      PGDATABASE: ${PGDATABASE:-agadev}
+      PGDATABASE: ${PGDATABASE:-and_registre}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET requis}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
       CORS_ORIGIN: ${CORS_ORIGIN:-https://tb.eclat-laverie.com}

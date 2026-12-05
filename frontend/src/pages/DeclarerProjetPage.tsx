@@ -29,7 +29,7 @@ function creerFormulaireNeuf(reference: DonneesReference, u: AuthenticatedUser |
     localisations: { est_national: false, provinces: [{ localisation_id: reference.provinces[0]?.id ?? 0, part_pct: 100 }] },
     institution_id: instParDefaut,
     beneficiaire: '',
-    est_fvc: false,
+    est_gcf: false,
     est_redd: false,
     programme: '',
     code_partenaire: '',
@@ -60,12 +60,12 @@ export function DeclarerProjetPage() {
   // NNO jointe dès la déclaration (facultative) : si le déclarant la détient déjà.
   const hautRef = useRef<HTMLDivElement>(null);
 
-  const cleBrouillon = user ? `agadev:brouillon:${user.id}` : null;
+  const cleBrouillon = user ? `and:brouillon:${user.id}` : null;
 
   // Nettoyage de l'ancien brouillon global non partitionné
   useEffect(() => {
     try {
-      localStorage.removeItem('agadev:brouillon-projet');
+      localStorage.removeItem('and:brouillon-projet');
     } catch { /* ignore */ }
   }, []);
 
@@ -226,7 +226,7 @@ export function DeclarerProjetPage() {
       void _ignore;
       const projet = await projetsApi.creer({ ...donnees, financements: versLignesApi(form.financements) });
       if (cleBrouillon) localStorage.removeItem(cleBrouillon);
-      try { localStorage.removeItem('agadev:brouillon-projet'); } catch { /* ignore */ }
+      try { localStorage.removeItem('and:brouillon-projet'); } catch { /* ignore */ }
       let message = `Projet « ${projet.nom} » enregistré en brouillon (non soumis).`;
       if (soumettre) {
         const r = await projetsApi.transition(projet.id, 'soumettre');
@@ -464,7 +464,7 @@ export function DeclarerProjetPage() {
           {form.pipeline === 'actif_finance' && (
             <>
               <div style={{ display: 'flex', gap: 16, marginBottom: 12 }}>
-                <label style={S.check}><input type="checkbox" checked={form.est_fvc} onChange={(e) => set('est_fvc', e.target.checked)} /> Projet GCF</label>
+                <label style={S.check}><input type="checkbox" checked={form.est_gcf} onChange={(e) => set('est_gcf', e.target.checked)} /> Projet GCF</label>
                 <label style={S.check}><input type="checkbox" checked={form.est_redd} onChange={(e) => set('est_redd', e.target.checked)} /> Initiative REDD+</label>
               </div>
             </>
@@ -496,7 +496,7 @@ export function DeclarerProjetPage() {
             ['Engagé (total)', formatMontant(total('montant_engage'))],
             ['Approuvé (total)', formatMontant(total('montant_approuve'))],
             ['Décaissé (total)', formatMontant(total('montant_decaisse'))],
-            ['Marqueurs', [form.est_fvc && 'GCF', form.est_redd && 'REDD+'].filter(Boolean).join(' · ') || '—'],
+            ['Marqueurs', [form.est_gcf && 'GCF', form.est_redd && 'REDD+'].filter(Boolean).join(' · ') || '—'],
           ]} />
           <Recap titre="Référent projet" lignes={[
             ['Nom', form.referent_nom || '—'],

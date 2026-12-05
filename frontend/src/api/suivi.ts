@@ -17,7 +17,7 @@ export const CHAMPS_LIBRES = [
 // localisations : provinces et parts (%), ou « National » (lot B).
 export const CHAMPS_VALIDES = [
   'financements', 'localisations',
-  'statut_projet', 'pipeline', 'est_fvc', 'est_redd', 'secteur_id', 'type_action',
+  'statut_projet', 'pipeline', 'est_gcf', 'est_redd', 'secteur_id', 'type_action',
 ] as const;
 export const CHAMPS_MRV = ['co2_evite_tco2', 'superficie_ha', 'beneficiaires_directs', 'beneficiaires_femmes'] as const;
 
@@ -62,7 +62,7 @@ export const LIBELLES_CHAMPS: Record<string, string> = {
   statut_projet: 'Statut du projet',
   pipeline: 'Pipeline',
   bailleur_id: 'Bailleur',
-  est_fvc: 'Projet GCF',
+  est_gcf: 'Projet GCF',
   est_redd: 'Projet REDD+',
   secteur_id: 'Secteur',
   localisation_id: 'Province',
