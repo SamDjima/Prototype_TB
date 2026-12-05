@@ -742,7 +742,7 @@ async function seed(): Promise<void> {
       ],
     });
 
-    // REDD+ : avancement des 4 éléments (valeurs de DÉMONSTRATION) et paiements aux résultats.
+    // REDD+ : avancement des 4 éléments (valeurs de DÉMONSTRATION). Paiements aux résultats : non traités pour le moment.
     const elementsRedd: Array<[number, string, string, string, string, number, string | null, string]> = [
       [1, 'strategie', 'Stratégie nationale ou plan d’action REDD+', 'Stratégie ou plan d’action national REDD+.', 'en_cours', 70, '2026-06-30', 'Démonstration — consultation des parties prenantes en cours.'],
       [2, 'niveau_reference', 'Niveau de référence des émissions forestières (NERF / NRF)', 'Niveau de référence soumis à la CCNUCC.', 'soumis_ccnucc', 100, '2025-01-15', 'Démonstration — évaluation technique terminée.'],
@@ -756,12 +756,6 @@ async function seed(): Promise<void> {
         [id, code, libelle, desc, statut, pct, date, com, userById[3]],
       );
     }
-    await client.query(
-      `INSERT INTO redd_paiements (source, bailleur_id, periode_debut, periode_fin, tco2, montant_usd, date_paiement, reference, projet_id, commentaire, saisi_par)
-       VALUES ('Programme de paiements aux résultats (démonstration)', NULL, '2018-01-01', '2019-12-31', 2000000, 10000000, '2021-06-15', 'RBP-DEMO-01', NULL, 'Valeurs de démonstration.', $1),
-              ('GCF — paiements aux résultats REDD+ (démonstration)', $2, '2020-01-01', '2020-12-31', 1200000, 6000000, '2023-03-01', 'RBP-DEMO-02', $3, 'Valeurs de démonstration.', $1)`,
-      [userById[3], bailleurById[1], projetId[1]],
-    );
 
     // -------------------------------------------------------------------------
     // INSTANTANÉS SEMESTRIELS — S1 2025, S2 2025, S1 2026 (même règle que l'arrêté)

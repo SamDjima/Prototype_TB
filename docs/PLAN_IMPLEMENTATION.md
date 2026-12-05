@@ -203,8 +203,9 @@ compilé servis sur :4000. Aucune erreur console ou de page dans les visites Pla
 | Non-régression : lot A 20/20 (dépôt de lettre de secours par le DSO), lot B API 9/9 et écrans 12/12, corrections d'instantané 4/4 | ✅ |
 | `npm run build` (backend, frontend) ; `npm run db:reset` ; `npm run lint` | ✅ (lint : 7 erreurs préexistantes) |
 
-Points non traités ou à valider :
-- Le modèle de lettre est un texte générique, à aligner sur le modèle officiel de l'AND.
-- Écran REDD+ : un paiement ne se rattache pas encore à un bailleur ou à un projet (l'API le permet).
-- Le bloc REDD+ du tableau de bord est national, y compris pour le profil Bailleur.
-- La case « soumis à NNO » d'un bailleur et sa trace d'audit sont écrites dans deux transactions distinctes.
+Suites décidées par la MOA (05/12/2026) :
+- Modèle de lettre : texte générique, à aligner sur le modèle officiel de l'AND.
+- **Paiements REDD+ non traités pour le moment** : retirés des écrans, du tableau de bord et des
+  données de démonstration (table et API conservées, sans écran).
+- Case « soumis à NNO » d'un bailleur et trace d'audit : désormais dans **une seule transaction**.
+- Noms techniques renommés (AGADEV → AND, FVC → GCF), voir §9.

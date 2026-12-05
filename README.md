@@ -202,8 +202,9 @@ Chaque mise à jour porte une **date d'effet** ; un projet peut en recevoir **pl
 ### 5. REDD+ (lot C)
 
 Le DSO et l'administrateur tiennent l'avancement des **4 éléments** (stratégie, niveau de
-référence, SNSF, SIG : statut + %, cohérents) et le **registre des paiements basés sur les
-résultats** (source, période, tCO2, montant USD). Restitution au tableau de bord.
+référence, SNSF, SIG : statut + %, cohérents). Restitution au tableau de bord.
+Les **paiements basés sur les résultats** ne sont pas traités pour le moment (décision MOA du
+05/12/2026) : la table `redd_paiements` et son API existent mais ne sont exposées par aucun écran.
 
 ## Interface
 
@@ -213,8 +214,7 @@ résultats** (source, période, tCO2, montant USD). Restitution au tableau de bo
   pipeline, recherche). Un semestre clos affiche les **valeurs figées** de l'arrêté ; le semestre
   en cours affiche les valeurs courantes. Blocs : tâches, KPI, KPI GCF et NNO (Concept notes, NNO
   délivrées / en attente, demandes à instruire / en complément / en retard, délai moyen
-  d'instruction, entités accréditées et candidates), REDD+ (4 éléments, paiements aux
-  résultats), suivi (à jour /
+  d'instruction, entités accréditées et candidates), REDD+ (avancement des 4 éléments), suivi (à jour /
   à actualiser / dormants), graphiques par semestre, état, secteur, bailleur, type, province.
   **Cofinancement** : le filtre bailleur (et le profil Bailleur) ne compte que la part du
   bailleur ; le filtre province pondère les montants par la part de la province ; un projet
@@ -247,7 +247,7 @@ Chaque sous-onglet est gardé par sa propre permission :
   l'accréditation** (exclusifs), lecture sectorielle, badge « Aucun membre ».
 - **Référentiels** (dont la case « soumis à NNO » des bailleurs, journalisée) et **Provinces**.
 - **Paramètres** : délai d'instruction des demandes de NNO (1 à 180 jours, journalisé).
-- **REDD+** : avancement des 4 éléments et registre des paiements aux résultats (journalisés).
+- **REDD+** : avancement des 4 éléments (journalisé).
 
 ## Moteur de notifications
 

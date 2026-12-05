@@ -118,6 +118,24 @@ for (const cfg of CONFIGS) {
     }
     const set = cols.map((c, i) => `${c} = $${i + 1}`).join(', ');
     const vals = cols.map((c) => d[c]);
+    // Liste des bailleurs à NNO : modification et trace d'audit dans UNE transaction.
+    if (cfg.table === 'bailleurs' && d.nno_requise !== undefined) {
+      await avecTransaction(res, req.user, async (client, acteur) => {
+        const r = await client.query(
+          `UPDATE bailleurs SET ${set} WHERE id = $${cols.length + 1} RETURNING *`, [...vals, req.params.id],
+        );
+        if (!r.rows[0]) {
+          res.status(404).json({ error: 'Entrée introuvable.' });
+          return;
+        }
+        await journaliser(client, {
+          table: 'bailleurs', enregistrementId: String(req.params.id), action: 'MODIFICATION',
+          utilisateurId: acteur.id, details: { code: r.rows[0].code, nno_requise: d.nno_requise },
+        });
+        res.json({ item: r.rows[0] });
+      }, 'référentiels');
+      return;
+    }
     try {
       const rows = await query(
         `UPDATE ${cfg.table} SET ${set} WHERE id = $${cols.length + 1} RETURNING *`,
@@ -125,17 +143,6 @@ for (const cfg of CONFIGS) {
       );
       if (!rows[0]) {
         res.status(404).json({ error: 'Entrée introuvable.' });
-        return;
-      }
-      // Inscription / retrait de la liste des bailleurs à NNO : tracé au journal d'audit.
-      if (cfg.table === 'bailleurs' && d.nno_requise !== undefined) {
-        await avecTransaction(res, req.user, async (client, acteur) => {
-          await journaliser(client, {
-            table: 'bailleurs', enregistrementId: String(req.params.id), action: 'MODIFICATION',
-            utilisateurId: acteur.id, details: { code: rows[0].code, nno_requise: d.nno_requise },
-          });
-          res.json({ item: rows[0] });
-        }, 'référentiels');
         return;
       }
       res.json({ item: rows[0] });

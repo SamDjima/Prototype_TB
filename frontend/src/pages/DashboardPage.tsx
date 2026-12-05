@@ -432,12 +432,12 @@ function BlocFvc({ data, nno, nav }: { data: Dataset; nno: KpiNno | null; nav: R
 }
 
 // =====================================================================
-// REDD+ (lot C) : avancement des 4 éléments et paiements basés sur les résultats
+// REDD+ (lot C) : avancement des 4 éléments (paiements aux résultats : non traités pour le moment)
 // =====================================================================
 function BlocRedd({ redd }: { redd: SyntheseRedd }) {
   return (
     <>
-      <SectionTitre>REDD+ — préparation et paiements aux résultats</SectionTitre>
+      <SectionTitre>REDD+ — état de préparation (4 éléments)</SectionTitre>
       <div style={S.kpiGrid}>
         {redd.elements.map((el) => (
           <div key={el.id} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 10, padding: '12px 14px' }}>
@@ -446,13 +446,6 @@ function BlocRedd({ redd }: { redd: SyntheseRedd }) {
             <Barre pct={Math.round(el.avancement_pct)} />
           </div>
         ))}
-      </div>
-      <div style={S.kpiGrid}>
-        <Kpi label="Réductions rémunérées (tCO₂)" value={formatNombre(redd.totaux.tco2)} color="#0E6655" bg="#E8F8F5" />
-        <Kpi label="Paiements aux résultats (USD)" value={formatMontant(redd.totaux.montant_usd, true)} color="#1E8449" bg="#EAFAF1"
-          sous={`${redd.totaux.nb} paiement(s)`} />
-        <Kpi label="Prix moyen (USD / tCO₂)" value={redd.totaux.tco2 ? (redd.totaux.montant_usd / redd.totaux.tco2).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) : '—'}
-          color="#0F172A" />
       </div>
     </>
   );

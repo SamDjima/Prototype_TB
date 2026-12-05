@@ -221,7 +221,7 @@ et du registre de tous les projets.
   NNO »** d'un bailleur l'inscrit sur la liste des bailleurs exigeant une NNO.
 - **Administration → Paramètres** : délai d'instruction des demandes de NNO.
 - **Administration → REDD+** : statut et avancement des 4 éléments (non démarré = 0 %, en cours
-  = 1 à 99 %, finalisé ou soumis à la CCNUCC = 100 %) et registre des paiements aux résultats.
+  = 1 à 99 %, finalisé ou soumis à la CCNUCC = 100 %).
 
 ---
 
