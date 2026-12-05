@@ -54,6 +54,6 @@ export const versLignesMaj = (lignes: LigneFinancement[]): LigneSaisie[] =>
 export const cumulsParBailleur = (lignes: LigneFinancement[]): Record<number, number> =>
   Object.fromEntries(lignes.map((l) => [l.bailleur_id, arrondi(Number(l.montant_decaisse))]));
 
-// Le GCF figure-t-il parmi les bailleurs ? (NNO exigée.)
-export const contientFvc = (ids: number[], bailleurs: { id: number; code: string }[]): boolean =>
-  ids.some((id) => ['GCF'].includes(bailleurs.find((b) => b.id === id)?.code ?? ''));
+// Un bailleur soumis à NNO (liste paramétrable du référentiel, lot C) figure-t-il parmi les bailleurs ?
+export const contientBailleurNno = (ids: number[], bailleurs: { id: number; nno_requise?: boolean }[]): boolean =>
+  ids.some((id) => bailleurs.find((b) => b.id === id)?.nno_requise === true);

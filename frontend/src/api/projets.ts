@@ -72,7 +72,7 @@ export interface Kpi {
 
 export interface DonneesReference {
   secteurs: { id: number; code: string; nom: string; couleur: string }[];
-  bailleurs: { id: number; code: string; nom: string; type: string }[];
+  bailleurs: { id: number; code: string; nom: string; type: string; nno_requise: boolean }[];
   provinces: { id: number; province: string; code: string; chef_lieu: string }[];
   programmes: { id: number; code: string | null; nom: string }[];
   partenaires: { id: number; code: string | null; nom: string; type: string | null }[];

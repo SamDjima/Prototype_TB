@@ -24,11 +24,12 @@ const NAV: NavItem[] = [
     icone: '📊',
     anyOf: ['registre:read'],
   },
+  { to: '/nno', label: 'Demandes NNO', icone: '📨', anyOf: ['nno:request', 'nno:manage'] },
   {
     to: '/admin',
     label: 'Administration',
     icone: '⚙️',
-    anyOf: ['admin:dashboard', 'admin:users', 'referentiel:manage', 'admin:entites'],
+    anyOf: ['admin:dashboard', 'admin:users', 'referentiel:manage', 'admin:entites', 'redd:manage'],
   },
 ];
 

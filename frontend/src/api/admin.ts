@@ -74,6 +74,7 @@ export interface RefItem {
   pays_siege?: string | null;
   ordre?: number;
   actif?: boolean;
+  nno_requise?: boolean;   // bailleurs : liste des bailleurs exigeant une NNO (lot C)
 }
 
 export type RefTable = 'bailleurs' | 'secteurs' | 'programmes' | 'partenaires_execution';

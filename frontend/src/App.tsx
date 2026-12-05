@@ -11,6 +11,7 @@ import { DeclarerProjetPage } from './pages/DeclarerProjetPage';
 import { SuiviPage } from './pages/SuiviPage';
 import { SuiviDetailPage } from './pages/SuiviDetailPage';
 import { AdminPage } from './pages/AdminPage';
+import { NnoListePage, NnoDemandePage, NnoLettrePage } from './pages/NnoPages';
 
 // Accueil : tableau de bord si le profil y a droit ; sinon (Consultation) le registre.
 function Accueil() {
@@ -25,6 +26,15 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          {/* Lettre NNO imprimable : hors gabarit (impression A4). */}
+          <Route
+            path="/nno/:id/lettre"
+            element={
+              <ProtectedRoute permission="nno:manage">
+                <NnoLettrePage />
+              </ProtectedRoute>
+            }
+          />
           <Route
             element={
               <ProtectedRoute permission="registre:read">
@@ -74,9 +84,25 @@ export default function App() {
               }
             />
             <Route
+              path="/nno"
+              element={
+                <ProtectedRoute anyOf={['nno:request', 'nno:manage']}>
+                  <NnoListePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/nno/:id"
+              element={
+                <ProtectedRoute anyOf={['nno:request', 'nno:manage']}>
+                  <NnoDemandePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
               path="/admin"
               element={
-                <ProtectedRoute anyOf={['admin:dashboard', 'admin:entites']}>
+                <ProtectedRoute anyOf={['admin:dashboard', 'admin:entites', 'referentiel:manage', 'redd:manage']}>
                   <AdminPage />
                 </ProtectedRoute>
               }

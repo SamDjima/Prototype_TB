@@ -11,7 +11,7 @@ import {
 import { projetsApi, type DonneesReference, type Localisations } from '../api/projets';
 import { EditeurFinancements, EditeurLocalisations } from './EditeursFinancement';
 import {
-  contientFvc, cumulsParBailleur, erreurFinancements, erreurLocalisations, versLignesMaj, type LigneSaisie,
+  contientBailleurNno, cumulsParBailleur, erreurFinancements, erreurLocalisations, versLignesMaj, type LigneSaisie,
 } from '../lib/financement';
 import { useToast } from './Toast';
 import { PASTILLE_LIBRE, PASTILLE_VALIDATION, S, fmtDate, fmtNombre } from './stylesSuivi';
@@ -248,8 +248,12 @@ export function FormulaireMaj({ projets, initial, projetInitial, onTermine, onAn
     );
   };
 
-  // NNO : le GCF figure parmi les bailleurs proposés (principal ou cofinanceur).
-  const bailleurFvc = !!ref && contientFvc(lignes.map((l) => l.bailleur_id), ref.bailleurs);
+  // NNO (règle non rétroactive, lot C) : exigée si la mise à jour AJOUTE un bailleur soumis à NNO,
+  // ou si le projet l'exigeait déjà et garde un tel bailleur.
+  const anciens = new Set((projet?.financements ?? []).map((l) => l.bailleur_id));
+  const bailleurFvc = !!ref && (
+    contientBailleurNno(lignes.map((l) => l.bailleur_id).filter((b) => !anciens.has(b)), ref.bailleurs)
+    || (!!projet?.nno_requise && contientBailleurNno(lignes.map((l) => l.bailleur_id), ref.bailleurs)));
 
   return (
     <form style={S.card} onSubmit={(e) => enregistrer(e, false)}>
@@ -295,8 +299,8 @@ export function FormulaireMaj({ projets, initial, projetInitial, onTermine, onAn
           <span style={S.actuel}>Ajoutez ou retirez un cofinanceur, changez le principal ; le décaissement saisi s'ajoute au cumul de chaque bailleur.</span>
           {bailleurFvc && !projet.nno_validee && (
             <div style={{ ...S.notice, marginTop: 10 }}>
-              Le GCF figure parmi les bailleurs : une lettre de non-objection (NNO) est exigée. La mise à jour ne
-              pourra être validée par le DSO qu'une fois la NNO du projet déposée et validée.
+              Un bailleur soumis à NNO figure parmi les bailleurs : une lettre de non-objection (NNO) est exigée. La mise
+              à jour ne pourra être validée par le DSO qu'une fois la NNO du projet accordée (demande de NNO depuis la fiche projet).
             </div>
           )}
           <label style={{ ...S.label, display: 'block', marginTop: 12 }}>

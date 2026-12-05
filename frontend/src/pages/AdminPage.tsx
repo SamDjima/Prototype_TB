@@ -14,11 +14,12 @@ import { useToast } from '../components/Toast';
 import { ROLES, ROLES_ENTITE, ROLE_LABELS, QUALITES, type Role } from '../auth/types';
 import { entitesApi, type EntiteListe } from '../api/entites';
 import { EntitesPage } from './EntitesPage';
+import { ParametresAdmin, ReddAdmin } from './AdminLotC';
 
 const estRoleEntite = (r: string) => ROLES_ENTITE.includes(r as Role);
 const erreurApi = (e: unknown, defaut = 'Échec.') =>
   (e as { response?: { data?: { error?: string } } }).response?.data?.error ?? defaut;
-type Onglet = 'audit' | 'users' | 'referentiels' | 'provinces' | 'entites';
+type Onglet = 'audit' | 'users' | 'referentiels' | 'provinces' | 'entites' | 'parametres' | 'redd';
 
 export function AdminPage() {
   const { can, user } = useAuth();
@@ -30,6 +31,8 @@ export function AdminPage() {
     { cle: 'entites', label: 'Entités', visible: can('admin:entites') },
     { cle: 'referentiels', label: 'Référentiels', visible: can('referentiel:manage') },
     { cle: 'provinces', label: 'Zones géographiques / Provinces', visible: can('referentiel:manage') },
+    { cle: 'parametres', label: 'Paramètres', visible: can('referentiel:manage') },
+    { cle: 'redd', label: 'REDD+', visible: can('redd:manage') },
   ];
   const visibles = onglets.filter((o) => o.visible);
   const actif = visibles.some((o) => o.cle === onglet) ? onglet : visibles[0]?.cle;
@@ -48,6 +51,8 @@ export function AdminPage() {
       {actif === 'entites' && <EntitesPage />}
       {actif === 'referentiels' && <Referentiels />}
       {actif === 'provinces' && <Provinces />}
+      {actif === 'parametres' && <ParametresAdmin />}
+      {actif === 'redd' && <ReddAdmin />}
     </div>
   );
 }
@@ -264,6 +269,20 @@ function Referentiels() {
     catch (e2) { setMsg((e2 as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Échec.'); }
   }
   async function toggle(it: RefItem) { await adminApi.refMaj(table, it.id, { actif: !it.actif }).catch(() => {}); charger(); }
+  // Liste des bailleurs soumis à NNO : règle non rétroactive (n'affecte pas les projets déjà financés).
+  async function toggleNno(it: RefItem) {
+    const r = await toast.confirmer({
+      titre: it.nno_requise ? 'Retirer de la liste NNO' : 'Soumettre à NNO',
+      message: it.nno_requise
+        ? `« ${it.nom} » n'exigera plus de NNO pour les nouveaux financements.`
+        : `Les projets qui ajouteront « ${it.nom} » parmi leurs bailleurs devront obtenir une NNO. Les projets existants ne sont pas affectés.`,
+      labelConfirmer: 'Confirmer',
+    });
+    if (!r.ok) return;
+    try { await adminApi.refMaj(table, it.id, { nno_requise: !it.nno_requise }); toast.succes('Liste des bailleurs à NNO mise à jour.'); charger(); }
+    catch (e) { toast.erreur(erreurApi(e)); }
+  }
+  const colonnes = table === 'bailleurs' ? ['Code', 'Nom', 'Type', 'Ordre', 'NNO', 'Actif', ''] : ['Code', 'Nom', 'Type', 'Ordre', 'Actif', ''];
   async function suppr(it: RefItem) {
     const r = await toast.confirmer({
       titre: 'Supprimer le référentiel',
@@ -291,7 +310,7 @@ function Referentiels() {
       </form>
 
       <table style={S.table}>
-        <thead><tr>{['Code', 'Nom', 'Type', 'Ordre', 'Actif', ''].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+        <thead><tr>{colonnes.map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
         <tbody>
           {items.map((it) => (
             <tr key={it.id}>
@@ -299,6 +318,13 @@ function Referentiels() {
               <td style={S.td}>{it.nom}</td>
               <td style={S.td}>{it.type ?? '—'}</td>
               <td style={S.td}>{it.ordre ?? 0}</td>
+              {table === 'bailleurs' && (
+                <td style={S.td}>
+                  <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center', fontSize: 11, cursor: 'pointer' }} title="Bailleur exigeant une lettre de non-objection">
+                    <input type="checkbox" checked={!!it.nno_requise} onChange={() => toggleNno(it)} /> soumis à NNO
+                  </label>
+                </td>
+              )}
               <td style={S.td}><span style={{ color: it.actif ? '#1E8449' : '#aaa', fontWeight: 600, fontSize: 11 }}>{it.actif ? '✓' : '—'}</span></td>
               <td style={S.td}>
                 <div style={{ display: 'flex', gap: 4 }}>
@@ -308,7 +334,7 @@ function Referentiels() {
               </td>
             </tr>
           ))}
-          {items.length === 0 && <tr><td style={S.td} colSpan={6}>Aucune entrée.</td></tr>}
+          {items.length === 0 && <tr><td style={S.td} colSpan={colonnes.length}>Aucune entrée.</td></tr>}
         </tbody>
       </table>
     </div>

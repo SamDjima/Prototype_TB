@@ -5,7 +5,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { formatMontant } from '../lib/format';
 import { EditeurFinancements, EditeurLocalisations } from '../components/EditeursFinancement';
-import { contientFvc, erreurFinancements, erreurLocalisations, versLignesApi } from '../lib/financement';
+import { contientBailleurNno, erreurFinancements, erreurLocalisations, versLignesApi } from '../lib/financement';
 import type { AuthenticatedUser } from '../auth/types';
 
 const STATUTS_PROJET = ['Idée', 'Concept note', 'En recherche', 'Approuvé', 'En cours', 'Clôturé'];
@@ -58,7 +58,6 @@ export function DeclarerProjetPage() {
   const [erreurs, setErreurs] = useState<Set<keyof NouveauProjet>>(new Set());
   const [form, setForm] = useState<NouveauProjet | null>(null);
   // NNO jointe dès la déclaration (facultative) : si le déclarant la détient déjà.
-  const [fichierNno, setFichierNno] = useState<File | null>(null);
   const hautRef = useRef<HTMLDivElement>(null);
 
   const cleBrouillon = user ? `agadev:brouillon:${user.id}` : null;
@@ -228,10 +227,6 @@ export function DeclarerProjetPage() {
       const projet = await projetsApi.creer({ ...donnees, financements: versLignesApi(form.financements) });
       if (cleBrouillon) localStorage.removeItem(cleBrouillon);
       try { localStorage.removeItem('agadev:brouillon-projet'); } catch { /* ignore */ }
-      if (fichierNno && projet.nno_requise) {
-        try { await projetsApi.deposerNno(projet.id, fichierNno); }
-        catch { toast.erreur('Projet créé, mais le dépôt de la NNO a échoué : déposez-la depuis la fiche projet.'); }
-      }
       let message = `Projet « ${projet.nom} » enregistré en brouillon (non soumis).`;
       if (soumettre) {
         const r = await projetsApi.transition(projet.id, 'soumettre');
@@ -258,8 +253,8 @@ export function DeclarerProjetPage() {
     return <div style={{ color: '#888', padding: '1rem' }}>{erreur ?? 'Chargement du formulaire…'}</div>;
   }
 
-  // NNO exigée dès que le GCF figure parmi les bailleurs, principal ou cofinanceur.
-  const messageNno = contientFvc(form.financements.map((l) => l.bailleur_id), ref.bailleurs);
+  // NNO exigée dès qu'un bailleur de la liste « soumis à NNO » figure parmi les bailleurs (principal ou cofinanceur).
+  const messageNno = contientBailleurNno(form.financements.map((l) => l.bailleur_id), ref.bailleurs);
   const err = (k: keyof NouveauProjet) => erreurs.has(k);
   const champStyle = (k: keyof NouveauProjet) => ({ ...S.input, ...(err(k) ? S.inputErr : {}) });
 
@@ -459,7 +454,7 @@ export function DeclarerProjetPage() {
 
           {messageNno && (
             <div style={S.nnoNotice}>
-              ⚠ Bailleur <strong>GCF</strong> sélectionné : une <strong>lettre de non-objection (NNO)</strong> sera requise pour la validation nationale.
+              ⚠ Bailleur soumis à NNO sélectionné : une <strong>lettre de non-objection (NNO)</strong> sera requise pour la validation nationale.
             </div>
           )}
           <div style={S.secTitle}>Financement par bailleur (USD){form.pipeline === 'actif_finance' ? ' *' : ''}</div>
@@ -515,12 +510,11 @@ export function DeclarerProjetPage() {
           ]} />
           {messageNno && (
             <div style={S.nnoNotice}>
-              ⚠ Bailleur GCF : une lettre de non-objection (NNO) est requise pour la validation nationale.
+              ⚠ Bailleur soumis à NNO : une lettre de non-objection (NNO) est requise pour la validation nationale.
               <div style={{ marginTop: 8 }}>
-                Si vous la détenez déjà, joignez-la (PDF) ; sinon laissez vide : vous ou le DSO pourrez la déposer plus tard.
+                Une fois le projet enregistré, déposez la <strong>demande de NNO</strong> depuis sa fiche : le DSO l’instruit
+                et téléverse la lettre signée.
               </div>
-              <input type="file" accept="application/pdf" style={{ marginTop: 8 }}
-                onChange={(e) => setFichierNno(e.target.files?.[0] ?? null)} />
             </div>
           )}
           <div style={{ fontSize: 12, color: '#475569', marginTop: 8, lineHeight: 1.5 }}>

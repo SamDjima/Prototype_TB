@@ -10,6 +10,7 @@ import {
 } from '../api/projets';
 import type { Permission } from '../auth/types';
 import { adminApi } from '../api/admin';
+import { nnoApi, LIBELLE_STATUT_NNO, COULEUR_STATUT_NNO, STATUTS_OUVERTS, type DemandeNno } from '../api/nno';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { WorkflowSteps, StatutBadge, ETAPES_PROJET } from '../components/WorkflowSteps';
@@ -59,12 +60,20 @@ export function FicheProjetPage() {
   const [enCours, setEnCours] = useState(false);
   const actionsRef = useRef<HTMLDivElement>(null);
 
+  const [demandesNno, setDemandesNno] = useState<DemandeNno[]>([]);
+  const lecteurNno = can('nno:manage');   // booléen stable (can() est recréée à chaque rendu)
   const charger = useCallback(() => {
     if (!id) return;
     projetsApi.fiche(id)
-      .then((d) => { setProjet(d.projet); setMajs(d.mises_a_jour); setInstantanes(d.instantanes); setMembre(d.membre_entite); })
+      .then((d) => {
+        setProjet(d.projet); setMajs(d.mises_a_jour); setInstantanes(d.instantanes); setMembre(d.membre_entite);
+        // Demandes de NNO : entité du projet et DSO / Admin seulement (le serveur filtre).
+        if (d.projet.nno_requise && (d.membre_entite || lecteurNno)) {
+          nnoApi.liste(d.projet.id).then(setDemandesNno).catch(() => setDemandesNno([]));
+        }
+      })
       .catch((e) => setErreur(e?.response?.data?.error ?? 'Projet introuvable.'));
-  }, [id]);
+  }, [id, lecteurNno]);
   useEffect(() => charger(), [charger]);
 
   // Le crayon (✏️) ouvre la fiche avec ?action=1 → on défile vers le panneau d'actions.
@@ -154,6 +163,8 @@ export function FicheProjetPage() {
   const gereNno = can('nno:manage');
   const voitNno = gereNno || membre;                       // Bailleur / Consultation : jamais
   const deposeNno = gereNno;                               // lot C : l'entité passe par une demande de NNO
+  const demandeOuverte = demandesNno.find((d) => STATUTS_OUVERTS.includes(d.statut));
+  const demandeNnoPossible = membre && can('nno:request') && !projet.nno_validee && !demandeOuverte;
   const peutSuppr = can('projet:delete');
   const peutEditerDates = can('projet:edit:dates') && (membre || can('registre:read:all'));
   const peutMaj = membre && can('suivi:create') && projet.statut_registre === 'Actif';
@@ -285,12 +296,28 @@ export function FicheProjetPage() {
       {projet.nno_requise && voitNno && (
         <div style={S.card}>
           <div style={S.titre}>Lettre de non-objection (NNO)</div>
-          <Ligne k="Statut" v={projet.nno_validee ? 'Validée par le DSO' : projet.nno_fournie ? 'Fournie — vérification DSO attendue' : 'Non fournie'} />
+          <Ligne k="Statut" v={projet.nno_validee ? 'Accordée — lettre signée du DSO' : demandeOuverte ? `Demande ${demandeOuverte.numero} : ${LIBELLE_STATUT_NNO[demandeOuverte.statut].toLowerCase()}` : 'Aucune demande en cours'} />
+          {demandesNno.length > 0 && (
+            <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {demandesNno.map((d) => (
+                <div key={d.id} style={{ fontSize: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <a href={`/nno/${d.id}`} onClick={(e) => { e.preventDefault(); nav(`/nno/${d.id}`); }} style={{ color: '#1A5276', fontWeight: 600 }}>{d.numero}</a>
+                  <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: COULEUR_STATUT_NNO[d.statut].bg, color: COULEUR_STATUT_NNO[d.statut].fg }}>
+                    {LIBELLE_STATUT_NNO[d.statut]}
+                  </span>
+                  <span style={{ color: '#64748B' }}>déposée le {formatDate(d.soumise_le)}{d.en_retard ? ' · en retard' : ''}</span>
+                </div>
+              ))}
+            </div>
+          )}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-            {projet.nno_fournie && <button style={{ ...S.actionBtn, background: '#1A5276' }} onClick={telechargerNno}>Télécharger le PDF</button>}
+            {demandeNnoPossible && (
+              <button style={{ ...S.actionBtn, background: '#1E8449' }} onClick={() => nav(`/nno/nouvelle?projet=${projet.id}`)}>Demander la NNO</button>
+            )}
+            {projet.nno_fournie && <button style={{ ...S.actionBtn, background: '#1A5276' }} onClick={telechargerNno}>Télécharger la lettre (PDF)</button>}
             {deposeNno && (
               <label style={{ ...S.actionBtn, background: '#5D6D7E' }}>
-                {projet.nno_fournie ? 'Remplacer le PDF' : 'Déposer la NNO (PDF)'}
+                {projet.nno_fournie ? 'Remplacer la lettre (secours)' : 'Déposer la lettre (secours)'}
                 <input type="file" accept="application/pdf" style={{ display: 'none' }} onChange={(e) => uploadNno(e.target.files?.[0])} />
               </label>
             )}
