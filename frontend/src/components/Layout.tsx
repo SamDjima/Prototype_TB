@@ -1,182 +1,152 @@
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
+import { MotionConfig, motion } from 'motion/react';
 import { useAuth } from '../auth/AuthContext';
 import type { Permission } from '../auth/types';
 import { ROLE_LABELS } from '../auth/types';
 import { NotificationBell } from './NotificationBell';
+import { Icone, type NomIcone } from './Icones';
+import { TachesProvider } from './Taches';
+import { useTaches } from './tachesContexte';
+import '../styles/gabarit.css';
 
 interface NavItem {
   to: string;
   label: string;
-  icone: string;
-  // L'onglet est actif si l'utilisateur a au moins une de ces permissions (ou aucune requise).
+  icone: NomIcone;
+  // L'onglet est visible si l'utilisateur a au moins une de ces permissions (ou aucune requise).
   anyOf?: Permission[];
 }
 
-// Sidebar verticale (briefing §1). Les items non autorisés sont grisés, pas masqués.
+// Barre latérale verticale. Le grisage / masquage n'est que du confort : le contrôle
+// d'accès réel reste côté serveur.
 const NAV: NavItem[] = [
-  { to: '/', label: 'Accueil', icone: '🏠', anyOf: ['dashboard:read'] },
-  { to: '/registre', label: 'Registre', icone: '📋', anyOf: ['registre:read'] },
-  { to: '/declarer', label: 'Déclarer', icone: '📝', anyOf: ['projet:create'] },
+  { to: '/', label: 'Accueil', icone: 'accueil', anyOf: ['dashboard:read'] },
+  { to: '/registre', label: 'Registre', icone: 'registre', anyOf: ['registre:read'] },
+  { to: '/declarer', label: 'Déclarer', icone: 'declarer', anyOf: ['projet:create'] },
+  { to: '/suivi', label: 'Mises à jour', icone: 'maj', anyOf: ['registre:read'] },
+  { to: '/nno', label: 'Demandes NNO', icone: 'nno', anyOf: ['nno:request', 'nno:manage'] },
   {
-    to: '/suivi',
-    label: 'Mises à jour',
-    icone: '📊',
-    anyOf: ['registre:read'],
-  },
-  { to: '/nno', label: 'Demandes NNO', icone: '📨', anyOf: ['nno:request', 'nno:manage'] },
-  {
-    to: '/admin',
-    label: 'Administration',
-    icone: '⚙️',
+    to: '/admin', label: 'Administration', icone: 'admin',
     anyOf: ['admin:dashboard', 'admin:users', 'referentiel:manage', 'admin:entites', 'redd:manage'],
   },
 ];
 
 export function Layout() {
+  const { user } = useAuth();
+  if (!user) return null;
+  // Motion respecte la préférence système « réduire les animations » (WCAG 2.3.3).
+  return (
+    <MotionConfig reducedMotion="user">
+      <TachesProvider>
+        <Gabarit />
+      </TachesProvider>
+    </MotionConfig>
+  );
+}
+
+function Gabarit() {
   const { user, logout, can } = useAuth();
+  const { total, critiques, ouvrir } = useTaches();
   const [replie, setReplie] = useState(false);
   if (!user) return null;
-
-  const L = replie ? 64 : 228;
   const roleLabel = ROLE_LABELS[user.role] ?? user.role;
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', background: '#F8FAFC' }}>
-      {/* Sidebar verticale fixe */}
-      <aside className="app-sidebar" style={{ ...S.sidebar, width: L }}>
-        <div>
-          {/* En-tête : logo + marque */}
-          <div style={S.brand}>
-            <div style={S.logo}>AND</div>
+    <div className={`g-app${replie ? ' g-replie' : ''}`}>
+      <aside className="app-sidebar g-sidebar">
+        <div className="g-haut">
+          <div className="g-marque">
+            <LogoAnd />
             {!replie && (
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#fff', letterSpacing: '0.5px' }}>AND</div>
-                <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.7)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  Registre Climat · Gabon
-                </div>
+              <div className="g-marque-texte">
+                <div className="g-marque-nom">AND</div>
+                <div className="g-marque-sous">Registre Climat · Gabon</div>
               </div>
             )}
+            <button className="g-replier" onClick={() => setReplie((r) => !r)}
+              title={replie ? 'Déplier la barre latérale' : 'Replier la barre latérale'}
+              aria-label={replie ? 'Déplier la barre latérale' : 'Replier la barre latérale'}>
+              <Icone nom={replie ? 'chevronD' : 'chevronG'} taille={14} />
+            </button>
           </div>
-          
-          <button style={S.toggle} onClick={() => setReplie((r) => !r)} title={replie ? 'Déplier la barre latérale' : 'Replier la barre latérale'}>
-            {replie ? '»' : '«'}
+
+          {/* File de travail : ouvre le panneau « À traiter ». */}
+          <button className={`g-taches${total ? '' : ' g-taches-vide'}`} onClick={() => ouvrir()} title="À traiter"
+            aria-label={`À traiter : ${total} élément(s)`}>
+            <span className="g-taches-icone">
+              <Icone nom="taches" />
+              {total > 0 && replie && <span className={`g-pastille${critiques ? ' g-pastille-rouge' : ''}`}>{total > 99 ? '99+' : total}</span>}
+            </span>
+            {!replie && (
+              <span className="g-taches-texte">
+                <span className="g-taches-titre">À traiter</span>
+                <span className="g-taches-sous">{total ? (critiques ? `dont ${critiques} prioritaire(s)` : 'Cliquer pour voir') : 'Rien en attente'}</span>
+              </span>
+            )}
+            {!replie && total > 0 && <span className={`g-compteur${critiques ? ' g-pastille-rouge' : ''}`}>{total > 99 ? '99+' : total}</span>}
           </button>
 
-          <div style={S.sep} />
-
-          {/* Navigation */}
-          <nav style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {!replie && <div className="g-rubrique">Navigation</div>}
+          <nav className="g-nav" aria-label="Navigation principale">
             {NAV.map((n) => {
               const autorise = !n.anyOf || n.anyOf.some((p) => can(p));
               if (!autorise) return null;
               return (
-                <NavLink
-                  key={n.to}
-                  to={n.to}
-                  end={n.to === '/'}
-                  style={({ isActive }) => ({ ...S.item, ...(isActive ? S.itemActive : {}) })}
-                  title={n.label}
-                >
-                  <span style={S.icone}>{n.icone}</span>
-                  {!replie && <span style={{ fontWeight: 500 }}>{n.label}</span>}
+                <NavLink key={n.to} to={n.to} end={n.to === '/'} title={n.label}
+                  className={({ isActive }) => `g-item${isActive ? ' g-item-actif' : ''}`}>
+                  {({ isActive }) => (
+                    <>
+                      {isActive && <motion.span layoutId="g-indicateur" className="g-indicateur"
+                        transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+                      <span className="g-item-icone"><Icone nom={n.icone} /></span>
+                      {!replie && <span className="g-item-libelle">{n.label}</span>}
+                    </>
+                  )}
                 </NavLink>
               );
             })}
           </nav>
         </div>
 
-        {/* Bas : notifications + utilisateur + déconnexion */}
-        <div>
-          <div style={S.sep} />
-          {/* Cloche cliquable : panneau des notifications, redirection vers le dossier. */}
+        <div className="g-bas">
           <NotificationBell replie={replie} />
-          <div style={S.userCard}>
-            <div style={S.avatar}>{user.prenom?.[0] ?? '?'}{user.nom?.[0] ?? ''}</div>
+          <div className="g-utilisateur">
+            <div className="g-avatar">{user.prenom?.[0] ?? '?'}{user.nom?.[0] ?? ''}</div>
             {!replie && (
-              <div style={{ overflow: 'hidden', minWidth: 0 }}>
-                <div style={{ fontSize: 12, color: '#fff', fontWeight: 600, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
-                  {user.prenom} {user.nom}
-                </div>
-                <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.7)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
-                  {roleLabel}
-                </div>
+              <div className="g-utilisateur-texte">
+                <div className="g-utilisateur-nom">{user.prenom} {user.nom}</div>
+                <div className="g-utilisateur-role">{roleLabel}</div>
               </div>
             )}
+            <button className="g-sortie" onClick={logout} title="Déconnexion" aria-label="Déconnexion">
+              <Icone nom="sortie" taille={16} />
+            </button>
           </div>
-          <button style={S.logoutBtn} onClick={logout} title="Déconnexion">
-            <span>🚪</span>
-            {!replie && <span style={{ marginLeft: 8 }}>Déconnexion</span>}
-          </button>
         </div>
       </aside>
 
-      {/* Zone de contenu principale (scroll vertical) */}
-      <main className="app-main" style={{ flex: 1, minWidth: 0, padding: '1.25rem 2rem', overflowY: 'auto', height: '100vh', width: '100%' }}>
-        <div style={{ width: '100%' }}>
-          <Outlet />
-          <div style={{ textAlign: 'center', fontSize: 11, color: '#94a3b8', marginTop: 32, paddingBottom: 16 }}>
-            AND — Registre national déclaratif du financement climatique · République Gabonaise
-          </div>
-        </div>
+      <main className="app-main g-main">
+        <Outlet />
+        <footer className="g-pied">AND — Registre national déclaratif du financement climatique · République Gabonaise</footer>
       </main>
     </div>
   );
 }
 
-const S: Record<string, React.CSSProperties> = {
-  sidebar: {
-    background: 'linear-gradient(180deg, #0B2B3E 0%, #13405C 50%, #1A5276 100%)',
-    borderRight: '1px solid rgba(255,255,255,0.08)',
-    display: 'flex',
-    flexDirection: 'column',
-    justifyContent: 'space-between',
-    padding: '16px 12px',
-    position: 'sticky',
-    top: 0,
-    height: '100vh',
-    transition: 'width .15s cubic-bezier(0.4, 0, 0.2, 1)',
-    flexShrink: 0,
-    zIndex: 20,
-  },
-  brand: { display: 'flex', alignItems: 'center', gap: 10, padding: '4px 6px' },
-  logo: {
-    width: 36, height: 36, background: 'linear-gradient(135deg, #1E8449 0%, #1A5276 100%)', borderRadius: 8,
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    color: '#fff', fontWeight: 800, fontSize: 12, border: '1px solid rgba(255,255,255,0.3)', flexShrink: 0,
-    boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
-  },
-  toggle: {
-    marginTop: 10, width: '100%', background: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.85)',
-    border: '1px solid rgba(255,255,255,0.12)', borderRadius: 6, padding: '3px 0', cursor: 'pointer', fontSize: 11,
-  },
-  sep: { height: 1, background: 'rgba(255,255,255,0.12)', margin: '12px 0' },
-  item: {
-    display: 'flex', alignItems: 'center', gap: 11, padding: '8px 12px', borderRadius: 8,
-    fontSize: 13, color: 'rgba(255,255,255,0.82)', textDecoration: 'none', fontWeight: 500,
-    whiteSpace: 'nowrap', cursor: 'pointer', border: '1px solid transparent',
-  },
-  itemActive: {
-    background: 'rgba(30, 132, 73, 0.9)', color: '#fff', fontWeight: 600,
-    border: '1px solid rgba(255,255,255,0.2)',
-    boxShadow: '0 2px 6px rgba(0,0,0,0.12)',
-  },
-  itemDisabled: { color: 'rgba(255,255,255,0.35)', cursor: 'not-allowed' },
-  icone: { fontSize: 15, width: 18, textAlign: 'center' },
-
-  userCard: {
-    display: 'flex', alignItems: 'center', gap: 9, padding: '8px 10px',
-    background: 'rgba(255,255,255,0.06)', borderRadius: 8, marginTop: 6,
-    border: '1px solid rgba(255,255,255,0.08)',
-  },
-  avatar: {
-    width: 28, height: 28, borderRadius: '50%', background: 'linear-gradient(135deg, #1E8449, #27AE60)',
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    color: '#fff', fontSize: 11, fontWeight: 700, flexShrink: 0, textTransform: 'uppercase',
-  },
-  logoutBtn: {
-    marginTop: 8, width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-    background: 'transparent', color: 'rgba(255,255,255,0.85)', border: '1px solid rgba(255,255,255,0.25)',
-    borderRadius: 8, padding: '7px 10px', cursor: 'pointer', fontSize: 12, fontWeight: 500,
-  },
-};
+// Monogramme vectoriel : feuille stylisée sur pastille dégradée.
+function LogoAnd() {
+  return (
+    <svg className="g-logo" viewBox="0 0 40 40" width="38" height="38" aria-hidden="true">
+      <defs>
+        <linearGradient id="g-logo-dg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#34D399" />
+          <stop offset="1" stopColor="#0E7490" />
+        </linearGradient>
+      </defs>
+      <rect width="40" height="40" rx="11" fill="url(#g-logo-dg)" />
+      <path d="M12 28c0-9 6-15 17-16-1 10-7 16-17 16Z" fill="#fff" opacity=".95" />
+      <path d="M12 28c4-5 8-8 13-11" stroke="#0E7490" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+    </svg>
+  );
+}

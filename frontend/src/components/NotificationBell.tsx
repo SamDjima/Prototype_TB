@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { notificationsApi, type Notification } from '../api/notifications';
+import { Icone } from './Icones';
 
 // Formatage relatif léger (« il y a 3 j », « il y a 2 h », ...).
 function tempsRelatif(iso: string): string {
@@ -77,12 +78,12 @@ export function NotificationBell({ replie = false }: { replie?: boolean }) {
   return (
     <>
       {/* Rangée cliquable dans la sidebar */}
-      <button style={S.rangee} onClick={basculer} title="Notifications" aria-label="Notifications">
-        <span style={S.bell}>
-          🔔
-          {nonLues > 0 && <span style={S.badge}>{nonLues > 99 ? '99+' : nonLues}</span>}
+      <button className="g-item g-item-bouton" onClick={basculer} title="Notifications" aria-label={`Notifications : ${nonLues} non lue(s)`}>
+        <span className="g-item-icone g-relatif">
+          <Icone nom="cloche" />
+          {nonLues > 0 && <span className="g-pastille g-pastille-rouge g-pastille-coin">{nonLues > 99 ? '99+' : nonLues}</span>}
         </span>
-        {!replie && <span style={{ fontSize: 12 }}>Notifications</span>}
+        {!replie && <span className="g-item-libelle">Notifications</span>}
       </button>
 
       {/* Drawer latéral */}
@@ -121,17 +122,6 @@ export function NotificationBell({ replie = false }: { replie?: boolean }) {
 }
 
 const S: Record<string, React.CSSProperties> = {
-  rangee: {
-    display: 'flex', alignItems: 'center', gap: 11, width: '100%', padding: '9px 11px',
-    borderRadius: 8, border: 'none', background: 'transparent', color: 'rgba(255,255,255,.85)',
-    cursor: 'pointer', fontWeight: 500, fontFamily: 'inherit',
-  },
-  bell: { position: 'relative', fontSize: 16, width: 18, textAlign: 'center', lineHeight: 1 },
-  badge: {
-    position: 'absolute', top: -8, right: -10, minWidth: 16, height: 16, padding: '0 4px',
-    borderRadius: 9, background: '#C0392B', color: '#fff', fontSize: 9, fontWeight: 700,
-    display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #fff',
-  },
   overlay: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,.35)', zIndex: 1000 },
   drawer: {
     position: 'absolute', top: 0, right: 0, height: '100vh', width: 'min(380px, 92vw)',
