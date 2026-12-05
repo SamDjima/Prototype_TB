@@ -13,7 +13,7 @@
 //   • entités d'une seule personne (FAO Gabon, Ministère de l'Énergie, ANPN) ;
 //   • projet dormant (GAB-CLIM-2024-002) et projet à actualiser (GAB-CLIM-2025-008) ;
 //   • mises à jour en attente (entité, DSO), publiée, rejetée, en brouillon ;
-//   • nouveaux projets à chaque étape du circuit, dont un projet FVC « En attente NNO »
+//   • nouveaux projets à chaque étape du circuit, dont un projet GCF « En attente NNO »
 //     dont la NNO a été déposée par le déclarant (à vérifier par le DSO) ;
 //   • entité candidate à l'accréditation ; lecture sectorielle (Environnement → Forêts).
 // =============================================================================
@@ -78,7 +78,7 @@ async function seed(): Promise<void> {
     }
 
     const bailleurs: Array<[number, string, string, string, string, string]> = [
-      [1, 'FVC', 'Fonds Vert pour le Climat (GCF)', 'Fonds vertical', 'Corée du Sud', '#1A5276'],
+      [1, 'GCF', 'Fonds Vert pour le Climat', 'Fonds vertical', 'Corée du Sud', '#1A5276'],
       [2, 'FEM', 'Fonds pour l’Environnement Mondial (GEF)', 'Fonds vertical', 'États-Unis', '#1E8449'],
       [3, 'BM', 'Banque Mondiale', 'Multilatéral', 'États-Unis', '#2471A3'],
       [4, 'FAO', 'Organisation des Nations Unies pour l’alimentation et l’agriculture', 'Agence ONU', 'Italie', '#D4AC0D'],
@@ -155,7 +155,7 @@ async function seed(): Promise<void> {
       [6, 'Agence Nationale des Parcs Nationaux (ANPN)', 'Agence publique', "Agence d'exécution", 'contact@anpn.ga', 'Serge Mboumba', null, true, false, false],
       [7, 'Agence Gabonaise d’Études et d’Observations Spatiales (AGEOS)', 'Agence publique', "Agence d'exécution", 'contact@ageos.ga', 'Thierry Nkoghe', 'Rose Mintsa', true, false, true],
       [8, 'Gabon Oil Company (GOC)', 'Secteur privé', 'Secteur privé', 'contact@goc.ga', null, null, false, false, false],
-      [9, 'Fonds Vert pour le Climat (GCF)', 'Secteur privé', 'Bailleur de fonds', 'contact@gcfund.org', null, null, false, false, false],
+      [9, 'Fonds Vert pour le Climat', 'Secteur privé', 'Bailleur de fonds', 'contact@gcfund.org', null, null, false, false, false],
       [10, 'Banque Mondiale', 'Secteur privé', 'Bailleur de fonds', 'contact@worldbank.org', null, null, false, false, false],
     ];
     const splitNom = (full: string): [string, string] => {
@@ -215,7 +215,7 @@ async function seed(): Promise<void> {
       [9, 'Bouanga', 'Georges', 'pf@energie.ga', 'validateur', 'Point focal', 'Validateur · Énergie', 3, null],
       [10, 'Mboumba', 'Serge', 'pf@anpn.ga', 'validateur', 'Technique', 'Validateur · ANPN', 6, null],
       // Profils transverses.
-      [7, 'Diallo', 'Ahmed', 'bailleur@gcfund.org', 'bailleur', null, 'Représentant FVC', 9, 1],
+      [7, 'Diallo', 'Ahmed', 'bailleur@gcfund.org', 'bailleur', null, 'Représentant GCF', 9, 1],
       [13, 'Partenaire', 'Observateur', 'consultation@agadev.ga', 'consultation', null, 'Observateur (lecture seule)', null, null],
     ];
     const userById: Record<number, string> = {};
@@ -266,8 +266,8 @@ async function seed(): Promise<void> {
       { id: 10, code: 'GAB-CLIM-2026-010', titre: 'Énergie hydraulique — Moyen-Ogooué', sect: 1, prov: 3, bail: null, ent: 3, pipe: 'amont_non_finance', reg: 'Brouillon', proj: 'Concept note', act: 'Atténuation', fvc: false, redd: false, engage: 0, approuve: 0, debut: null, fin: null, annee: 2026, desc: 'Étude de faisabilité pour une micro-centrale hydroélectrique sur l’Ogooué.', prog: 'Plan Stratégique Gabon Émergent — volet climat', part: 'PNUD Gabon', codeP: 'PSGE-HYD-010', benef: 'Localités du Moyen-Ogooué', refNom: 'Georges Bouanga', refTel: '+241 06 10 20 10', refEmail: 'g.bouanga@energie.ga' },
       { id: 11, code: 'GAB-CLIM-2026-011', titre: 'Renforcement capacités MRV — National', sect: 6, prov: 1, bail: null, ent: 1, pipe: 'amont_non_finance', reg: 'Actif', proj: 'Concept note', act: 'Transversal', fvc: false, redd: false, engage: 0, approuve: 0, debut: null, fin: null, annee: 2026, desc: 'Programme national de renforcement des capacités de mesure, rapport et vérification.', prog: 'Contribution Déterminée au niveau National (CDN)', part: 'PNUD Gabon', codeP: 'CDN-MRV-011', benef: 'Administrations nationales (MRV)', refNom: 'Équipe MRV nationale', refTel: '+241 06 10 20 11', refEmail: 'mrv@agadev.ga', pub: '2026-09-15' },
       { id: 12, code: 'GAB-CLIM-2026-012', titre: 'Zones côtières Port-Gentil — Résilience', sect: 5, prov: 8, bail: null, ent: 1, pipe: 'amont_non_finance', reg: 'Brouillon', proj: 'Idée', act: 'Adaptation', fvc: false, redd: false, engage: 0, approuve: 0, debut: null, fin: null, annee: 2026, desc: 'Protection des zones côtières de Port-Gentil face à la montée des eaux.', prog: 'Plan National d’Adaptation', part: 'WWF Gabon', codeP: 'PANA-COT-012', benef: 'Population de Port-Gentil', refNom: 'Cellule littoral', refTel: '+241 06 10 20 12', refEmail: 'littoral@environnement.ga' },
-      { id: 13, code: 'GAB-CLIM-2026-013', titre: 'Note conceptuelle FVC — Agroforesterie Woleu-Ntem', sect: 3, prov: 9, bail: 1, ent: 2, pipe: 'amont_non_finance', reg: 'Actif', proj: 'Concept note', act: 'Adaptation', fvc: true, redd: false, engage: 0, approuve: 0, debut: null, fin: null, annee: 2026, desc: 'Note conceptuelle soumise au FVC pour un programme d’agroforesterie résiliente.', prog: 'Plan National d’Adaptation', part: 'FAO Gabon', codeP: 'GCF-CN-2026-013', benef: 'Petits producteurs du Woleu-Ntem', refNom: 'Lucie Ondo', refTel: '+241 06 10 20 13', refEmail: 'l.ondo@agriculture.ga', pub: '2026-03-10' },
-      { id: 14, code: 'GAB-CLIM-2026-014', titre: 'Résilience côtière de la Nyanga (proposition FVC)', sect: 5, prov: 5, bail: 1, ent: 1, pipe: 'actif_finance', reg: 'En attente NNO', proj: 'Approuvé', act: 'Adaptation', fvc: true, redd: false, engage: 12_000_000, approuve: 12_000_000, debut: '2027-01-01', fin: '2030-12-31', annee: 2026, desc: 'Protection des écosystèmes côtiers et des moyens de subsistance de la Nyanga.', prog: 'Plan National d’Adaptation', part: 'WWF Gabon', codeP: 'GCF-FP-2026-014', benef: 'Communautés côtières de la Nyanga', refNom: 'Aline Mba', refTel: '+241 06 10 20 14', refEmail: 'a.mba@environnement.ga' },
+      { id: 13, code: 'GAB-CLIM-2026-013', titre: 'Note conceptuelle GCF — Agroforesterie Woleu-Ntem', sect: 3, prov: 9, bail: 1, ent: 2, pipe: 'amont_non_finance', reg: 'Actif', proj: 'Concept note', act: 'Adaptation', fvc: true, redd: false, engage: 0, approuve: 0, debut: null, fin: null, annee: 2026, desc: 'Note conceptuelle soumise au GCF pour un programme d’agroforesterie résiliente.', prog: 'Plan National d’Adaptation', part: 'FAO Gabon', codeP: 'GCF-CN-2026-013', benef: 'Petits producteurs du Woleu-Ntem', refNom: 'Lucie Ondo', refTel: '+241 06 10 20 13', refEmail: 'l.ondo@agriculture.ga', pub: '2026-03-10' },
+      { id: 14, code: 'GAB-CLIM-2026-014', titre: 'Résilience côtière de la Nyanga (proposition GCF)', sect: 5, prov: 5, bail: 1, ent: 1, pipe: 'actif_finance', reg: 'En attente NNO', proj: 'Approuvé', act: 'Adaptation', fvc: true, redd: false, engage: 12_000_000, approuve: 12_000_000, debut: '2027-01-01', fin: '2030-12-31', annee: 2026, desc: 'Protection des écosystèmes côtiers et des moyens de subsistance de la Nyanga.', prog: 'Plan National d’Adaptation', part: 'WWF Gabon', codeP: 'GCF-FP-2026-014', benef: 'Communautés côtières de la Nyanga', refNom: 'Aline Mba', refTel: '+241 06 10 20 14', refEmail: 'a.mba@environnement.ga' },
       { id: 15, code: 'GAB-CLIM-2026-015', titre: 'Gestion durable des tourbières — Estuaire', sect: 2, prov: 1, bail: 5, ent: 1, pipe: 'actif_finance', reg: 'Brouillon', proj: 'Approuvé', act: 'Atténuation', fvc: false, redd: false, engage: 6_000_000, approuve: 6_000_000, debut: '2027-02-01', fin: '2029-01-31', annee: 2026, desc: 'Cartographie et gestion durable des tourbières de l’Estuaire.', prog: 'Contribution Déterminée au niveau National (CDN)', part: 'WWF Gabon', codeP: 'AFD-GAB-2026-015', benef: 'Communes de l’Estuaire', refNom: 'Aline Mba', refTel: '+241 06 10 20 15', refEmail: 'a.mba@environnement.ga' },
       { id: 16, code: 'GAB-CLIM-2026-016', titre: 'Systèmes alimentaires résilients — Ogooué-Lolo', sect: 3, prov: 7, bail: 4, ent: 4, pipe: 'actif_finance', reg: 'Validé tech.', proj: 'Approuvé', act: 'Adaptation', fvc: false, redd: false, engage: 3_500_000, approuve: 3_500_000, debut: '2027-01-15', fin: '2028-12-31', annee: 2026, desc: 'Appui aux systèmes alimentaires locaux face aux aléas climatiques.', prog: 'Plan National d’Adaptation', part: 'FAO Gabon', codeP: 'GCP/GAB/030/FAO', benef: 'Ménages ruraux de l’Ogooué-Lolo', refNom: 'Paul Nguema', refTel: '+241 06 10 20 16', refEmail: 'p.nguema@fao.org' },
     ];
@@ -299,9 +299,9 @@ async function seed(): Promise<void> {
 
     // --- Lot B : cofinancement et provinces ------------------------------------
     // Cofinanceurs [bailleur, part] ; le bailleur principal (p.bail) reçoit le reste.
-    //   • 2024-001 : FVC principal + FEM 20 % ;
+    //   • 2024-001 : GCF principal + FEM 20 % ;
     //   • 2024-002 : FEM principal + AFD 30 % ;
-    //   • 2024-004 : FAO principal + FVC cofinanceur 40 % → NNO exigée.
+    //   • 2024-004 : FAO principal + GCF cofinanceur 40 % → NNO exigée.
     const cofinancements: Record<number, Array<[number, number]>> = { 1: [[2, 0.2]], 2: [[5, 0.3]], 4: [[1, 0.4]] };
     // Provinces [province, part %] ; à défaut, la province du projet à 100 %.
     const provincesProjet: Record<number, Array<[number, number]>> = { 5: [[1, 60], [8, 40]] };
@@ -337,7 +337,7 @@ async function seed(): Promise<void> {
       const circuit = circuitEntite[p.ent];
       const auteur = circuit.auteur;
       const sansValidationEntite = circuit.validateur === null;
-      // NNO : le FVC/GCF figure parmi les bailleurs (principal ou cofinanceur).
+      // NNO : le GCF figure parmi les bailleurs (principal ou cofinanceur).
       const nnoRequise = p.bail === 1 || (cofinancements[p.id] ?? []).some(([b]) => b === 1);
       // Jalons du circuit, déduits de la date d'intégration (projets actifs).
       let soumission: string | null = null;
@@ -496,7 +496,7 @@ async function seed(): Promise<void> {
       // Révision des montants → en attente des 2 validateurs de l'entité (envoi groupé).
       M(1,2026,'T4',11,'en_attente_entite',{ ds:'2026-11-30',
         extra:{ montant_engage: 27_000_000, montant_approuve: 27_000_000 },
-        narr:['Avenant de financement signé avec le FVC (+2 M USD).','',''] }),
+        narr:['Avenant de financement signé avec le GCF (+2 M USD).','',''] }),
       // Projet dormant : plus aucune mise à jour validée depuis le S1 2025.
       M(2,2024,'T3',9,'validee',{ ds:'2024-10-06', vd:'2024-10-13' }),
       M(2,2024,'T4',9,'validee',{ ds:'2025-01-07', vd:'2025-01-14' }),

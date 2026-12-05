@@ -156,7 +156,7 @@ COMMENT ON TABLE secteurs IS 'Secteurs d''intervention climatique (Forêt, Éner
 -- =============================================================================
 CREATE TABLE bailleurs (
   id           SERIAL PRIMARY KEY,
-  code         VARCHAR(20)  NOT NULL UNIQUE,            -- FVC, FEM, BM, PNUD, FAO, BILAT
+  code         VARCHAR(20)  NOT NULL UNIQUE,            -- GCF, FEM, BM, PNUD, FAO, BILAT
   nom          VARCHAR(120) NOT NULL,
   type         VARCHAR(40)  NOT NULL DEFAULT 'Multilatéral'
                  CHECK (type IN ('Multilatéral','Bilatéral','Fonds vertical','Agence ONU','Privé')),
@@ -167,7 +167,7 @@ CREATE TABLE bailleurs (
   actif        BOOLEAN      NOT NULL DEFAULT TRUE,        -- masquable des listes déroulantes
   cree_le      TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
-COMMENT ON TABLE bailleurs IS 'Bailleurs de fonds climatiques (FVC, FEM, BM, PNUD, FAO, bilatéraux).';
+COMMENT ON TABLE bailleurs IS 'Bailleurs de fonds climatiques (GCF, FEM, BM, PNUD, FAO, bilatéraux).';
 
 -- =============================================================================
 -- 3. LOCALISATION  (9 provinces du Gabon — table de référence)
@@ -235,7 +235,7 @@ CREATE TABLE institutions (
   logo_url                TEXT,
   statut_membre_agadev    BOOLEAN NOT NULL DEFAULT FALSE,  -- membre permanent AGADEV/AND, validé par le DSO
   date_validation_membre  DATE,
-  -- Accréditation (§4, KPI FVC) : « candidate » et « accréditée » sont deux statuts distincts.
+  -- Accréditation (§4, KPI GCF) : « candidate » et « accréditée » sont deux statuts distincts.
   candidate_accreditation BOOLEAN NOT NULL DEFAULT FALSE,  -- entité candidate à l'accréditation
   date_candidature        DATE,
   statut_accreditee       BOOLEAN NOT NULL DEFAULT FALSE,  -- entité accréditée, validée par le DSO
@@ -376,7 +376,7 @@ CREATE TABLE projets (
   -- --- NNO (décisions du 04/12/2026) ----------------------------------------
   -- L'état NNO (requise / fournie / validée) est visible de tous ; le PDF n'est
   -- ouvrable que par le DSO, l'Administrateur et les membres de l'entité du projet.
-  nno_requise        BOOLEAN NOT NULL DEFAULT FALSE,  -- bailleur soumis à NNO (FVC/GCF)
+  nno_requise        BOOLEAN NOT NULL DEFAULT FALSE,  -- bailleur soumis à NNO (GCF)
   nno_fichier_pdf    TEXT,                            -- nom du fichier (jamais servi statiquement)
   date_nno           DATE,
   nno_depose_par     UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
@@ -694,7 +694,7 @@ CREATE TRIGGER set_modifie_le_mises_a_jour
 -- seuls les projets « Actif » sont comptés.
 -- =============================================================================
 
--- KPI globaux (4 blocs des TDR + KPI FVC du lot 1).
+-- KPI globaux (4 blocs des TDR + KPI GCF du lot 1).
 CREATE OR REPLACE VIEW v_kpi_global AS
 SELECT
   count(*) FILTER (WHERE p.pipeline = 'actif_finance')                         AS projets_actifs,
@@ -710,12 +710,12 @@ FROM projets p
 CROSS JOIN LATERAL (
   SELECT EXISTS (
     SELECT 1 FROM projet_financements f JOIN bailleurs b ON b.id = f.bailleur_id
-     WHERE f.projet_id = p.id AND b.code IN ('FVC', 'GCF')
+     WHERE f.projet_id = p.id AND b.code = 'GCF'
   ) AS present
 ) fvc
 WHERE p.statut_registre = 'Actif';
 
--- Demandes de NNO (KPI FVC) : tous les projets soumis à NNO, hors brouillons en saisie.
+-- Demandes de NNO (KPI GCF) : tous les projets soumis à NNO, hors brouillons en saisie.
 CREATE OR REPLACE VIEW v_kpi_nno AS
 SELECT
   count(*) FILTER (WHERE nno_validee)                                   AS nno_delivrees,

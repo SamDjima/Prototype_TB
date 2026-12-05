@@ -248,7 +248,7 @@ export function FormulaireMaj({ projets, initial, projetInitial, onTermine, onAn
     );
   };
 
-  // NNO : le FVC/GCF figure parmi les bailleurs proposés (principal ou cofinanceur).
+  // NNO : le GCF figure parmi les bailleurs proposés (principal ou cofinanceur).
   const bailleurFvc = !!ref && contientFvc(lignes.map((l) => l.bailleur_id), ref.bailleurs);
 
   return (
@@ -295,7 +295,7 @@ export function FormulaireMaj({ projets, initial, projetInitial, onTermine, onAn
           <span style={S.actuel}>Ajoutez ou retirez un cofinanceur, changez le principal ; le décaissement saisi s'ajoute au cumul de chaque bailleur.</span>
           {bailleurFvc && !projet.nno_validee && (
             <div style={{ ...S.notice, marginTop: 10 }}>
-              Le FVC/GCF figure parmi les bailleurs : une lettre de non-objection (NNO) est exigée. La mise à jour ne
+              Le GCF figure parmi les bailleurs : une lettre de non-objection (NNO) est exigée. La mise à jour ne
               pourra être validée par le DSO qu'une fois la NNO du projet déposée et validée.
             </div>
           )}

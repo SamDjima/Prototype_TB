@@ -181,7 +181,7 @@ export function FicheProjetPage() {
                 </span>
               ))}
             <span style={S.chip}>{projet.pipeline === 'actif_finance' ? 'Actif (financé)' : 'Amont (non financé)'}</span>
-            {projet.est_fvc && <span style={{ ...S.chip, background: '#F4ECF7', color: '#6C3483' }}>FVC</span>}
+            {projet.est_fvc && <span style={{ ...S.chip, background: '#F4ECF7', color: '#6C3483' }}>GCF</span>}
             {projet.est_redd && <span style={{ ...S.chip, background: '#FDEDEC', color: '#922B21' }}>REDD+</span>}
             {projet.nno_requise && (
               <span style={{ ...S.chip, background: '#FDEBD0', color: '#B9770E' }}

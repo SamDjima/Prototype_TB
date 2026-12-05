@@ -102,7 +102,7 @@ notification la marque comme lue et ouvre la fiche du projet ou la mise à jour 
 
 ### 2.2 Lettre de non-objection (NNO)
 
-- Exigée dès que le **FVC/GCF** figure parmi les bailleurs du projet, **principal ou cofinanceur**.
+- Exigée dès que le **GCF** figure parmi les bailleurs du projet, **principal ou cofinanceur**.
 - Les membres de l'entité **déposent, remplacent ou suppriment** la lettre (PDF) depuis la fiche
   projet, jusqu'à sa validation par le DSO.
 - Tant que la NNO n'est pas **validée par le DSO**, la validation nationale place le projet en
@@ -117,12 +117,12 @@ Une mise à jour porte une **date d'effet** ; plusieurs mises à jour par semest
 - **Publiées immédiatement** : dates, avancement, narration (avancement, difficultés, mesures
   correctives), intitulé, description, référent, partenaire, programme…
 - **Soumises à validation** (entité → DSO) : financement par bailleur, provinces et parts,
-  statut, pipeline, drapeaux FVC / REDD+, secteur, type d'action et indicateurs MRV.
+  statut, pipeline, drapeaux GCF / REDD+, secteur, type d'action et indicateurs MRV.
   Le registre garde l'ancienne valeur jusqu'à la validation.
 - **Financement** : le tableau reprend tous les bailleurs du projet ; on peut ajouter ou retirer un
   cofinanceur, changer le principal, corriger engagé / approuvé. Le **décaissement saisi est celui
   de la période** : il s'ajoute au cumul de chaque bailleur (le nouveau cumul s'affiche sous la case).
-- Ajouter le **FVC/GCF** parmi les bailleurs rend la NNO exigée avant la validation DSO.
+- Ajouter le **GCF** parmi les bailleurs rend la NNO exigée avant la validation DSO.
 - La page de détail d'une mise à jour présente les valeurs **avant / après**, l'historique et le
   motif d'un éventuel rejet. Une mise à jour rejetée peut être corrigée puis soumise de nouveau.
 
@@ -148,7 +148,7 @@ Un projet dormant **reste dans le registre et dans les indicateurs**. Si le serv
 
 ![Accueil administrateur](captures/admin_accueil.png)
 
-- **Accueil** : tâches en attente, indicateurs, KPI FVC, suivi (à jour / à actualiser / dormants)
+- **Accueil** : tâches en attente, indicateurs, KPI GCF, suivi (à jour / à actualiser / dormants)
   et graphiques. Filtres : année, **semestre**, bailleur, secteur, province, pipeline, recherche.
   Un semestre clos affiche les **valeurs figées** de l'arrêté.
   Avec le filtre **bailleur**, les montants sont la **part de ce bailleur** ; avec le filtre
@@ -174,7 +174,7 @@ Un projet dormant **reste dans le registre et dans les indicateurs**. Si le serv
 
 ![Accueil DG](captures/dg_accueil.png)
 
-Le DG dispose du tableau de bord complet (filtres, KPI, KPI FVC, suivi, graphiques par semestre)
+Le DG dispose du tableau de bord complet (filtres, KPI, KPI GCF, suivi, graphiques par semestre)
 et du registre de tous les projets.
 
 ---

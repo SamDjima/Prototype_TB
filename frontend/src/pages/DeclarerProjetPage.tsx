@@ -258,7 +258,7 @@ export function DeclarerProjetPage() {
     return <div style={{ color: '#888', padding: '1rem' }}>{erreur ?? 'Chargement du formulaire…'}</div>;
   }
 
-  // NNO exigée dès que le FVC/GCF figure parmi les bailleurs, principal ou cofinanceur.
+  // NNO exigée dès que le GCF figure parmi les bailleurs, principal ou cofinanceur.
   const messageNno = contientFvc(form.financements.map((l) => l.bailleur_id), ref.bailleurs);
   const err = (k: keyof NouveauProjet) => erreurs.has(k);
   const champStyle = (k: keyof NouveauProjet) => ({ ...S.input, ...(err(k) ? S.inputErr : {}) });
@@ -459,7 +459,7 @@ export function DeclarerProjetPage() {
 
           {messageNno && (
             <div style={S.nnoNotice}>
-              ⚠ Bailleur <strong>GCF/FVC</strong> sélectionné : une <strong>lettre de non-objection (NNO)</strong> sera requise pour la validation nationale.
+              ⚠ Bailleur <strong>GCF</strong> sélectionné : une <strong>lettre de non-objection (NNO)</strong> sera requise pour la validation nationale.
             </div>
           )}
           <div style={S.secTitle}>Financement par bailleur (USD){form.pipeline === 'actif_finance' ? ' *' : ''}</div>
@@ -469,7 +469,7 @@ export function DeclarerProjetPage() {
           {form.pipeline === 'actif_finance' && (
             <>
               <div style={{ display: 'flex', gap: 16, marginBottom: 12 }}>
-                <label style={S.check}><input type="checkbox" checked={form.est_fvc} onChange={(e) => set('est_fvc', e.target.checked)} /> Projet FVC</label>
+                <label style={S.check}><input type="checkbox" checked={form.est_fvc} onChange={(e) => set('est_fvc', e.target.checked)} /> Projet GCF</label>
                 <label style={S.check}><input type="checkbox" checked={form.est_redd} onChange={(e) => set('est_redd', e.target.checked)} /> Initiative REDD+</label>
               </div>
             </>
@@ -501,7 +501,7 @@ export function DeclarerProjetPage() {
             ['Engagé (total)', formatMontant(total('montant_engage'))],
             ['Approuvé (total)', formatMontant(total('montant_approuve'))],
             ['Décaissé (total)', formatMontant(total('montant_decaisse'))],
-            ['Marqueurs', [form.est_fvc && 'FVC', form.est_redd && 'REDD+'].filter(Boolean).join(' · ') || '—'],
+            ['Marqueurs', [form.est_fvc && 'GCF', form.est_redd && 'REDD+'].filter(Boolean).join(' · ') || '—'],
           ]} />
           <Recap titre="Référent projet" lignes={[
             ['Nom', form.referent_nom || '—'],
@@ -515,7 +515,7 @@ export function DeclarerProjetPage() {
           ]} />
           {messageNno && (
             <div style={S.nnoNotice}>
-              ⚠ Bailleur GCF/FVC : une lettre de non-objection (NNO) est requise pour la validation nationale.
+              ⚠ Bailleur GCF : une lettre de non-objection (NNO) est requise pour la validation nationale.
               <div style={{ marginTop: 8 }}>
                 Si vous la détenez déjà, joignez-la (PDF) ; sinon laissez vide : vous ou le DSO pourrez la déposer plus tard.
               </div>

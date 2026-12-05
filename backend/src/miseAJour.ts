@@ -16,7 +16,7 @@ import {
 
 type Executeur = Pick<PoolClient, 'query'>;
 
-// Le FVC/GCF figure-t-il parmi ces bailleurs ? (NNO exigée, principal ou cofinanceur — §9.)
+// Le GCF figure-t-il parmi ces bailleurs ? (NNO exigée, principal ou cofinanceur — §9.)
 export async function nnoRequisePourBailleurs(db: Executeur, bailleurIds: number[]): Promise<boolean> {
   if (bailleurIds.length === 0) return false;
   const { rows } = await db.query(`SELECT code FROM bailleurs WHERE id = ANY($1::int[])`, [bailleurIds]);
@@ -130,7 +130,7 @@ export async function appliquerMiseAJour(
       if (proposees[c] === undefined || c === 'financements' || c === 'localisations') continue;
       set(c, proposees[c]);
     }
-    // Bailleurs : la NNO redevient exigée dès que le FVC/GCF figure parmi eux, principal ou
+    // Bailleurs : la NNO redevient exigée dès que le GCF figure parmi eux, principal ou
     // cofinanceur (§9) ; la validation est refusée tant que la NNO n'est pas validée.
     if (proposees.financements !== undefined) {
       const lignes = calculerLignes(proposees.financements as LigneFinancementMaj[], courant.financements as LigneFinancement[]);
@@ -138,7 +138,7 @@ export async function appliquerMiseAJour(
       if (requise && !courant.nno_validee) {
         throw new ErreurMetier(
           409,
-          'Le FVC/GCF figure parmi les bailleurs : déposez et validez la lettre de non-objection (NNO) du projet avant de valider cette mise à jour.',
+          'Le GCF figure parmi les bailleurs : déposez et validez la lettre de non-objection (NNO) du projet avant de valider cette mise à jour.',
         );
       }
       if (requise !== Boolean(courant.nno_requise)) {

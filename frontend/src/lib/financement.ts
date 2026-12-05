@@ -54,6 +54,6 @@ export const versLignesMaj = (lignes: LigneFinancement[]): LigneSaisie[] =>
 export const cumulsParBailleur = (lignes: LigneFinancement[]): Record<number, number> =>
   Object.fromEntries(lignes.map((l) => [l.bailleur_id, arrondi(Number(l.montant_decaisse))]));
 
-// Le FVC/GCF figure-t-il parmi les bailleurs ? (NNO exigée.)
+// Le GCF figure-t-il parmi les bailleurs ? (NNO exigée.)
 export const contientFvc = (ids: number[], bailleurs: { id: number; code: string }[]): boolean =>
-  ids.some((id) => ['FVC', 'GCF'].includes(bailleurs.find((b) => b.id === id)?.code ?? ''));
+  ids.some((id) => ['GCF'].includes(bailleurs.find((b) => b.id === id)?.code ?? ''));

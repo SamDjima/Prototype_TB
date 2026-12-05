@@ -64,11 +64,11 @@ Référence : `docs/FEUILLE_DE_ROUTE_BIS.md` (Partie III). **Circuit unique** po
 **Projet** (`statut_registre`) : `Brouillon` → *Soumis à l'entité* (`Brouillon` + `date_soumission`) → `Validé tech.` → `[En attente NNO]` → `Validé nat.` → `Actif`.
 - `verifierTransitionProjet()` encode les règles : seul l'auteur soumet ; **personne ne valide sa propre saisie** ; le DSO ne déclare pas.
 - **Raccourci DSO** (`raccourciDso()` dans `acces.ts`) : auteur validateur, ou entité d'un seul membre actif → `Validé tech.` directement, avec `sans_validation_entite = TRUE`.
-- **NNO** : `nno_requise` si `FVC`/`GCF` figure parmi les bailleurs (principal ou cofinanceur, `nnoRequisePourBailleurs` dans `miseAJour.ts`) ; la validation nationale reste en `En attente NNO` tant que `nno_validee` est faux.
+- **NNO** : `nno_requise` si `GCF` figure parmi les bailleurs (principal ou cofinanceur, `nnoRequisePourBailleurs` dans `miseAJour.ts`) ; la validation nationale reste en `En attente NNO` tant que `nno_validee` est faux.
 
 **Mise à jour** (`mises_a_jour.statut`) : `brouillon` → `en_attente_entite` → `en_attente_dso` → `validee`, ou `publiee` (champs libres seuls), ou `rejetee` (motif obligatoire, corrigeable).
 - `CHAMPS_LIBRES` sont publiés immédiatement ; `CHAMPS_VALIDES` et `CHAMPS_MRV` passent par le circuit. Le registre garde l'ancienne valeur jusqu'à `appliquerMiseAJour()`, qui enregistre `valeurs_avant`.
-- Ajouter FVC/GCF parmi les bailleurs rend la NNO exigée : validation DSO refusée (409) tant qu'elle n'est pas validée.
+- Ajouter GCF parmi les bailleurs rend la NNO exigée : validation DSO refusée (409) tant qu'elle n'est pas validée.
 - Le champ `financements` d'une mise à jour est la **liste complète** des lignes, avec `decaissement_periode` par ligne (ajouté au cumul) ; `localisations` = `{ est_national, provinces: [{ localisation_id, part_pct }] }`.
 
 **Arrêté semestriel** (`semestre.ts`) : au 30/06 et au 31/12, un instantané par projet `Actif` (`instantanes_semestriels`) avec son état `a_jour` / `a_actualiser` / `dormant`. Rattrapage au démarrage et à chaque passage du planificateur (verrou consultatif, `ON CONFLICT DO NOTHING`). Un projet dormant reste dans les KPI. Correction d'instantané : `instantane:correct` (admin), motif obligatoire.

@@ -45,7 +45,7 @@
 - **Cofinancement** : table `projet_financements`, une ligne par bailleur (engagé, approuvé, décaissé cumulé, en USD) ; un seul bailleur principal (index unique partiel).
 - **Totaux calculés** (écart assumé au §IV) : `projets.bailleur_id` (= principal) et `projets.montant_*` (= somme des lignes) sont conservés mais **recalculés côté serveur dans la même transaction** que l'écriture des lignes ; jamais saisis directement.
 - **Multi-provinces** (écart assumé au §136) : table `projet_localisations` avec une part (%) par province, total 100 % ; `projets.est_national` pour un projet « National » (aucune province), catégorie à part au tableau de bord. `projets.localisation_id` = province de plus grande part (NULL si National).
-- **Mise à jour** : la proposition contient la **liste complète** des lignes de financement ; le décaissement saisi est celui de la **période**, ajouté au cumul de chaque ligne. FVC/GCF parmi les bailleurs (principal ou cofinanceur) → NNO exigée ; validation DSO refusée (409) tant qu'elle n'est pas validée.
+- **Mise à jour** : la proposition contient la **liste complète** des lignes de financement ; le décaissement saisi est celui de la **période**, ajouté au cumul de chaque ligne. GCF parmi les bailleurs (principal ou cofinanceur) → NNO exigée ; validation DSO refusée (409) tant qu'elle n'est pas validée.
 - **Instantanés** : parts (`financements`) et provinces (`localisations`, `est_national`) figées en JSONB à l'arrêté.
 - **Tableau de bord** : filtre bailleur → part de ce bailleur ; profil Bailleur → sa propre part ; filtre province → montants pondérés par la part ; un projet multi-provinces compte dans chacune. Les indicateurs physiques (CO2, superficie, bénéficiaires) ne sont **pas** répartis.
 - **Devise** : saisie et stockage en USD ; affichage XAF / USD / EUR au choix (mémorisé dans le navigateur). Table `taux_change` (XAF par unité, datée, sourcée) : USD/XAF saisi par le DSO (onglet Administration → Taux de change ; historique conservé), EUR/XAF = 655,957 fixe. Taux USD de démonstration : 600, signalé comme tel. Sans taux en vigueur, l'affichage reste en USD.
@@ -68,7 +68,7 @@
 - [x] 3. Moteur de workflow (circuit unique, raccourcis, envoi groupé, auto-validation interdite, NNO) — b6b149a (+ routes projets/suivi, acces.ts, transaction.ts)
 - [x] 4. RBAC et menus, profil Consultation, lecture sectorielle — 69ba0b0
 - [x] 5. Écran de mise à jour, détail d'une mise à jour, arrêté semestriel automatique — 8c2e2cd
-- [x] 6. Tableau de bord : filtre semestre, KPI FVC, indicateurs de suivi, dormants — 0d78ab3
+- [x] 6. Tableau de bord : filtre semestre, KPI GCF, indicateurs de suivi, dormants — 0d78ab3
 - [x] 7. Notifications : panneau cliquable, rappel J-30, alerte dormant (5120abf)
 - [x] 8. README, manuel, recette (§14) — 9f885f0
 
@@ -89,21 +89,21 @@ métier, Playwright pour les écrans des 7 profils (aucune erreur console ou de 
 
 | Critère §14 | Résultat |
 | --- | --- |
-| Projet non FVC : entité puis DSO, sans étape NNO | ✅ |
-| Projet FVC « En attente NNO » tant que la NNO n'est pas validée par le DSO | ✅ |
+| Projet non GCF : entité puis DSO, sans étape NNO | ✅ |
+| Projet GCF « En attente NNO » tant que la NNO n'est pas validée par le DSO | ✅ |
 | Validateur déclarant : dossier directement au DSO | ✅ |
 | Entité d'une seule personne : DSO avec « sans validation entité » | ✅ |
 | Un validateur ne valide pas sa propre saisie | ✅ (projet : raccourci DSO, aucune étape entité ; mise à jour : refus 403) |
 | Le DSO ne peut pas déclarer de projet | ✅ (403) |
 | Demande visible par tous les validateurs, disparaît dès que l'un agit | ✅ (liste « à traiter » et notifications) |
 | Champs libres publiés ; montants en attente, registre à l'ancienne valeur | ✅ |
-| Dates / avancement publiés ; bailleur → FVC repasse par le DSO et la NNO | ✅ (validation DSO refusée, 409, sans NNO validée) |
+| Dates / avancement publiés ; bailleur → GCF repasse par le DSO et la NNO | ✅ (validation DSO refusée, 409, sans NNO validée) |
 | Plusieurs mises à jour dans un semestre | ✅ |
 | Arrêté : instantané par projet, à actualiser puis dormant, sans sortir des KPI | ✅ (arrêté rejoué : 0 doublon) |
 | Rappel J-30 vers tous les validateurs, projets sans mise à jour validée | ✅ |
 | Filtre semestre au tableau de bord | ✅ (Playwright) |
 | Consultation : registre seul, lecture ; NNO hors DSO / admin | ✅ avec l'écart décidé : icône d'état NNO visible, PDF et métadonnées réservés à l'entité et au DSO / admin |
-| Cofinancement par deux bailleurs ; FVC cofinanceur → NNO | ⏭ lot B |
+| Cofinancement par deux bailleurs ; GCF cofinanceur → NNO | ⏭ lot B |
 | Projet sur deux provinces ; catégorie « National » | ⏭ lot B |
 | Montants saisis et affichés en USD | ✅ |
 | `npm run build` (backend, frontend) ; `npm run db:reset` | ✅ |
@@ -120,11 +120,11 @@ Script API (10 contrôles) et Playwright (12 contrôles, aucune erreur console o
 | --- | --- |
 | Contrôles de saisie : deux principaux, parts ≠ 100 %, approuvé > engagé, projet actif sans bailleur | ✅ (400) |
 | Cofinancement par deux bailleurs : totaux = somme des lignes, principal et province principale déduits | ✅ |
-| FVC cofinanceur à la déclaration → NNO exigée | ✅ |
+| GCF cofinanceur à la déclaration → NNO exigée | ✅ |
 | Projet « National » : aucune province ; catégorie « National » au tableau de bord une fois actif | ✅ |
-| Mise à jour ajoutant le FVC en cofinanceur → validation DSO refusée sans NNO | ✅ (409) |
+| Mise à jour ajoutant le GCF en cofinanceur → validation DSO refusée sans NNO | ✅ (409) |
 | Mise à jour validée : décaissement de la période ajouté au cumul de chaque ligne | ✅ |
-| Le bailleur voit les projets qu'il cofinance ; ses KPI = sa part (91,9 M USD engagés = somme des lignes FVC) | ✅ |
+| Le bailleur voit les projets qu'il cofinance ; ses KPI = sa part (91,9 M USD engagés = somme des lignes GCF) | ✅ |
 | Fiche : tableau de cofinancement, provinces avec leur part | ✅ (Playwright) |
 | Devise d'affichage XAF / USD / EUR, taux et date affichés, choix mémorisé | ✅ (Playwright) |
 | Taux : saisie DSO (USD), EUR refusé, déclarant refusé, taux le plus récent appliqué | ✅ (201 / 400 / 403) |

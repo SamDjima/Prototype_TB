@@ -62,7 +62,7 @@ export const LIBELLES_CHAMPS: Record<string, string> = {
   statut_projet: 'Statut du projet',
   pipeline: 'Pipeline',
   bailleur_id: 'Bailleur',
-  est_fvc: 'Projet FVC',
+  est_fvc: 'Projet GCF',
   est_redd: 'Projet REDD+',
   secteur_id: 'Secteur',
   localisation_id: 'Province',

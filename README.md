@@ -145,7 +145,7 @@ Mot de passe commun : `Agadev2026!` (démonstration uniquement — à désactive
   principal sont **calculés** par le serveur à partir des lignes.
 - **Provinces** : un projet couvre une ou plusieurs provinces avec leur part (%, total 100 %),
   ou il est **« National »** (aucune province).
-- **NNO** : si le **FVC/GCF** figure parmi les bailleurs (principal ou cofinanceur), la validation nationale reste en **« En attente NNO »**
+- **NNO** : si le **GCF** figure parmi les bailleurs (principal ou cofinanceur), la validation nationale reste en **« En attente NNO »**
   tant que la lettre (PDF) n'est pas déposée **et** validée par le DSO. Les membres de l'entité
   déposent, remplacent ou suppriment la lettre jusqu'à la validation DSO.
 - `rejeter` (motif obligatoire) renvoie en `Brouillon`, par l'entité ou par le DSO selon l'étape.
@@ -158,10 +158,10 @@ Chaque mise à jour porte une **date d'effet** ; un projet peut en recevoir **pl
   mesures —, intitulé, référent…) : **publiés immédiatement**, sans validation.
 - **Champs soumis à validation** (lignes de financement — liste complète, avec le décaissement
   de la période par bailleur, ajouté au cumul de chaque ligne —, provinces et parts, statut,
-  pipeline, drapeaux FVC/REDD+, secteur, type d'action) et **indicateurs MRV** : circuit
+  pipeline, drapeaux GCF/REDD+, secteur, type d'action) et **indicateurs MRV** : circuit
   entité → DSO, mêmes règles que la déclaration. **Le registre conserve l'ancienne valeur tant
   que la mise à jour n'est pas validée.**
-- L'ajout du **FVC/GCF** parmi les bailleurs (principal ou cofinanceur) rend la NNO exigée : la validation DSO
+- L'ajout du **GCF** parmi les bailleurs (principal ou cofinanceur) rend la NNO exigée : la validation DSO
   est refusée tant que la NNO n'est pas validée.
 - Page de détail `/suivi/:id` : valeurs avant / après, historique, motif de rejet.
 
@@ -183,7 +183,7 @@ Chaque mise à jour porte une **date d'effet** ; un projet peut en recevoir **pl
   Consultation est redirigé vers le registre.
 - **Tableau de bord** : barre de filtres (année, **semestre**, bailleur, secteur, province,
   pipeline, recherche). Un semestre clos affiche les **valeurs figées** de l'arrêté ; le semestre
-  en cours affiche les valeurs courantes. Blocs : tâches, KPI, KPI FVC (Concept notes, NNO
+  en cours affiche les valeurs courantes. Blocs : tâches, KPI, KPI GCF (Concept notes, NNO
   délivrées / en attente / à vérifier, entités accréditées et candidates), suivi (à jour /
   à actualiser / dormants), graphiques par semestre, état, secteur, bailleur, type, province.
   **Cofinancement** : le filtre bailleur (et le profil Bailleur) ne compte que la part du

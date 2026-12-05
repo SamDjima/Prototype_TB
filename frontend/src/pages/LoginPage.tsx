@@ -9,7 +9,7 @@ const COMPTES_DEMO = [
   { email: 'pointfocal@environnement.ga', libelle: 'Point focal' },
   { email: 'referent@fao.org', libelle: 'Référent projet (FAO)' },
   { email: 'suivi@agriculture.ga', libelle: 'Référent projet (Agriculture)' },
-  { email: 'bailleur@gcfund.org', libelle: 'Bailleur (FVC)' },
+  { email: 'bailleur@gcfund.org', libelle: 'Bailleur (GCF)' },
 ];
 
 export function LoginPage() {

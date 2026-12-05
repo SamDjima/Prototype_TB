@@ -73,7 +73,7 @@ const FILTRES_VIDES: Filtres = {
 interface Part { id: number; code: string; engage: number; approuve: number; decaisse: number }
 interface Prov { nom: string; part: number }
 const NATIONAL = 'National';
-const CODES_FVC = ['FVC', 'GCF'];
+const CODES_GCF = ['GCF'];
 
 function partsDe(lignes: LigneFinancement[] | null | undefined, codes: Map<number, string>): Part[] {
   return (lignes ?? []).map((l) => ({
@@ -93,7 +93,7 @@ const texteBailleurs = (p: DatasetProjet) => bailleursProjet(p).join(', ') || '�
 const texteProvinces = (p: DatasetProjet) => (p.est_national
   ? NATIONAL
   : (p.localisations?.provinces ?? []).map((x) => (p.localisations.provinces.length > 1 ? `${x.province} (${Number(x.part_pct)} %)` : x.province)).join(', ') || '—');
-const estFvcProjet = (p: DatasetProjet) => p.est_fvc || bailleursProjet(p).some((c) => CODES_FVC.includes(c));
+const estFvcProjet = (p: DatasetProjet) => p.est_fvc || bailleursProjet(p).some((c) => CODES_GCF.includes(c));
 
 // Ligne de calcul : un projet et ses valeurs pour la période retenue.
 interface Ligne {
@@ -205,7 +205,7 @@ function calculerKPIs(data: Dataset, f: Filtres, bailleurId: number | null) {
     nbProjets: lignes.length,
     nbActifs: lignes.filter((l) => l.p.pipeline === 'actif_finance').length,
     nbAmont: lignes.filter((l) => l.p.pipeline === 'amont_non_finance').length,
-    nbFvc: lignes.filter((l) => l.p.est_fvc || l.fin.some((x) => CODES_FVC.includes(x.code)) || estFvcProjet(l.p)).length,
+    nbFvc: lignes.filter((l) => l.p.est_fvc || l.fin.some((x) => CODES_GCF.includes(x.code)) || estFvcProjet(l.p)).length,
     nbRedd: lignes.filter((l) => l.p.est_redd).length,
     totalEngage,
     totalApprouve,
@@ -222,7 +222,7 @@ function calculerKPIs(data: Dataset, f: Filtres, bailleurId: number | null) {
 }
 type KPIs = ReturnType<typeof calculerKPIs>;
 
-// KPI FVC (§10) : notes conceptuelles, NNO délivrées / en attente, entités candidates.
+// KPI GCF (§10) : notes conceptuelles, NNO délivrées / en attente, entités candidates.
 function calculerFvc(data: Dataset) {
   const estFvc = estFvcProjet;
   const nno = data.projets.filter((p) => p.nno_requise && !(p.statut_registre === 'Brouillon' && !p.soumis));
@@ -332,7 +332,7 @@ export function DashboardPage() {
             <Kpi label="Projets actifs au registre" value={k.nbProjets} color="#1E8449" bg="#EAFAF1" />
             <Kpi label="Pipeline financé" value={k.nbActifs} color="#1A5276" bg="#EBF5FB" onClick={() => set('pipeline', 'actif_finance')} />
             <Kpi label="Pipeline non financé" value={k.nbAmont} color="#B9770E" bg="#FEF9E7" onClick={() => set('pipeline', 'amont_non_finance')} />
-            <Kpi label="Projets FVC" value={k.nbFvc} color="#6C3483" bg="#F4ECF7" onClick={role === 'bailleur' ? undefined : () => set('bailleur', 'FVC')} />
+            <Kpi label="Projets GCF" value={k.nbFvc} color="#6C3483" bg="#F4ECF7" onClick={role === 'bailleur' ? undefined : () => set('bailleur', 'GCF')} />
             <Kpi label="Initiatives REDD+" value={k.nbRedd} color="#922B21" bg="#FDEDEC" />
             <Kpi label="CO₂ évité (tCO₂e)" value={formatNombre(k.co2)} color="#0E6655" />
             <Kpi label="Bénéficiaires directs" value={formatNombre(k.beneficiaires)} color="#2471A3" />
@@ -386,7 +386,7 @@ function Taches({ role, taches, stats, data, nav }: {
 }
 
 // =====================================================================
-// KPI FVC (lecture globale)
+// KPI GCF (lecture globale)
 // =====================================================================
 function BlocFvc({ data }: { data: Dataset }) {
   const v = calculerFvc(data);
@@ -394,7 +394,7 @@ function BlocFvc({ data }: { data: Dataset }) {
     <>
       <SectionTitre>Fonds Vert pour le Climat</SectionTitre>
       <div style={S.kpiGrid}>
-        <Kpi label="Notes conceptuelles FVC" value={v.notesConceptuelles} color="#6C3483" bg="#F4ECF7" />
+        <Kpi label="Notes conceptuelles GCF" value={v.notesConceptuelles} color="#6C3483" bg="#F4ECF7" />
         <Kpi label="NNO délivrées" value={v.nnoDelivrees} color="#1E8449" bg="#EAFAF1" />
         <Kpi label="NNO en attente" value={v.nnoEnAttente} color="#B9770E" bg="#FEF9E7" sous={v.nnoAVerifier ? `dont ${v.nnoAVerifier} fournie(s) à vérifier` : undefined} />
         <Kpi label="Entités candidates à l'accréditation" value={v.candidates} color="#2471A3" bg="#EBF5FB" sous={`${v.accreditees} accréditée(s)`} />
