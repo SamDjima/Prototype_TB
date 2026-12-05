@@ -56,11 +56,9 @@ bouton « « » replie la barre en mode icônes. Les modules non autorisés appa
 
 ¹ Plus les projets des secteurs ouverts si l'entité bénéficie de la **lecture sectorielle**.
 
-### 1.3 bis Devise d'affichage
+### 1.3 bis Devise
 
-En haut de chaque page, la liste **Devise d'affichage** (XAF, USD, EUR) convertit les montants
-affichés ; le choix est mémorisé sur le poste. Le taux appliqué et sa date sont indiqués à côté.
-**Toute saisie se fait en USD**, quelle que soit la devise choisie ; les exports restent en USD.
+Tous les montants sont saisis, affichés et exportés en **dollars américains (USD)**.
 
 ### 1.4 Notifications
 
@@ -202,10 +200,6 @@ et du registre de tous les projets.
   **candidate à l'accréditation** (exclusifs), **lecture sectorielle** (secteurs ouverts en
   lecture aux membres de l'entité), badge « ⚠ Aucun membre ».
 - **Administration → Référentiels / Provinces** : listes de référence.
-- **Administration → Taux de change** : saisie du taux **USD → XAF** avec sa date d'effet et sa
-  source (ex. BEAC). Le taux le plus récent dont la date est atteinte s'applique ; l'historique est
-  conservé. EUR → XAF est la parité fixe 655,957. Le taux livré avec la démonstration (600) est
-  signalé « valeur de démonstration » et doit être remplacé.
 
 ---
 

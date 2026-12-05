@@ -20,7 +20,7 @@ d'administration et tableau de bord.
 ```
 agadev-dashboard/
 ├── backend/                  API REST — Express + TypeScript + PostgreSQL (pg) + JWT
-│   ├── db/schema.sql         Schéma des 18 tables (types, contraintes, index, vues)
+│   ├── db/schema.sql         Schéma des 17 tables (types, contraintes, index, vues)
 │   └── src/
 │       ├── config.ts         Configuration via variables d'environnement
 │       ├── db.ts             Pool de connexions PostgreSQL
@@ -79,7 +79,7 @@ npm run dev                 # SPA sur http://localhost:5173 (origine CORS autori
 Variante sans Vite : `npm run build` dans `frontend/`, puis l'API sert `frontend/dist` sur
 http://localhost:4000.
 
-## Les 18 tables
+## Les 17 tables
 
 **Référentiels** : `secteurs` · `bailleurs` · `localisation` (9 provinces) · `programmes` ·
 `partenaires_execution`
@@ -89,7 +89,6 @@ http://localhost:4000.
 `instantanes_semestriels` (arrêtés au 30/06 et au 31/12, avec parts et provinces figées)
 **Cofinancement et localisation** : `projet_financements` (une ligne par bailleur, un seul
 principal) · `projet_localisations` (provinces et part en %, total 100 %)
-**Devise** : `taux_change` (XAF par unité, daté et sourcé ; affichage seulement)
 **Transverses** : `historique` (audit) · `notifications` · `correspondances_codes`
 (`code_projet` ↔ code partenaire)
 
@@ -175,7 +174,9 @@ Chaque mise à jour porte une **date d'effet** ; un projet peut en recevoir **pl
   arrêté l'est (serveur éteint, coupure électrique). Idempotent (unicité projet/semestre +
   verrou consultatif).
 - L'administrateur peut forcer un arrêté (`POST /api/admin/arrete`, semestre clos uniquement) et
-  corriger un instantané (`PUT /api/admin/instantanes/:id`, **motif obligatoire**, journalisé).
+  corriger un instantané (`PUT /api/admin/instantanes/:id`, **motif obligatoire**, journalisé) :
+  les montants se corrigent **par ligne de financement** (totaux recalculés), les provinces avec
+  leurs parts ; avancement, MRV et état restent corrigeables directement.
 
 ## Interface
 
@@ -192,10 +193,8 @@ Chaque mise à jour porte une **date d'effet** ; un projet peut en recevoir **pl
   physiques (CO2, superficie, bénéficiaires) ne sont pas répartis.
 - **Fiche projet** : identification, financement, circuit, bloc NNO, mises à jour, instantanés.
 - **Mises à jour** : onglets « À traiter » / « Toutes », formulaire par catégories de champs.
-- **Montants** : **saisis et stockés en USD**. En tête de page, la **devise d'affichage**
-  (XAF / USD / EUR, mémorisée dans le navigateur) convertit les montants affichés avec le taux en
-  vigueur, dont la date est indiquée. EUR/XAF = 655,957 (parité fixe) ; USD/XAF est saisi par le
-  DSO. Sans taux en vigueur, l'affichage reste en USD.
+- **Montants** : l'**USD** est la seule devise de la plateforme (saisie, stockage, affichage,
+  exports).
 
 ## Registre
 
@@ -216,9 +215,6 @@ Chaque sous-onglet est gardé par sa propre permission :
 - **Entités** : création, validation des statuts membre / accréditée / **candidate à
   l'accréditation** (exclusifs), lecture sectorielle, badge « Aucun membre ».
 - **Référentiels** et **Provinces**.
-- **Taux de change** (`referentiel:manage`) : historique et saisie datée et sourcée du taux
-  USD/XAF (`GET/POST /api/referentiels/taux`) ; aucun taux n'est supprimé. Le taux USD de
-  démonstration (600 XAF) est signalé comme tel.
 
 ## Moteur de notifications
 

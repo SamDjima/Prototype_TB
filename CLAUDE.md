@@ -53,7 +53,7 @@ L'authentification est **JWT sans état (Bearer)**. Deux middlewares de garde da
 
 > ⚠️ **Fragilité connue.** Cette matrice est **dupliquée manuellement** dans le frontend (`frontend/src/auth/types.ts`). Les deux doivent être maintenues en cohérence à la main. **Une permission ajoutée d'un seul côté est inerte.** Toute modification de la matrice doit être appliquée des deux côtés dans le même commit.
 
-**Accès aux données** : SQL brut via un `Pool` `pg` partagé (`db.ts`), **toujours paramétré**. Le schéma (18 tables + vues) vit dans `backend/db/schema.sql`, pas dans des fichiers de migration ni un ORM. `seed.ts` est idempotent (il fait un `TRUNCATE ... RESTART IDENTITY CASCADE` au préalable) et contient les données de démonstration à valeurs fixes.
+**Accès aux données** : SQL brut via un `Pool` `pg` partagé (`db.ts`), **toujours paramétré**. Le schéma (17 tables + vues) vit dans `backend/db/schema.sql`, pas dans des fichiers de migration ni un ORM. `seed.ts` est idempotent (il fait un `TRUNCATE ... RESTART IDENTITY CASCADE` au préalable) et contient les données de démonstration à valeurs fixes.
 
 **Piège ESM/NodeNext** : les imports locaux doivent porter l'extension `.js` alors même que la source est en `.ts` (ex. `import { pool } from './db.js'`). `tsx` exécute directement le TS en développement.
 
@@ -71,7 +71,7 @@ Référence : `docs/FEUILLE_DE_ROUTE_BIS.md` (Partie III). **Circuit unique** po
 - Ajouter GCF parmi les bailleurs rend la NNO exigée : validation DSO refusée (409) tant qu'elle n'est pas validée.
 - Le champ `financements` d'une mise à jour est la **liste complète** des lignes, avec `decaissement_periode` par ligne (ajouté au cumul) ; `localisations` = `{ est_national, provinces: [{ localisation_id, part_pct }] }`.
 
-**Arrêté semestriel** (`semestre.ts`) : au 30/06 et au 31/12, un instantané par projet `Actif` (`instantanes_semestriels`) avec son état `a_jour` / `a_actualiser` / `dormant`. Rattrapage au démarrage et à chaque passage du planificateur (verrou consultatif, `ON CONFLICT DO NOTHING`). Un projet dormant reste dans les KPI. Correction d'instantané : `instantane:correct` (admin), motif obligatoire.
+**Arrêté semestriel** (`semestre.ts`) : au 30/06 et au 31/12, un instantané par projet `Actif` (`instantanes_semestriels`) avec son état `a_jour` / `a_actualiser` / `dormant`. Rattrapage au démarrage et à chaque passage du planificateur (verrou consultatif, `ON CONFLICT DO NOTHING`). Un projet dormant reste dans les KPI. Correction d'instantané : `instantane:correct` (admin), motif obligatoire ; montants corrigés par ligne de financement (totaux recalculés), provinces avec leurs parts.
 
 ### 3.3 Moteur de notifications (`src/notifications.ts`)
 Dans une seule transaction : `synchroniserValidations` (demande `VALIDATION_REQUISE` à tous les validateurs de l'entité ou aux DSO ; marquée lue dès que la demande est traitée), `rappelerActualisations` (de J-30 à la date d'arrêté, projets sans mise à jour validée dans le semestre → validateurs, à défaut déclarants), `alerterDormants` (→ DSO). **Idempotent** : `UNIQUE (destinataire_id, cle)`.
@@ -96,7 +96,8 @@ Les pages sous `src/pages/` (Dashboard, Registre, FicheProjet, DeclarerProjet, S
 - **Règle générale : où le `README.md` et le code divergent, le code fait foi.** README et manuel ont été réalignés sur la Feuille de route BIS (lot 1, décembre 2026).
 - **`code_projet` est saisi à la création** (unique, requis, présent dès le brouillon). La validation nationale ne génère aucun identifiant.
 - **NNO — écart documenté avec la Feuille de route** (décision MOA) : les **membres de l'entité** déposent, remplacent ou suppriment le PDF jusqu'à sa validation DSO, et peuvent l'ouvrir ; le **registre affiche une icône d'état** (requise / fournie / validée) à tous les profils qui le lisent. Le PDF et ses métadonnées (dates, auteurs) ne sont jamais servis statiquement ni hors entité / DSO / admin (`masquerNnoInterne` dans `acces.ts`).
-- **Montants en USD** (décision du 4 décembre 2026, L11) : **saisis et stockés en USD**. La devise d'**affichage** (XAF / USD / EUR, `lib/devise.ts`) convertit avec `taux_change` (XAF par unité) : USD/XAF saisi et daté par le DSO, EUR/XAF = 655,957 fixe. Jamais « FCFA » dans l'interface : code ISO `XAF`. Les écrans de saisie utilisent `formatUsd`, jamais `formatMontant`.
+- **USD, seule devise de la plateforme** (décision MOA du 5 décembre 2026) : saisie, stockage, affichage et exports en USD. La devise d'affichage multiple (XAF / EUR) a été retirée pour ne pas complexifier la plateforme.
+- **Libellés** (décision MOA du 5 décembre 2026) : « **AND** » (Agence Nationale Désignée) remplace « AGADEV » dans tout texte visible ; « **GCF** » remplace « FVC » et « FVC/GCF » (code du bailleur : `GCF`). Les noms techniques (base `agadev`, `statut_membre_agadev`, `est_fvc`…) sont conservés.
 - **Cofinancement et multi-provinces** (lot B) : `projet_financements` (une ligne par bailleur, un seul principal) et `projet_localisations` (parts en %, total 100 %, ou `projets.est_national`). **`projets.bailleur_id`, `localisation_id` et `montant_*` sont des valeurs calculées** (`ecrireFinancements` / `ecrireLocalisations` dans `financement.ts`, même transaction) : ne jamais les écrire directement. Les instantanés figent `financements` / `localisations` en JSONB.
 - **Semestres, pas trimestres** : les arrêtés sont au 30/06 et au 31/12 ; la table `suivi_trimestriel` et le type `trimestre_periode` ont été supprimés.
 - Comptes de démonstration : mot de passe partagé `Agadev2026!` (ex. `admin@and.ga`, `dso@and.ga`, `declarant@environnement.ga`, `pointfocal@environnement.ga`).
@@ -181,7 +182,7 @@ Liste vivante. À tenir à jour.
 - **Sauvegardes 3-2-1** : 3 copies, 2 supports, 1 hors site. **Restauration testée**, pas seulement configurée.
 - **Redondance N+1** sur les composants critiques.
 - **Souveraineté** : documenter la localisation des données — un bailleur peut légitimement le demander. Domaine institutionnel en **`.ga`** (migration à instruire auprès de l'**ANINF** le cas échéant).
-- **Comptabilité** : référentiel **OHADA / SYSCOHADA**. Montants en **FCFA (XAF)** — pas de décimale.
+- **Comptabilité** : référentiel **OHADA / SYSCOHADA**. Montants de la plateforme en **USD** (décision MOA du 5 décembre 2026).
 - **Accessibilité** : viser **WCAG 2.1 niveau AA**. Obligation de fait pour un service public, exigence courante des bailleurs.
 - **Mobile-first** : l'accès mobile est majoritaire au Gabon.
 

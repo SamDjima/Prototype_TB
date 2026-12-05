@@ -22,7 +22,7 @@
 | NNO — visibilité | Une **icône de signalement** (NNO requise / fournie / validée) est visible de tous les profils au registre et sur la fiche. Le PDF n'est ouvrable que par le DSO, l'Administrateur et les membres de l'entité du projet. **Écart assumé** avec les §2, §8 et §14 de la Feuille de route BIS. |
 | Validateur désigné | Tous les validateurs de l'entité sont notifiés ; le premier qui agit traite, les autres ne peuvent plus agir. La désignation nominative est un simple affichage. |
 | Membre minimum par entité | Blocage si l'on retire le dernier déclarant ou validateur d'une entité qui a des projets ; sinon avertissement dans la liste des entités. |
-| Devises | Affichage au choix **XAF, USD, EUR**. **Toute saisie se fait en USD** ; la conversion n'intervient qu'à l'affichage (table de taux gérée par le DSO ; EUR/XAF = 655,957). |
+| Devises | ~~Affichage au choix XAF, USD, EUR~~ — **remplacé le 05/12/2026 : USD seule devise de la plateforme.** |
 | Cofinancement | Le bailleur voit tous les projets qu'il finance (principal ou cofinanceur) ; ses KPI ne comptent que sa part. |
 | Multi-provinces | Le projet compte dans chaque province ; les montants sont répartis selon la part (%). |
 | E-mail | Boîte d'envoi en base ; envoi réel via `nodemailer` si un SMTP est configuré, sinon journalisation. |
@@ -48,14 +48,14 @@
 - **Mise à jour** : la proposition contient la **liste complète** des lignes de financement ; le décaissement saisi est celui de la **période**, ajouté au cumul de chaque ligne. GCF parmi les bailleurs (principal ou cofinanceur) → NNO exigée ; validation DSO refusée (409) tant qu'elle n'est pas validée.
 - **Instantanés** : parts (`financements`) et provinces (`localisations`, `est_national`) figées en JSONB à l'arrêté.
 - **Tableau de bord** : filtre bailleur → part de ce bailleur ; profil Bailleur → sa propre part ; filtre province → montants pondérés par la part ; un projet multi-provinces compte dans chacune. Les indicateurs physiques (CO2, superficie, bénéficiaires) ne sont **pas** répartis.
-- **Devise** : saisie et stockage en USD ; affichage XAF / USD / EUR au choix (mémorisé dans le navigateur). Table `taux_change` (XAF par unité, datée, sourcée) : USD/XAF saisi par le DSO (onglet Administration → Taux de change ; historique conservé), EUR/XAF = 655,957 fixe. Taux USD de démonstration : 600, signalé comme tel. Sans taux en vigueur, l'affichage reste en USD.
+- **Devise** : ~~affichage XAF / USD / EUR et table `taux_change`~~ — retiré le 05/12/2026 : USD seule devise (§7).
 
 ## 4. Lots
 
 | Lot | Contenu | État |
 | --- | --- | --- |
 | **A** | Lot 1 de la Feuille de route BIS (L1, L2 sans e-mail, L5, L9, L10, L15) | terminé — validé le 04/12/2026 |
-| **B** | Cofinancement et multi-provinces (L6), devise d'affichage XAF / USD / EUR (L11) | terminé — en attente de validation |
+| **B** | Cofinancement et multi-provinces (L6) ; devise d'affichage (L11) retirée le 05/12/2026 | terminé ; ajustements du 05/12/2026 en attente de validation |
 | C | Circuit de demande de NNO et liste paramétrable des bailleurs à NNO (L7), REDD+ détaillé (L4) | à faire |
 | D | Interface FR / EN | à faire |
 | E | Import Excel (L8), bilan semestriel PDF (L13) | à faire |
@@ -79,7 +79,7 @@
 - [x] B3. API : contrôles, écriture des lignes et totaux, mise à jour par ligne, NNO cofinanceur, périmètre bailleur, taux — 355f28c
 - [x] B4. Écrans : déclaration, mise à jour, fiche, registre, détail de mise à jour — aa83c13
 - [x] B5. Tableau de bord : parts par bailleur, provinces pondérées, « National » — 795c607 (+ 0cd5872)
-- [x] B6. Sélecteur de devise et gestion des taux — c79fba5
+- [x] B6. Sélecteur de devise et gestion des taux — c79fba5 (**retiré** le 05/12/2026 — 01adf1d)
 - [x] B7. Documentation et recette
 
 ## 5. Recette du lot A (§14 de la Feuille de route BIS) — 4 décembre 2026
@@ -133,7 +133,32 @@ Script API (10 contrôles) et Playwright (12 contrôles, aucune erreur console o
 
 Anomalie corrigée pendant la recette : l'évolution aux arrêtés ignorait la part du bailleur — 0cd5872.
 
-Limites connues :
-- la correction d'un instantané (`instantane:correct`) modifie les totaux mais pas les parts JSONB figées ;
-- la colonne texte héritée `projets.bailleur_principal` subsiste (non utilisée par les écrans) ;
-- l'export CSV du registre reste en USD, quelle que soit la devise d'affichage.
+Limites relevées à cette recette, traitées le 05/12/2026 (§7) : correction d'instantané sans les
+parts figées, colonne héritée `bailleur_principal`, projet « National » de démonstration en brouillon.
+Les indicateurs physiques (CO2, superficie, bénéficiaires) restent ceux du projet entier (choix validé).
+
+## 7. Ajustements du 05/12/2026 (avant le lot C)
+
+Décisions MOA :
+
+| Sujet | Décision | Commit |
+| --- | --- | --- |
+| Devise | Retrait de la devise d'affichage (XAF / EUR, taux de change) : **USD seule devise** | 01adf1d |
+| `projets.bailleur_principal` | Colonne héritée supprimée (bailleurs = lignes `projet_financements`) | 1ac571a |
+| Projet « National » de démo | 2026-011 intégré au registre (Actif, amont non financé) | 6f43b33 |
+| Correction d'instantané | Montants corrigés **par ligne** de financement, totaux recalculés ; provinces avec parts | a6a32d5 |
+| GCF | « GCF » remplace « FVC » et « FVC/GCF » partout (code bailleur `GCF`) | 85f861e |
+| AND | « AND » (Agence Nationale Désignée) remplace « AGADEV » ; comptes de démo en `@and.ga` | 65ab1e7 |
+
+Noms techniques conservés : base `agadev`, colonne `statut_membre_agadev`, `est_fvc`, clés du
+navigateur, configuration Docker de déploiement. Mot de passe de démonstration inchangé.
+
+Recette (base fraîche, API et frontend compilé sur :4000) :
+
+| Contrôle | Résultat |
+| --- | --- |
+| Recette du lot A (circuits, NNO, mises à jour, arrêtés, notifications, consultation) | ✅ 20/20 |
+| Recette API du lot B (cofinancement, provinces, National, NNO GCF cofinanceur, périmètre bailleur) | ✅ 9/9 |
+| Correction d'instantané par ligne : refus des totaux directs (400), parts ≠ 100 % (400), DSO (403) ; totaux recalculés | ✅ 4/4 |
+| Écrans (Playwright) : USD seul, plus d'onglet Taux de change, libellés AND / GCF, catégorie National, projet 2026-011 au registre, aucune erreur console | ✅ 12/12 |
+| `npm run build` (backend, frontend) ; `npm run db:reset` ; `npm run lint` | ✅ (lint : 7 erreurs préexistantes sur `main`) |
