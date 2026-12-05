@@ -51,7 +51,8 @@ async function seed(): Promise<void> {
     await client.query('BEGIN');
 
     await client.query(`
-      TRUNCATE historique, notifications, correspondances_codes, instantanes_semestriels,
+      TRUNCATE demandes_nno_evenements, demandes_nno, redd_paiements, redd_elements, parametres,
+               historique, notifications, correspondances_codes, instantanes_semestriels,
                indicateurs_mrv, mises_a_jour, projet_financements, projet_localisations, projets, utilisateurs, institution_secteurs,
                institutions, localisation, bailleurs, secteurs, programmes, partenaires_execution
       RESTART IDENTITY CASCADE;
@@ -86,12 +87,14 @@ async function seed(): Promise<void> {
       [6, 'BAfD', 'Banque Africaine de Développement', 'Multilatéral', "Côte d'Ivoire", '#6C3483'],
       [7, 'PNUD', 'Programme des Nations Unies pour le Développement (UNDP)', 'Agence ONU', 'États-Unis', '#5D6D7E'],
     ];
+    // Bailleurs soumis à NNO (liste paramétrable, lot C) : le GCF.
+    const bailleursNno = new Set([1]);
     const bailleurById: Record<number, number> = {};
     for (const [bid, code, nom, type, pays, couleur] of bailleurs) {
       const { rows } = await client.query(
-        `INSERT INTO bailleurs (code, nom, type, pays_siege, couleur, ordre)
-         VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-        [code, nom, type, pays, couleur, bid],
+        `INSERT INTO bailleurs (code, nom, type, pays_siege, couleur, ordre, nno_requise)
+         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+        [code, nom, type, pays, couleur, bid, bailleursNno.has(bid)],
       );
       bailleurById[bid] = rows[0].id;
     }
@@ -301,8 +304,11 @@ async function seed(): Promise<void> {
     // Cofinanceurs [bailleur, part] ; le bailleur principal (p.bail) reçoit le reste.
     //   • 2024-001 : GCF principal + FEM 20 % ;
     //   • 2024-002 : FEM principal + AFD 30 % ;
-    //   • 2024-004 : FAO principal + GCF cofinanceur 40 % → NNO exigée.
-    const cofinancements: Record<number, Array<[number, number]>> = { 1: [[2, 0.2]], 2: [[5, 0.3]], 4: [[1, 0.4]] };
+    //   • 2024-004 : FAO principal + GCF cofinanceur 40 % → NNO exigée ;
+    //   • 2026-016 : FAO principal + GCF cofinanceur 30 % → demande de NNO en complément (lot C).
+    const cofinancements: Record<number, Array<[number, number]>> = {
+      1: [[2, 0.2]], 2: [[5, 0.3]], 4: [[1, 0.4]], 16: [[1, 0.3]],
+    };
     // Provinces [province, part %] ; à défaut, la province du projet à 100 %.
     const provincesProjet: Record<number, Array<[number, number]>> = { 5: [[1, 60], [8, 40]] };
     // Projets « National » (aucune province).
@@ -338,7 +344,8 @@ async function seed(): Promise<void> {
       const auteur = circuit.auteur;
       const sansValidationEntite = circuit.validateur === null;
       // NNO : le GCF figure parmi les bailleurs (principal ou cofinanceur).
-      const nnoRequise = p.bail === 1 || (cofinancements[p.id] ?? []).some(([b]) => b === 1);
+      const nnoRequise = (p.bail !== null && bailleursNno.has(p.bail))
+        || (cofinancements[p.id] ?? []).some(([b]) => bailleursNno.has(b));
       // Jalons du circuit, déduits de la date d'intégration (projets actifs).
       let soumission: string | null = null;
       let validEntite: string | null = null;
@@ -355,14 +362,17 @@ async function seed(): Promise<void> {
         validNat = decale(p.pub, -2);
         publication = p.pub;
         nnoValidee = nnoRequise;
+        // NNO accordée : lettre signée téléversée par le DSO à la validation nationale.
+        if (nnoRequise) {
+          nnoFichier = nnoDemo(p.code);
+          nnoDepose = { par: 3, le: validNat };
+        }
       } else if (p.id === 9) {
         soumission = '2026-10-20';
         validEntite = '2026-10-25';
       } else if (p.id === 14) {
         soumission = '2026-11-02';
         validEntite = '2026-11-10';
-        nnoFichier = nnoDemo(p.code);
-        nnoDepose = { par: 11, le: '2026-11-25' };
       } else if (p.id === 15) {
         soumission = '2026-11-28';
       } else if (p.id === 16) {
@@ -374,7 +384,6 @@ async function seed(): Promise<void> {
           motif: 'Localisation à préciser : indiquer les communes concernées et joindre l’étude de vulnérabilité.',
         };
       }
-      if (p.id === 13) nnoFichier = nnoDemo(p.code);
 
       const { rows } = await client.query(
         `INSERT INTO projets
@@ -646,6 +655,113 @@ async function seed(): Promise<void> {
         );
       }
     }
+
+    // -------------------------------------------------------------------------
+    // LOT C — DEMANDES DE NNO, REDD+, PARAMÈTRES
+    //   • projets actifs soumis à NNO : demande accordée (lettre signée) ;
+    //   • 2026-014 (« En attente NNO ») : une demande refusée, puis une demande en instruction
+    //     dont l'échéance est dépassée ;
+    //   • 2026-016 (GCF cofinanceur) : complément demandé par le DSO.
+    // -------------------------------------------------------------------------
+    await client.query(
+      `INSERT INTO parametres (cle, valeur, libelle) VALUES
+         ('nno_delai_instruction_jours', '15', 'Délai cible d''instruction d''une demande de NNO par le DSO (jours)')`,
+    );
+    const DELAI_NNO = 15;
+    const numeroNno: Record<string, number> = {};  // numérotation annuelle NNO-AAAA-NNN
+    const demandeNno = async (d: {
+      pid: number; statut: string; soumise: string; objet: string; montant: number; entiteAccreditee: string;
+      justification: string; evenements: Array<[string, string | null, string, number, string, string | null]>;
+      motif?: string; lettre?: string | null; decide?: string | null;
+    }) => {
+      const annee = d.soumise.slice(0, 4);
+      numeroNno[annee] = (numeroNno[annee] ?? 0) + 1;
+      const numero = `NNO-${annee}-${String(numeroNno[annee]).padStart(3, '0')}`;
+      const def = projets.find((x) => x.id === d.pid)!;
+      const { rows } = await client.query(
+        `INSERT INTO demandes_nno (numero, projet_id, statut, objet, montant_demande, entite_accreditee, justification,
+                                   demandeur_id, soumise_le, echeance, instruit_par, motif, lettre_pdf, decide_le, cree_le, maj_le)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $9, now()) RETURNING id`,
+        [numero, projetId[d.pid], d.statut, d.objet, d.montant, d.entiteAccreditee, d.justification,
+         userById[circuitEntite[def.ent].auteur], `${d.soumise} 09:00:00`, decale(d.soumise, DELAI_NNO),
+         d.statut === 'soumise' ? null : userById[3], d.motif ?? null, d.lettre ?? null,
+         d.decide ? `${d.decide} 16:00:00` : null],
+      );
+      for (const [action, de, vers, acteur, le, commentaire] of d.evenements) {
+        await client.query(
+          `INSERT INTO demandes_nno_evenements (demande_id, action, de_statut, vers_statut, acteur_id, commentaire, le)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [rows[0].id, action, de, vers, userById[acteur], commentaire, `${le} 10:00:00`],
+        );
+      }
+    };
+    for (const p of projets) {
+      const nnoReq = (p.bail !== null && bailleursNno.has(p.bail)) || (cofinancements[p.id] ?? []).some(([b]) => bailleursNno.has(b));
+      if (!nnoReq || p.reg !== 'Actif' || !p.pub) continue;
+      const auteur = circuitEntite[p.ent].auteur;
+      const soumise = decale(p.pub, -30);
+      await demandeNno({
+        pid: p.id, statut: 'accordee', soumise, objet: `Non-objection — ${p.titre}`,
+        montant: p.engage, entiteAccreditee: p.part ?? 'FAO', lettre: `nno-demo-${p.code}.pdf`, decide: decale(p.pub, -2),
+        justification: 'Projet aligné sur la Contribution Déterminée au niveau National et les priorités climat du Gabon.',
+        evenements: [
+          ['soumettre', null, 'soumise', auteur, soumise, null],
+          ['instruire', 'soumise', 'en_instruction', 3, decale(soumise, 3), null],
+          ['accorder', 'en_instruction', 'accordee', 3, decale(p.pub, -2), 'Lettre signée téléversée.'],
+        ],
+      });
+    }
+    const a14 = circuitEntite[projets.find((x) => x.id === 14)!.ent].auteur;
+    await demandeNno({
+      pid: 14, statut: 'refusee', soumise: '2026-11-04', objet: 'Non-objection — Résilience côtière de la Nyanga',
+      montant: 12_000_000, entiteAccreditee: 'PNUD', motif: 'Montant demandé incohérent avec la note conceptuelle (8,5 M USD) : corriger et déposer une nouvelle demande.',
+      decide: '2026-11-12', justification: 'Proposition de financement GCF pour la résilience des communautés côtières.',
+      evenements: [
+        ['soumettre', null, 'soumise', a14, '2026-11-04', null],
+        ['instruire', 'soumise', 'en_instruction', 3, '2026-11-06', null],
+        ['refuser', 'en_instruction', 'refusee', 3, '2026-11-12', 'Montant demandé incohérent avec la note conceptuelle (8,5 M USD).'],
+      ],
+    });
+    await demandeNno({
+      pid: 14, statut: 'en_instruction', soumise: '2026-11-18', objet: 'Non-objection — Résilience côtière de la Nyanga (montant corrigé)',
+      montant: 8_500_000, entiteAccreditee: 'PNUD', justification: 'Proposition de financement GCF ; montant aligné sur la note conceptuelle validée.',
+      evenements: [
+        ['soumettre', null, 'soumise', a14, '2026-11-18', null],
+        ['instruire', 'soumise', 'en_instruction', 3, '2026-11-20', null],
+      ],
+    });
+    const a16 = circuitEntite[projets.find((x) => x.id === 16)!.ent].auteur;
+    await demandeNno({
+      pid: 16, statut: 'complement_demande', soumise: '2026-12-01', objet: 'Non-objection — cofinancement GCF des systèmes alimentaires résilients',
+      montant: 1_500_000, entiteAccreditee: 'FAO', motif: 'Joindre la lettre d’engagement du ministère de l’Agriculture et préciser le calendrier de décaissement.',
+      justification: 'Cofinancement GCF de 30 % du projet porté par la FAO.',
+      evenements: [
+        ['soumettre', null, 'soumise', a16, '2026-12-01', null],
+        ['instruire', 'soumise', 'en_instruction', 3, '2026-12-02', null],
+        ['demander-complement', 'en_instruction', 'complement_demande', 3, '2026-12-03', 'Joindre la lettre d’engagement du ministère de l’Agriculture.'],
+      ],
+    });
+
+    // REDD+ : avancement des 4 éléments (valeurs de DÉMONSTRATION) et paiements aux résultats.
+    const elementsRedd: Array<[number, string, string, string, string, number, string | null, string]> = [
+      [1, 'strategie', 'Stratégie nationale ou plan d’action REDD+', 'Stratégie ou plan d’action national REDD+.', 'en_cours', 70, '2026-06-30', 'Démonstration — consultation des parties prenantes en cours.'],
+      [2, 'niveau_reference', 'Niveau de référence des émissions forestières (NERF / NRF)', 'Niveau de référence soumis à la CCNUCC.', 'soumis_ccnucc', 100, '2025-01-15', 'Démonstration — évaluation technique terminée.'],
+      [3, 'surveillance', 'Système national de surveillance des forêts (SNSF)', 'Mesure, notification et vérification des émissions forestières.', 'en_cours', 60, '2026-03-31', 'Démonstration — inventaire forestier national en cours.'],
+      [4, 'garanties', 'Système d’information sur les garanties (SIG)', 'Information sur le respect des garanties de Cancún.', 'en_cours', 35, '2026-09-30', 'Démonstration — résumé des garanties en préparation.'],
+    ];
+    for (const [id, code, libelle, desc, statut, pct, date, com] of elementsRedd) {
+      await client.query(
+        `INSERT INTO redd_elements (id, code, libelle, description, statut, avancement_pct, date_statut, commentaire, maj_par)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [id, code, libelle, desc, statut, pct, date, com, userById[3]],
+      );
+    }
+    await client.query(
+      `INSERT INTO redd_paiements (source, bailleur_id, periode_debut, periode_fin, tco2, montant_usd, date_paiement, reference, projet_id, commentaire, saisi_par)
+       VALUES ('Programme de paiements aux résultats (démonstration)', NULL, '2018-01-01', '2019-12-31', 2000000, 10000000, '2021-06-15', 'RBP-DEMO-01', NULL, 'Valeurs de démonstration.', $1),
+              ('GCF — paiements aux résultats REDD+ (démonstration)', $2, '2020-01-01', '2020-12-31', 1200000, 6000000, '2023-03-01', 'RBP-DEMO-02', $3, 'Valeurs de démonstration.', $1)`,
+      [userById[3], bailleurById[1], projetId[1]],
+    );
 
     // -------------------------------------------------------------------------
     // INSTANTANÉS SEMESTRIELS — S1 2025, S2 2025, S1 2026 (même règle que l'arrêté)

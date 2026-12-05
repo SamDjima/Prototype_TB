@@ -548,7 +548,8 @@ CREATE INDEX idx_demandes_nno_evt ON demandes_nno_evenements(demande_id, le);
 -- =============================================================================
 -- 6 quinquies. REDD+  (4 éléments du cadre de Varsovie et paiements aux résultats — lot C, L4)
 -- =============================================================================
--- Référentiel national (et non par projet), tenu par le DSO.
+-- Référentiel national (et non par projet), tenu par le DSO. Lignes posées ici ; le seed les
+-- rétablit avec des valeurs de démonstration.
 CREATE TABLE redd_elements (
   id                 SMALLINT PRIMARY KEY CHECK (id BETWEEN 1 AND 4),
   code               VARCHAR(30)  NOT NULL UNIQUE,
@@ -592,7 +593,7 @@ COMMENT ON TABLE redd_paiements IS 'Paiements REDD+ basés sur les résultats : 
 -- =============================================================================
 -- 6 sexies. PARAMETRES  (réglages simples modifiables sans déploiement)
 -- =============================================================================
--- Non vidée par le seed : les valeurs par défaut sont posées ici.
+-- Valeurs par défaut posées ici ; le seed (qui vide la table) les rétablit.
 CREATE TABLE parametres (
   cle                VARCHAR(60) PRIMARY KEY,
   valeur             TEXT NOT NULL,
