@@ -7,6 +7,10 @@ import { journaliser } from '../audit.js';
 import { ErreurMetier } from '../miseAJour.js';
 import { forcerArrete, semestreEstClos } from '../semestre.js';
 import { MOTIF_MIN } from '../workflow.js';
+import {
+  controlerFinancements, controlerLocalisations, ligneFinancementSchema, localisationsSchema,
+  type LigneFinancement,
+} from '../financement.js';
 
 export const adminRouter = Router();
 
@@ -69,15 +73,16 @@ adminRouter.post('/arrete', authenticate, requirePermission('instantane:correct'
 });
 
 // PUT /api/admin/instantanes/:id — correction d'un instantané figé sur erreur documentée (§9).
+// Les montants se corrigent PAR LIGNE (bailleur) : les totaux de l'instantané sont recalculés
+// à partir des lignes, comme pour un projet vivant ; jamais saisis directement. Les provinces
+// se corrigent avec leurs parts (total 100 %) ou « National ».
 const VALEURS_CORRIGEABLES = [
-  'montant_engage', 'montant_approuve', 'montant_decaisse', 'avancement_pct',
-  'co2_evite_tco2', 'superficie_ha', 'beneficiaires_directs', 'beneficiaires_femmes', 'etat',
+  'avancement_pct', 'co2_evite_tco2', 'superficie_ha', 'beneficiaires_directs', 'beneficiaires_femmes', 'etat',
 ] as const;
 const correctionSchema = z.object({
   motif: z.string().trim().min(MOTIF_MIN).max(1000),
-  montant_engage: z.number().nonnegative().optional(),
-  montant_approuve: z.number().nonnegative().optional(),
-  montant_decaisse: z.number().nonnegative().optional(),
+  financements: z.array(ligneFinancementSchema).max(20).optional(),
+  localisations: localisationsSchema.optional(),
   avancement_pct: z.number().min(0).max(100).optional(),
   co2_evite_tco2: z.number().nonnegative().optional(),
   superficie_ha: z.number().nonnegative().optional(),
@@ -91,9 +96,9 @@ adminRouter.put('/instantanes/:id', authenticate, requirePermission('instantane:
     res.status(400).json({ error: 'Correction invalide : un motif (3 caractères minimum) est obligatoire.', details: parsed.error.flatten() });
     return;
   }
-  const { motif, ...valeurs } = parsed.data;
+  const { motif, financements, localisations, ...valeurs } = parsed.data;
   const champs = VALEURS_CORRIGEABLES.filter((c) => valeurs[c] !== undefined);
-  if (champs.length === 0) {
+  if (champs.length === 0 && !financements && !localisations) {
     res.status(400).json({ error: 'Aucune valeur à corriger.' });
     return;
   }
@@ -108,6 +113,51 @@ adminRouter.put('/instantanes/:id', authenticate, requirePermission('instantane:
     // Noms de colonnes issus de la liste blanche VALEURS_CORRIGEABLES ; valeurs paramétrées.
     const params: unknown[] = champs.map((c) => valeurs[c]);
     const sets = champs.map((c, i) => `${c} = $${i + 1}`);
+    const ajouter = (col: string, v: unknown) => { params.push(v); sets.push(`${col} = $${params.length}`); };
+    const detailAvant: Record<string, unknown> = Object.fromEntries(champs.map((c) => [c, avant[c]]));
+    const detailApres: Record<string, unknown> = Object.fromEntries(champs.map((c) => [c, valeurs[c]]));
+
+    if (financements) {
+      const lignes = financements as LigneFinancement[];
+      const err = controlerFinancements(lignes, avant.pipeline);
+      if (err) throw new ErreurMetier(400, err);
+      // Libellés des bailleurs figés avec la ligne (comme à l'arrêté).
+      const ref = await client.query(
+        `SELECT id, code, nom FROM bailleurs WHERE id = ANY($1::int[])`, [lignes.map((l) => l.bailleur_id)],
+      );
+      if (ref.rows.length !== lignes.length) throw new ErreurMetier(400, 'Bailleur inconnu dans le financement.');
+      const parId = new Map(ref.rows.map((b) => [b.id, b]));
+      const json = lignes.map((l) => ({
+        bailleur_id: l.bailleur_id, bailleur_code: parId.get(l.bailleur_id).code, bailleur_nom: parId.get(l.bailleur_id).nom,
+        principal: l.principal, montant_engage: l.montant_engage, montant_approuve: l.montant_approuve,
+        montant_decaisse: l.montant_decaisse,
+      }));
+      const somme = (k: 'montant_engage' | 'montant_approuve' | 'montant_decaisse') => lignes.reduce((t, l) => t + l[k], 0);
+      ajouter('financements', JSON.stringify(json));
+      for (const k of ['montant_engage', 'montant_approuve', 'montant_decaisse'] as const) {
+        ajouter(k, somme(k));
+        detailAvant[k] = avant[k];
+        detailApres[k] = somme(k);
+      }
+      detailAvant.financements = avant.financements;
+      detailApres.financements = json;
+    }
+    if (localisations) {
+      const err = controlerLocalisations(localisations);
+      if (err) throw new ErreurMetier(400, err);
+      const ref = await client.query(
+        `SELECT id, province FROM localisation WHERE id = ANY($1::int[])`, [localisations.provinces.map((x) => x.localisation_id)],
+      );
+      if (ref.rows.length !== localisations.provinces.length) throw new ErreurMetier(400, 'Province inconnue.');
+      const nom = new Map(ref.rows.map((r) => [r.id, r.province]));
+      const json = localisations.provinces.map((x) => ({
+        localisation_id: x.localisation_id, province: nom.get(x.localisation_id), part_pct: x.part_pct,
+      }));
+      ajouter('localisations', JSON.stringify(json));
+      ajouter('est_national', localisations.est_national);
+      detailAvant.localisations = { est_national: avant.est_national, provinces: avant.localisations };
+      detailApres.localisations = { est_national: localisations.est_national, provinces: json };
+    }
     params.push(acteur.id, motif, req.params.id);
     const n = params.length;
     const { rows } = await client.query(
@@ -121,8 +171,8 @@ adminRouter.put('/instantanes/:id', authenticate, requirePermission('instantane:
       utilisateurId: acteur.id,
       details: {
         motif, projet_id: avant.projet_id, semestre: `S${avant.semestre} ${avant.annee}`,
-        avant: Object.fromEntries(champs.map((c) => [c, avant[c]])),
-        apres: Object.fromEntries(champs.map((c) => [c, valeurs[c]])),
+        avant: detailAvant,
+        apres: detailApres,
       },
     });
     res.json({ instantane: rows[0] });
