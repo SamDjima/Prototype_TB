@@ -6,7 +6,6 @@ import { StatutBadge } from '../components/WorkflowSteps';
 import { ActionsIcones } from '../components/ActionsIcones';
 import { Jauge, tauxDecaissement } from '../components/Jauge';
 import { formatMontant, formatDate } from '../lib/format';
-import { useDevise } from '../lib/devise';
 import { evaluerDateFin } from '../lib/dateFin';
 
 type Entite = DonneesReference['institutions'][number];
@@ -86,7 +85,6 @@ function FSelect({ val, onCh, ph, options, labels }: {
 
 export function RegistrePage() {
   const { can } = useAuth();
-  useDevise(); // ré-affichage au changement de devise
   const nav = useNavigate();
   const [vue, setVue] = useState<Vue>('projets');
   const [projets, setProjets] = useState<ProjetListe[]>([]);

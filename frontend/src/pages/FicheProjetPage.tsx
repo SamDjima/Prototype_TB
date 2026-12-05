@@ -14,12 +14,11 @@ import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { WorkflowSteps, StatutBadge, ETAPES_PROJET } from '../components/WorkflowSteps';
 import { Jauge, tauxDecaissement } from '../components/Jauge';
-import { enMillions, formatMontant, formatNombre, formatDate } from '../lib/format';
-import { deviseEffective, useDevise } from '../lib/devise';
+import { formatMontant, formatNombre, formatDate } from '../lib/format';
 import { DateFin } from '../components/DateFin';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
-const enM = enMillions;
+const enM = (v: number | string) => Math.round((Number(v) / 1_000_000) * 10) / 10;
 const optCourbe: ChartOptions<'line'> = {
   responsive: true, maintainAspectRatio: false,
   plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
@@ -51,7 +50,6 @@ export function FicheProjetPage() {
   const [params] = useSearchParams();
   const nav = useNavigate();
   const { can, user } = useAuth();
-  useDevise(); // ré-affichage au changement de devise
   const toast = useToast();
   const [projet, setProjet] = useState<ProjetDetail | null>(null);
   const [majs, setMajs] = useState<MajProjet[]>([]);
@@ -235,7 +233,7 @@ export function FicheProjetPage() {
         </div>
 
         <div style={S.card}>
-          <div style={S.titre}>Financement ({deviseEffective()}) et résultats</div>
+          <div style={S.titre}>Financement (USD) et résultats</div>
           <Ligne k="Engagé" v={formatMontant(projet.montant_engage)} />
           <Ligne k="Approuvé" v={formatMontant(projet.montant_approuve)} />
           <Ligne k="Décaissé (cumul)" v={formatMontant(projet.montant_decaisse)} />
@@ -310,7 +308,7 @@ export function FicheProjetPage() {
 
       {instantanes.length > 1 && (
         <div style={S.card}>
-          <div style={S.titre}>Évolution aux arrêtés semestriels (M {deviseEffective()})</div>
+          <div style={S.titre}>Évolution aux arrêtés semestriels (M$)</div>
           <div style={{ height: 240 }}>
             <Line
               data={{

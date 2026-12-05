@@ -23,7 +23,6 @@ DROP TABLE IF EXISTS indicateurs_mrv         CASCADE;
 DROP TABLE IF EXISTS mises_a_jour            CASCADE;
 DROP TABLE IF EXISTS projet_financements     CASCADE;
 DROP TABLE IF EXISTS projet_localisations    CASCADE;
-DROP TABLE IF EXISTS taux_change             CASCADE;
 DROP TABLE IF EXISTS suivi_trimestriel       CASCADE;  -- ancien modèle (supprimé)
 DROP TABLE IF EXISTS projets                 CASCADE;
 DROP TABLE IF EXISTS utilisateurs            CASCADE;
@@ -476,25 +475,6 @@ COMMENT ON TABLE projet_localisations IS 'Provinces couvertes par un projet et p
 CREATE INDEX idx_localisations_province ON projet_localisations(localisation_id);
 
 -- =============================================================================
--- 6 quater. TAUX_CHANGE  (conversion d'affichage uniquement)
--- =============================================================================
--- Tous les montants sont saisis et stockés en USD. La conversion en XAF ou en EUR n'a lieu
--- qu'à l'affichage. Taux exprimé en XAF pour une unité de devise ; le taux en vigueur est le
--- plus récent dont la date d'effet est passée. EUR/XAF est fixe (parité 655,957) ; USD/XAF
--- est saisi par le DSO.
-CREATE TABLE taux_change (
-  id                 SERIAL PRIMARY KEY,
-  devise             CHAR(3) NOT NULL CHECK (devise IN ('USD', 'EUR')),
-  xaf_par_unite      NUMERIC(12,4) NOT NULL CHECK (xaf_par_unite > 0),
-  date_effet         DATE NOT NULL,
-  source             VARCHAR(200),
-  saisi_par          UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
-  cree_le            TIMESTAMPTZ NOT NULL DEFAULT now(),
-  CONSTRAINT uq_taux UNIQUE (devise, date_effet)
-);
-COMMENT ON TABLE taux_change IS 'Taux de conversion d''affichage (XAF par unité). Les montants restent en USD.';
-
--- =============================================================================
 -- 7. MISES_A_JOUR  (Workflow 2 — mise à jour libre, datée, sans limite de nombre)
 -- =============================================================================
 -- Plus de contrainte d'unicité par période : plusieurs mises à jour par semestre.
@@ -850,9 +830,9 @@ WHERE p.statut_registre = 'Actif';
 COMMIT;
 
 -- =============================================================================
--- Fin du schéma — 18 tables : secteurs, bailleurs, localisation, programmes,
+-- Fin du schéma — 17 tables : secteurs, bailleurs, localisation, programmes,
 -- partenaires_execution, institutions, institution_secteurs, utilisateurs, projets,
--- projet_financements, projet_localisations, taux_change,
+-- projet_financements, projet_localisations,
 -- mises_a_jour, indicateurs_mrv, instantanes_semestriels, historique, notifications,
 -- correspondances_codes
 -- Vues : v_kpi_global, v_kpi_nno, v_portefeuille_bailleur, v_admin_stats,

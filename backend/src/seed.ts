@@ -52,7 +52,7 @@ async function seed(): Promise<void> {
 
     await client.query(`
       TRUNCATE historique, notifications, correspondances_codes, instantanes_semestriels,
-               indicateurs_mrv, mises_a_jour, projet_financements, projet_localisations, taux_change, projets, utilisateurs, institution_secteurs,
+               indicateurs_mrv, mises_a_jour, projet_financements, projet_localisations, projets, utilisateurs, institution_secteurs,
                institutions, localisation, bailleurs, secteurs, programmes, partenaires_execution
       RESTART IDENTITY CASCADE;
     `);
@@ -646,15 +646,6 @@ async function seed(): Promise<void> {
         );
       }
     }
-
-    // Taux de change d'affichage (XAF par unité). EUR : parité fixe. USD : valeur de
-    // DÉMONSTRATION à remplacer par le DSO (Administration → Référentiels → Taux de change).
-    await client.query(
-      `INSERT INTO taux_change (devise, xaf_par_unite, date_effet, source, saisi_par) VALUES
-         ('EUR', 655.957, '1999-01-01', 'Parité fixe EUR/XAF', $1),
-         ('USD', 600, '2026-01-01', 'Valeur de démonstration — à remplacer par le DSO', $2)`,
-      [userById[1], userById[3]],
-    );
 
     // -------------------------------------------------------------------------
     // INSTANTANÉS SEMESTRIELS — S1 2025, S2 2025, S1 2026 (même règle que l'arrêté)

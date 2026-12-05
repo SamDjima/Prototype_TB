@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { projetsApi, type DonneesReference, type NouveauProjet } from '../api/projets';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
-import { formatUsd as formatMontant } from '../lib/format';
+import { formatMontant } from '../lib/format';
 import { EditeurFinancements, EditeurLocalisations } from '../components/EditeursFinancement';
 import { contientFvc, erreurFinancements, erreurLocalisations, versLignesApi } from '../lib/financement';
 import type { AuthenticatedUser } from '../auth/types';

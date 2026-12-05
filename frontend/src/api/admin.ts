@@ -76,16 +76,6 @@ export interface RefItem {
   actif?: boolean;
 }
 
-export interface TauxSaisi {
-  id: number;
-  devise: 'USD' | 'EUR';
-  xaf_par_unite: number;
-  date_effet: string;
-  source: string | null;
-  saisi_par_nom: string | null;
-  cree_le: string;
-}
-
 export type RefTable = 'bailleurs' | 'secteurs' | 'programmes' | 'partenaires_execution';
 
 export interface Province {
@@ -121,11 +111,6 @@ export const adminApi = {
   refMaj: (t: RefTable, id: number, body: Partial<RefItem>) =>
     api.put(`/referentiels/${t}/${id}`, body).then((r) => r.data),
   refSuppr: (t: RefTable, id: number) => api.delete(`/referentiels/${t}/${id}`).then((r) => r.data),
-
-  // Taux de change d'affichage (XAF par USD), datés ; historique conservé.
-  tauxList: () => api.get<{ items: TauxSaisi[] }>('/referentiels/taux').then((r) => r.data.items),
-  tauxCreer: (body: { devise: 'USD'; xaf_par_unite: number; date_effet: string; source: string }) =>
-    api.post('/referentiels/taux', body).then((r) => r.data),
 
   // Provinces / zones géographiques (Mod 23)
   provList: () => api.get<{ items: Province[] }>('/referentiels/provinces').then((r) => r.data.items),

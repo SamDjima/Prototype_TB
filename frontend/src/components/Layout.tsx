@@ -4,7 +4,6 @@ import { useAuth } from '../auth/AuthContext';
 import type { Permission } from '../auth/types';
 import { ROLE_LABELS } from '../auth/types';
 import { NotificationBell } from './NotificationBell';
-import { SelecteurDevise } from './SelecteurDevise';
 
 interface NavItem {
   to: string;
@@ -114,7 +113,6 @@ export function Layout() {
       {/* Zone de contenu principale (scroll vertical) */}
       <main className="app-main" style={{ flex: 1, minWidth: 0, padding: '1.25rem 2rem', overflowY: 'auto', height: '100vh', width: '100%' }}>
         <div style={{ width: '100%' }}>
-          <SelecteurDevise />
           <Outlet />
           <div style={{ textAlign: 'center', fontSize: 11, color: '#94a3b8', marginTop: 32, paddingBottom: 16 }}>
             AGADEV — Registre national déclaratif du financement climatique · République Gabonaise

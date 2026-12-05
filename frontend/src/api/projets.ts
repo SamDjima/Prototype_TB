@@ -21,14 +21,6 @@ export interface Localisations {
   est_national: boolean;
   provinces: ProvincePart[];
 }
-// Taux de conversion d'affichage : XAF pour une unité de devise.
-export interface TauxChange {
-  devise: 'USD' | 'EUR';
-  xaf_par_unite: number;
-  date_effet: string;
-  source: string | null;
-}
-
 export interface ProjetListe {
   id: string;
   code_projet: string;
@@ -82,7 +74,6 @@ export interface DonneesReference {
   secteurs: { id: number; code: string; nom: string; couleur: string }[];
   bailleurs: { id: number; code: string; nom: string; type: string }[];
   provinces: { id: number; province: string; code: string; chef_lieu: string }[];
-  taux: TauxChange[];
   programmes: { id: number; code: string | null; nom: string }[];
   partenaires: { id: number; code: string | null; nom: string; type: string | null }[];
   institutions: {
