@@ -45,7 +45,7 @@ Environnement de développement principal : **Windows + PowerShell**.
 ## 3. Architecture
 
 ### 3.1 Backend — chemin d'une requête
-`index.ts` démarre Express (ESM, Express 5), monte neuf routeurs sous `/api/*` (`auth`, `reference`, `projets`, `suivi`, `notifications`, `entites`, `admin`, `users`, `referentiels`), sert les logos d'entités statiquement depuis `/uploads/logos`, et lance l'ordonnanceur de notifications.
+`index.ts` démarre Express (ESM, Express 5), monte onze routeurs sous `/api/*` (`auth`, `reference`, `projets`, `suivi`, `notifications`, `entites`, `admin`, `users`, `referentiels`, `nno`, `redd`), sert les logos d'entités statiquement depuis `/uploads/logos`, et lance l'ordonnanceur de notifications.
 
 L'authentification est **JWT sans état (Bearer)**. Deux middlewares de garde dans `middleware/auth.ts` protègent les routes : `requireRole(...roles)` et le plus fin `requirePermission(permission)`.
 
@@ -53,7 +53,7 @@ L'authentification est **JWT sans état (Bearer)**. Deux middlewares de garde da
 
 > ⚠️ **Fragilité connue.** Cette matrice est **dupliquée manuellement** dans le frontend (`frontend/src/auth/types.ts`). Les deux doivent être maintenues en cohérence à la main. **Une permission ajoutée d'un seul côté est inerte.** Toute modification de la matrice doit être appliquée des deux côtés dans le même commit.
 
-**Accès aux données** : SQL brut via un `Pool` `pg` partagé (`db.ts`), **toujours paramétré**. Le schéma (17 tables + vues) vit dans `backend/db/schema.sql`, pas dans des fichiers de migration ni un ORM. `seed.ts` est idempotent (il fait un `TRUNCATE ... RESTART IDENTITY CASCADE` au préalable) et contient les données de démonstration à valeurs fixes.
+**Accès aux données** : SQL brut via un `Pool` `pg` partagé (`db.ts`), **toujours paramétré**. Le schéma (22 tables + vues) vit dans `backend/db/schema.sql`, pas dans des fichiers de migration ni un ORM. `seed.ts` est idempotent (il fait un `TRUNCATE ... RESTART IDENTITY CASCADE` au préalable) et contient les données de démonstration à valeurs fixes.
 
 **Piège ESM/NodeNext** : les imports locaux doivent porter l'extension `.js` alors même que la source est en `.ts` (ex. `import { pool } from './db.js'`). `tsx` exécute directement le TS en développement.
 
@@ -64,17 +64,18 @@ Référence : `docs/FEUILLE_DE_ROUTE_BIS.md` (Partie III). **Circuit unique** po
 **Projet** (`statut_registre`) : `Brouillon` → *Soumis à l'entité* (`Brouillon` + `date_soumission`) → `Validé tech.` → `[En attente NNO]` → `Validé nat.` → `Actif`.
 - `verifierTransitionProjet()` encode les règles : seul l'auteur soumet ; **personne ne valide sa propre saisie** ; le DSO ne déclare pas.
 - **Raccourci DSO** (`raccourciDso()` dans `acces.ts`) : auteur validateur, ou entité d'un seul membre actif → `Validé tech.` directement, avec `sans_validation_entite = TRUE`.
-- **NNO** : `nno_requise` si `GCF` figure parmi les bailleurs (principal ou cofinanceur, `nnoRequisePourBailleurs` dans `miseAJour.ts`) ; la validation nationale reste en `En attente NNO` tant que `nno_validee` est faux.
+- **NNO** : `nno_requise` si un bailleur `bailleurs.nno_requise` figure parmi les bailleurs (principal ou cofinanceur, `nnoRequisePourBailleurs` dans `miseAJour.ts`) ; la validation nationale reste en `En attente NNO` tant que `nno_validee` est faux.
+- **Demande de NNO** (`routes/nno.ts`, lot C) : `soumise` → `en_instruction` → `accordee` | `complement_demande` → `soumise` | `refusee`. L'entité (`nno:request`) dépose et complète ; le DSO (`nno:manage`) instruit, refuse (motif) ou accorde en téléversant la lettre signée, qui valide la NNO du projet. Une demande ouverte par projet (index unique partiel) ; échéance = (re)soumission + `parametres.nno_delai_instruction_jours`.
 
 **Mise à jour** (`mises_a_jour.statut`) : `brouillon` → `en_attente_entite` → `en_attente_dso` → `validee`, ou `publiee` (champs libres seuls), ou `rejetee` (motif obligatoire, corrigeable).
 - `CHAMPS_LIBRES` sont publiés immédiatement ; `CHAMPS_VALIDES` et `CHAMPS_MRV` passent par le circuit. Le registre garde l'ancienne valeur jusqu'à `appliquerMiseAJour()`, qui enregistre `valeurs_avant`.
-- Ajouter GCF parmi les bailleurs rend la NNO exigée : validation DSO refusée (409) tant qu'elle n'est pas validée.
+- Règle NNO **non rétroactive** : exigée si la mise à jour AJOUTE un bailleur soumis à NNO, ou si le projet l'exigeait déjà et en garde un ; validation DSO refusée (409) tant qu'elle n'est pas accordée.
 - Le champ `financements` d'une mise à jour est la **liste complète** des lignes, avec `decaissement_periode` par ligne (ajouté au cumul) ; `localisations` = `{ est_national, provinces: [{ localisation_id, part_pct }] }`.
 
 **Arrêté semestriel** (`semestre.ts`) : au 30/06 et au 31/12, un instantané par projet `Actif` (`instantanes_semestriels`) avec son état `a_jour` / `a_actualiser` / `dormant`. Rattrapage au démarrage et à chaque passage du planificateur (verrou consultatif, `ON CONFLICT DO NOTHING`). Un projet dormant reste dans les KPI. Correction d'instantané : `instantane:correct` (admin), motif obligatoire ; montants corrigés par ligne de financement (totaux recalculés), provinces avec leurs parts.
 
 ### 3.3 Moteur de notifications (`src/notifications.ts`)
-Dans une seule transaction : `synchroniserValidations` (demande `VALIDATION_REQUISE` à tous les validateurs de l'entité ou aux DSO ; marquée lue dès que la demande est traitée), `rappelerActualisations` (de J-30 à la date d'arrêté, projets sans mise à jour validée dans le semestre → validateurs, à défaut déclarants), `alerterDormants` (→ DSO). **Idempotent** : `UNIQUE (destinataire_id, cle)`.
+Dans une seule transaction : `synchroniserValidations` (demande `VALIDATION_REQUISE` à tous les validateurs de l'entité ou aux DSO ; marquée lue dès que la demande est traitée), `rappelerActualisations` (de J-30 à la date d'arrêté, projets sans mise à jour validée dans le semestre → validateurs, à défaut déclarants), `alerterDormants` (→ DSO), `alerterRetardsNno` (`NNO_EN_RETARD` → DSO). `SQL_VALIDATIONS_ATTENDUES` couvre aussi les demandes de NNO (à instruire → DSO ; complément → membres de l'entité). **Idempotent** : `UNIQUE (destinataire_id, cle)`.
 
 La boucle de `index.ts` (1×/jour par défaut, `NOTIF_INTERVAL_MS` ; au démarrage sauf `NOTIF_RUN_ON_BOOT=false`) exécute d'abord `rattraperArretes()` puis le moteur. `POST /api/notifications/run` (`admin:system`) déclenche un passage manuel.
 
@@ -95,7 +96,8 @@ Les pages sous `src/pages/` (Dashboard, Registre, FicheProjet, DeclarerProjet, S
 - **Le DSO ne déclare pas de projet** et ne modifie pas les données d'un projet hors circuit (sauf dates).
 - **Règle générale : où le `README.md` et le code divergent, le code fait foi.** README et manuel ont été réalignés sur la Feuille de route BIS (lot 1, décembre 2026).
 - **`code_projet` est saisi à la création** (unique, requis, présent dès le brouillon). La validation nationale ne génère aucun identifiant.
-- **NNO — écart documenté avec la Feuille de route** (décision MOA) : les **membres de l'entité** déposent, remplacent ou suppriment le PDF jusqu'à sa validation DSO, et peuvent l'ouvrir ; le **registre affiche une icône d'état** (requise / fournie / validée) à tous les profils qui le lisent. Le PDF et ses métadonnées (dates, auteurs) ne sont jamais servis statiquement ni hors entité / DSO / admin (`masquerNnoInterne` dans `acces.ts`).
+- **NNO** (décisions MOA du 5 décembre 2026, lot C) : l'entité **demande** la NNO, le DSO l'instruit et **téléverse la lettre signée** (modèle imprimable pré-rempli, sans dépendance) ; les membres de l'entité ne téléversent plus la lettre mais peuvent l'ouvrir. Liste des bailleurs à NNO paramétrable (`bailleurs.nno_requise`, non rétroactive). Le **registre affiche une icône d'état** (requise / fournie / validée) à tous les profils qui le lisent. Le PDF et ses métadonnées (dates, auteurs) ne sont jamais servis statiquement ni hors entité / DSO / admin (`masquerNnoInterne` dans `acces.ts`).
+- **REDD+** (lot C) : 4 éléments (`redd_elements`, statut cohérent avec le %) et paiements aux résultats (`redd_paiements`), saisis par DSO / Admin (`redd:manage`), lus par le tableau de bord (`/api/redd`).
 - **USD, seule devise de la plateforme** (décision MOA du 5 décembre 2026) : saisie, stockage, affichage et exports en USD. La devise d'affichage multiple (XAF / EUR) a été retirée pour ne pas complexifier la plateforme.
 - **Libellés** (décision MOA du 5 décembre 2026) : « **AND** » (Autorité Nationale Désignée) remplace « AGADEV » dans tout texte visible ; « **GCF** » remplace « FVC » et « FVC/GCF » (code du bailleur : `GCF`). Les noms techniques (base `agadev`, `statut_membre_agadev`, `est_fvc`…) sont conservés.
 - **Cofinancement et multi-provinces** (lot B) : `projet_financements` (une ligne par bailleur, un seul principal) et `projet_localisations` (parts en %, total 100 %, ou `projets.est_national`). **`projets.bailleur_id`, `localisation_id` et `montant_*` sont des valeurs calculées** (`ecrireFinancements` / `ecrireLocalisations` dans `financement.ts`, même transaction) : ne jamais les écrire directement. Les instantanés figent `financements` / `localisations` en JSONB.

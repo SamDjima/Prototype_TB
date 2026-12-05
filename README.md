@@ -79,7 +79,7 @@ npm run dev                 # SPA sur http://localhost:5173 (origine CORS autori
 Variante sans Vite : `npm run build` dans `frontend/`, puis l'API sert `frontend/dist` sur
 http://localhost:4000.
 
-## Les 17 tables
+## Les 22 tables
 
 **Référentiels** : `secteurs` · `bailleurs` · `localisation` (9 provinces) · `programmes` ·
 `partenaires_execution`
@@ -89,6 +89,9 @@ http://localhost:4000.
 `instantanes_semestriels` (arrêtés au 30/06 et au 31/12, avec parts et provinces figées)
 **Cofinancement et localisation** : `projet_financements` (une ligne par bailleur, un seul
 principal) · `projet_localisations` (provinces et part en %, total 100 %)
+**NNO et REDD+ (lot C)** : `demandes_nno` (une demande ouverte par projet) ·
+`demandes_nno_evenements` (historique du circuit) · `redd_elements` (4 éléments) ·
+`redd_paiements` (paiements basés sur les résultats) · `parametres` (délai d'instruction NNO)
 **Transverses** : `historique` (audit) · `notifications` · `correspondances_codes`
 (`code_projet` ↔ code partenaire)
 
@@ -101,8 +104,8 @@ Vues : `v_kpi_global`, `v_kpi_nno`, `v_portefeuille_bailleur`, `v_admin_stats`,
 |------|---------|-----------|
 | `admin` | Administrateur | Service informatique — accès total, comptes, référentiels, corrections d'instantanés (motif obligatoire, journalisé) |
 | `dg` | DG AND | Lecture globale : tableau de bord, registre, KPI |
-| `dso` | DSO · AND | Validation nationale, NNO, intégration au registre, entités, référentiels. **Ne déclare pas de projet** |
-| `declarant` | Déclarant | Membre d'une entité : déclare et met à jour les projets de son entité, dépose la NNO |
+| `dso` | DSO · AND | Validation nationale, instruction des demandes de NNO, REDD+, intégration au registre, entités, référentiels. **Ne déclare pas de projet** |
+| `declarant` | Déclarant | Membre d'une entité : déclare et met à jour les projets de son entité, demande la NNO |
 | `validateur` | Validateur | Membre d'une entité : double contrôle interne ; peut aussi déclarer (envoi direct au DSO) |
 | `bailleur` | Bailleur | Lecture des projets qu'il finance : registre, KPI |
 | `consultation` | Consultation | Partenaires et observateurs : **registre seul, en lecture** |
@@ -144,9 +147,9 @@ Mot de passe commun : `Agadev2026!` (démonstration uniquement — à désactive
   principal sont **calculés** par le serveur à partir des lignes.
 - **Provinces** : un projet couvre une ou plusieurs provinces avec leur part (%, total 100 %),
   ou il est **« National »** (aucune province).
-- **NNO** : si le **GCF** figure parmi les bailleurs (principal ou cofinanceur), la validation nationale reste en **« En attente NNO »**
-  tant que la lettre (PDF) n'est pas déposée **et** validée par le DSO. Les membres de l'entité
-  déposent, remplacent ou suppriment la lettre jusqu'à la validation DSO.
+- **NNO** : si un bailleur **soumis à NNO** (liste paramétrable du référentiel ; GCF par défaut)
+  figure parmi les bailleurs (principal ou cofinanceur), la validation nationale reste en
+  **« En attente NNO »** tant que la NNO n'est pas accordée (voir § 4).
 - `rejeter` (motif obligatoire) renvoie en `Brouillon`, par l'entité ou par le DSO selon l'étape.
 
 ### 2. Mises à jour datées (remplacent le suivi trimestriel)
@@ -160,8 +163,10 @@ Chaque mise à jour porte une **date d'effet** ; un projet peut en recevoir **pl
   pipeline, drapeaux GCF/REDD+, secteur, type d'action) et **indicateurs MRV** : circuit
   entité → DSO, mêmes règles que la déclaration. **Le registre conserve l'ancienne valeur tant
   que la mise à jour n'est pas validée.**
-- L'ajout du **GCF** parmi les bailleurs (principal ou cofinanceur) rend la NNO exigée : la validation DSO
-  est refusée tant que la NNO n'est pas validée.
+- Règle **non rétroactive** : la NNO est exigée si la mise à jour **ajoute** un bailleur soumis à NNO,
+  ou si le projet l'exigeait déjà et garde un tel bailleur ; la validation DSO est alors refusée
+  tant que la NNO n'est pas accordée. Inscrire un bailleur sur la liste ne bloque pas les projets
+  qui le comptaient déjà.
 - Page de détail `/suivi/:id` : valeurs avant / après, historique, motif de rejet.
 
 ### 3. Arrêté semestriel automatique
@@ -178,20 +183,46 @@ Chaque mise à jour porte une **date d'effet** ; un projet peut en recevoir **pl
   les montants se corrigent **par ligne de financement** (totaux recalculés), les provinces avec
   leurs parts ; avancement, MRV et état restent corrigeables directement.
 
+### 4. Demandes de NNO (lot C)
+
+`soumise` → `en_instruction` → `accordee`, avec `complement_demande` (motif) → retour en
+`soumise`, et `refusee` (motif) depuis tout état ouvert.
+
+- L'entité (déclarant ou validateur du projet) **dépose la demande** depuis la fiche projet :
+  objet, montant (USD), entité accréditée, justification, dossier PDF facultatif. Une seule
+  demande ouverte par projet ; numérotation `NNO-AAAA-NNN`.
+- Le DSO **instruit**, demande un **complément** ou **refuse** (motif obligatoire), ou **accorde** :
+  il imprime la **lettre pré-remplie** (`/nno/:id/lettre`), la fait signer et **téléverse le PDF
+  signé**, qui devient la NNO validée du projet. L'entité ne téléverse plus la lettre.
+- **Échéance d'instruction** = date de (re)soumission + `nno_delai_instruction_jours` (15 par
+  défaut, réglable dans Administration → Paramètres). Une demande en retard est signalée au DSO.
+- PDF contrôlés (signature `%PDF-`, 10 Mo), jamais servis statiquement : DSO, administrateur et
+  membres de l'entité du projet uniquement.
+
+### 5. REDD+ (lot C)
+
+Le DSO et l'administrateur tiennent l'avancement des **4 éléments** (stratégie, niveau de
+référence, SNSF, SIG : statut + %, cohérents) et le **registre des paiements basés sur les
+résultats** (source, période, tCO2, montant USD). Restitution au tableau de bord.
+
 ## Interface
 
 - **Navigation** : barre latérale repliable ; les entrées non autorisées sont grisées. Le profil
   Consultation est redirigé vers le registre.
 - **Tableau de bord** : barre de filtres (année, **semestre**, bailleur, secteur, province,
   pipeline, recherche). Un semestre clos affiche les **valeurs figées** de l'arrêté ; le semestre
-  en cours affiche les valeurs courantes. Blocs : tâches, KPI, KPI GCF (Concept notes, NNO
-  délivrées / en attente / à vérifier, entités accréditées et candidates), suivi (à jour /
+  en cours affiche les valeurs courantes. Blocs : tâches, KPI, KPI GCF et NNO (Concept notes, NNO
+  délivrées / en attente, demandes à instruire / en complément / en retard, délai moyen
+  d'instruction, entités accréditées et candidates), REDD+ (4 éléments, paiements aux
+  résultats), suivi (à jour /
   à actualiser / dormants), graphiques par semestre, état, secteur, bailleur, type, province.
   **Cofinancement** : le filtre bailleur (et le profil Bailleur) ne compte que la part du
   bailleur ; le filtre province pondère les montants par la part de la province ; un projet
   multi-provinces compte dans chacune, « National » forme une catégorie à part. Les indicateurs
   physiques (CO2, superficie, bénéficiaires) ne sont pas répartis.
-- **Fiche projet** : identification, financement, circuit, bloc NNO, mises à jour, instantanés.
+- **Fiche projet** : identification, financement, circuit, bloc NNO (demandes du projet, bouton
+  « Demander la NNO »), mises à jour, instantanés.
+- **Demandes NNO** (`/nno`, `/nno/:id`) : liste avec indicateurs, détail, historique, actions.
 - **Mises à jour** : onglets « À traiter » / « Toutes », formulaire par catégories de champs.
 - **Montants** : l'**USD** est la seule devise de la plateforme (saisie, stockage, affichage,
   exports).
@@ -214,7 +245,9 @@ Chaque sous-onglet est gardé par sa propre permission :
   Le dernier membre actif d'une entité ne peut pas être retiré.
 - **Entités** : création, validation des statuts membre / accréditée / **candidate à
   l'accréditation** (exclusifs), lecture sectorielle, badge « Aucun membre ».
-- **Référentiels** et **Provinces**.
+- **Référentiels** (dont la case « soumis à NNO » des bailleurs, journalisée) et **Provinces**.
+- **Paramètres** : délai d'instruction des demandes de NNO (1 à 180 jours, journalisé).
+- **REDD+** : avancement des 4 éléments et registre des paiements aux résultats (journalisés).
 
 ## Moteur de notifications
 
@@ -227,7 +260,9 @@ d'abord le **rattrapage des arrêtés**, puis le moteur :
   les projets actifs sans mise à jour validée dans le semestre, vers les validateurs de l'entité
   (ou ses déclarants s'il n'y a pas de validateur).
 - **Alerte « projet dormant »** (`PROJET_DORMANT`) à tous les DSO.
-- **Décisions** (`DECISION`) : rejet, intégration au registre.
+- **Décisions** (`DECISION`) : rejet, intégration au registre, NNO accordée ou refusée.
+- **Demandes de NNO** : à instruire → DSO ; complément demandé → membres de l'entité ;
+  **`NNO_EN_RETARD`** → DSO quand l'échéance d'instruction est dépassée.
 
 Idempotent : contrainte unique `(destinataire_id, cle)`. La cloche 🔔 de la barre latérale ouvre
 le panneau ; un clic mène à la fiche ou à la mise à jour concernée. Déclenchement manuel :

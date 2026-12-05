@@ -70,7 +70,9 @@ notification la marque comme lue et ouvre la fiche du projet ou la mise à jour 
 | ✅ | Validation requise | Tous les validateurs de l'entité, puis le DSO. Disparaît dès que l'un d'eux agit. |
 | ⏰ | Demande d'actualisation | De J-30 à la date d'arrêté (30/06, 31/12), pour les projets sans mise à jour validée dans le semestre : validateurs de l'entité (ou déclarants s'il n'y en a pas). |
 | 💤 | Projet dormant | DSO : projet sans mise à jour validée deux semestres de suite. |
-| 📨 | Décision | Auteur : projet rejeté ou intégré au registre. |
+| 📨 | Décision | Auteur : projet rejeté ou intégré au registre ; demandeur : NNO accordée ou refusée. |
+| ✅ | Demande de NNO | DSO : demande à instruire ; membres de l'entité : complément demandé. |
+| ⏰ | NNO en retard | DSO : échéance d'instruction d'une demande dépassée. |
 
 ---
 
@@ -100,10 +102,20 @@ notification la marque comme lue et ouvre la fiche du projet ou la mise à jour 
 
 ### 2.2 Lettre de non-objection (NNO)
 
-- Exigée dès que le **GCF** figure parmi les bailleurs du projet, **principal ou cofinanceur**.
-- Les membres de l'entité **déposent, remplacent ou suppriment** la lettre (PDF) depuis la fiche
-  projet, jusqu'à sa validation par le DSO.
-- Tant que la NNO n'est pas **validée par le DSO**, la validation nationale place le projet en
+- Exigée dès qu'un bailleur **soumis à NNO** (case du référentiel des bailleurs ; GCF par défaut)
+  figure parmi les bailleurs du projet, **principal ou cofinanceur**.
+- **L'entité demande, le DSO accorde.** Depuis la fiche projet, un membre de l'entité clique
+  **Demander la NNO** : objet, montant (USD), entité accréditée, justification, dossier PDF
+  facultatif. Une seule demande en cours par projet.
+- Le DSO l'**instruit** (menu **Demandes NNO**), peut **demander un complément** ou **refuser**
+  (motif obligatoire, communiqué à l'entité). Pour **accorder**, il ouvre *Préparer la lettre*
+  (modèle pré-rempli à imprimer), la fait signer puis **téléverse le PDF signé** : la NNO du
+  projet est alors validée.
+- Après un complément demandé, l'entité corrige la demande (et peut remplacer le dossier) puis
+  la **soumet à nouveau**. Après un refus, elle peut déposer une nouvelle demande.
+- **Délai d'instruction** : 15 jours par défaut (Administration → Paramètres), recalculé à chaque
+  dépôt ; une demande en retard est signalée au DSO.
+- Tant que la NNO n'est pas **accordée**, la validation nationale place le projet en
   **« En attente NNO »**.
 - Le registre n'affiche qu'une **icône d'état** ; le PDF n'est accessible qu'aux membres de
   l'entité et au DSO / à l'administrateur.
@@ -120,7 +132,9 @@ Une mise à jour porte une **date d'effet** ; plusieurs mises à jour par semest
 - **Financement** : le tableau reprend tous les bailleurs du projet ; on peut ajouter ou retirer un
   cofinanceur, changer le principal, corriger engagé / approuvé. Le **décaissement saisi est celui
   de la période** : il s'ajoute au cumul de chaque bailleur (le nouveau cumul s'affiche sous la case).
-- Ajouter le **GCF** parmi les bailleurs rend la NNO exigée avant la validation DSO.
+- **Ajouter** un bailleur soumis à NNO rend la NNO exigée avant la validation DSO. La règle n'est
+  pas rétroactive : un bailleur inscrit plus tard sur la liste ne bloque pas les projets qui le
+  comptaient déjà.
 - La page de détail d'une mise à jour présente les valeurs **avant / après**, l'historique et le
   motif d'un éventuel rejet. Une mise à jour rejetée peut être corrigée puis soumise de nouveau.
 
@@ -185,9 +199,13 @@ et du registre de tous les projets.
 ![Accueil DSO](captures/dso_accueil.png)
 
 - **Accueil** : bloc **« À traiter »** (projets et mises à jour en attente de validation
-  nationale), liste des **projets dormants**, KPI (dont « NNO en attente », avec les lettres fournies à vérifier) et graphiques.
+  nationale, demandes de NNO à instruire dont en retard), liste des **projets dormants**, KPI
+  (dont le bloc **GCF et NNO** : demandes à instruire, compléments attendus, en retard, délai
+  moyen d'instruction ; et le bloc **REDD+**) et graphiques.
+- **Demandes NNO** : liste et détail ; *Ouvrir l'instruction*, *Préparer la lettre*,
+  *Accorder — téléverser la lettre signée*, *Demander un complément*, *Refuser* (voir §2.2).
 - **Fiche projet** : boutons *Valider (national)*, *Intégrer au registre*, *Rejeter* ; bloc NNO
-  avec *Ouvrir le PDF* et *Valider / Invalider la NNO*.
+  avec les demandes du projet, *Télécharger la lettre* et un dépôt de secours.
 
 ![Fiche projet DSO](captures/dso_fiche.png)
 
@@ -199,19 +217,25 @@ et du registre de tous les projets.
 - **Administration → Entités** : création, statuts **membre AND**, **accréditée** ou
   **candidate à l'accréditation** (exclusifs), **lecture sectorielle** (secteurs ouverts en
   lecture aux membres de l'entité), badge « ⚠ Aucun membre ».
-- **Administration → Référentiels / Provinces** : listes de référence.
+- **Administration → Référentiels / Provinces** : listes de référence ; la case **« soumis à
+  NNO »** d'un bailleur l'inscrit sur la liste des bailleurs exigeant une NNO.
+- **Administration → Paramètres** : délai d'instruction des demandes de NNO.
+- **Administration → REDD+** : statut et avancement des 4 éléments (non démarré = 0 %, en cours
+  = 1 à 99 %, finalisé ou soumis à la CCNUCC = 100 %) et registre des paiements aux résultats.
 
 ---
 
 ## 6. Déclarant
 
-> Membre d'une entité : déclare et met à jour les projets de son entité, dépose la NNO.
+> Membre d'une entité : déclare et met à jour les projets de son entité, demande la NNO.
 
 ![Accueil déclarant](captures/declarant_accueil.png)
 
 - **Accueil** : ses tâches (brouillons, rejets, rappels d'actualisation), **Mes projets** (projets
   de son entité) et les indicateurs de son périmètre.
-- **Déclarer** : formulaire de déclaration ; NNO jointe facultative à ce stade.
+- **Déclarer** : formulaire de déclaration ; si un bailleur soumis à NNO est choisi, la demande
+  de NNO se dépose ensuite depuis la fiche du projet.
+- **Demandes NNO** : demandes de son entité ; *Compléter la demande* quand le DSO l'a demandé.
 
 ![Déclarer](captures/declarant_declarer.png)
 

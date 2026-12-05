@@ -64,7 +64,7 @@
 | --- | --- | --- |
 | **A** | Lot 1 de la Feuille de route BIS (L1, L2 sans e-mail, L5, L9, L10, L15) | terminé — validé le 04/12/2026 |
 | **B** | Cofinancement et multi-provinces (L6) ; devise d'affichage (L11) retirée le 05/12/2026 | terminé ; ajustements du 05/12/2026 en attente de validation |
-| **C** | Circuit de demande de NNO et liste paramétrable des bailleurs à NNO (L7), REDD+ détaillé (L4) | en cours (lancé le 05/12/2026) |
+| **C** | Circuit de demande de NNO et liste paramétrable des bailleurs à NNO (L7), REDD+ détaillé (L4) | réalisé le 05/12/2026 — en attente de validation MOA |
 | D | Interface FR / EN | à faire |
 | E | Import Excel (L8), bilan semestriel PDF (L13) | à faire |
 | F | E-mail (L2), délais et escalade (L14) | à faire |
@@ -92,12 +92,12 @@
 
 ### Lot C — étapes
 
-- [x] C1. Schéma : `bailleurs.nno_requise`, `demandes_nno` (+ événements), `redd_elements`, `redd_paiements`, `parametres`, vue `v_kpi_nno`
-- [ ] C2. Données de démonstration
-- [ ] C3. API : règle NNO paramétrable, circuit de demande, REDD+, paramètres, RBAC, notifications
-- [ ] C4. Écrans : demande et instruction NNO, modèle de lettre, référentiel bailleurs, REDD+, paramètres
-- [ ] C5. Tableau de bord : délais NNO, bloc REDD+
-- [ ] C6. Documentation et recette
+- [x] C1. Schéma : `bailleurs.nno_requise`, `demandes_nno` (+ événements), `redd_elements`, `redd_paiements`, `parametres`, vue `v_kpi_nno` — c78d809
+- [x] C2. Données de démonstration — 4a05009
+- [x] C3. API : règle NNO paramétrable, circuit de demande, REDD+, paramètres, RBAC, notifications — 3b91c54
+- [x] C4. Écrans : demande et instruction NNO, modèle de lettre, référentiel bailleurs, REDD+, paramètres — dd2281d
+- [x] C5. Tableau de bord : délais NNO, bloc REDD+ — 5430a58
+- [x] C6. Documentation et recette (§8)
 
 ## 5. Recette du lot A (§14 de la Feuille de route BIS) — 4 décembre 2026
 
@@ -179,3 +179,32 @@ Recette (base fraîche, API et frontend compilé sur :4000) :
 | Correction d'instantané par ligne : refus des totaux directs (400), parts ≠ 100 % (400), DSO (403) ; totaux recalculés | ✅ 4/4 |
 | Écrans (Playwright) : USD seul, plus d'onglet Taux de change, libellés AND / GCF, catégorie National, projet 2026-011 au registre, aucune erreur console | ✅ 12/12 |
 | `npm run build` (backend, frontend) ; `npm run db:reset` ; `npm run lint` | ✅ (lint : 7 erreurs préexistantes sur `main`) |
+
+## 8. Recette du lot C — 5 décembre 2026
+
+Base fraîche (`npm run db:reset`) avant chaque script, builds backend et frontend, API et frontend
+compilé servis sur :4000. Aucune erreur console ou de page dans les visites Playwright.
+
+| Contrôle | Résultat |
+| --- | --- |
+| Lecture et cloisonnement : DSO voit tout, entité ses seules demandes (404 sinon), bailleur refusé (403), aucun nom de fichier exposé | ✅ |
+| Complément : l'entité complète (dossier PDF), échéance recalculée ; le DSO ne complète pas (403) | ✅ |
+| Instruction puis accord : lettre obligatoire, faux PDF refusé (400), double instruction refusée (409), NNO du projet validée | ✅ |
+| Lettre signée lisible par l'entité du projet seulement ; l'entité ne téléverse plus la lettre (403) | ✅ |
+| Une seule demande ouverte par projet (409) ; refus avec motif obligatoire (400 sinon) ; nouvelle demande après refus | ✅ |
+| Projet sans bailleur à NNO ou NNO déjà accordée : demande refusée (409) ; autre entité (403) | ✅ |
+| Notifications : demande à instruire et `NNO_EN_RETARD` (DSO), complément (entité), décision (demandeur) | ✅ |
+| Paramètre de délai : borne (400), clé inconnue (404), déclarant (403), nouvelle échéance à 20 jours | ✅ |
+| Liste des bailleurs à NNO : GCF seul par défaut, inscription / retrait journalisés | ✅ |
+| REDD+ : lecture tableau de bord ; incohérence statut / % (400) ; déclarant (403) ; paiements créés, modifiés, supprimés | ✅ |
+| **Recette API lot C** | ✅ 49/49 |
+| Écrans : fiche (bloc NNO), liste et détail, complément, instruction, lettre imprimable, accord, référentiel, paramètres, REDD+ | ✅ 22/22 |
+| Tableau de bord : tâches NNO (DSO, entité), bloc délais NNO (lecture globale), bloc REDD+ (dont bailleur) | ✅ 10/10 |
+| Non-régression : lot A 20/20 (dépôt de lettre de secours par le DSO), lot B API 9/9 et écrans 12/12, corrections d'instantané 4/4 | ✅ |
+| `npm run build` (backend, frontend) ; `npm run db:reset` ; `npm run lint` | ✅ (lint : 7 erreurs préexistantes) |
+
+Points non traités ou à valider :
+- Le modèle de lettre est un texte générique, à aligner sur le modèle officiel de l'AND.
+- Écran REDD+ : un paiement ne se rattache pas encore à un bailleur ou à un projet (l'API le permet).
+- Le bloc REDD+ du tableau de bord est national, y compris pour le profil Bailleur.
+- La case « soumis à NNO » d'un bailleur et sa trace d'audit sont écrites dans deux transactions distinctes.
