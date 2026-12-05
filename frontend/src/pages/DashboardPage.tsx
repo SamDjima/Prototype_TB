@@ -16,6 +16,8 @@ import {
   type ProvincePart,
 } from '../api/projets';
 import { suiviApi } from '../api/suivi';
+import { nnoApi, reddApi, LIBELLE_STATUT_REDD, type SyntheseRedd } from '../api/nno';
+import type { KpiNno } from '../api/projets';
 import { adminApi, type AdminStats } from '../api/admin';
 import { useAuth } from '../auth/AuthContext';
 import { ROLE_LABELS, type Role } from '../auth/types';
@@ -230,7 +232,6 @@ function calculerFvc(data: Dataset) {
     notesConceptuelles: data.projets.filter((p) => p.statut_registre === 'Actif' && estFvc(p) && p.statut_projet === 'Concept note').length,
     nnoDelivrees: nno.filter((p) => p.nno_validee).length,
     nnoEnAttente: nno.filter((p) => !p.nno_validee).length,
-    nnoAVerifier: nno.filter((p) => !p.nno_validee && p.nno_fournie).length,
     candidates: data.entites.candidates,
     accreditees: data.entites.accreditees,
   };
@@ -265,10 +266,19 @@ export function DashboardPage() {
   const [taches, setTaches] = useState<{ projets: number; rejetes: number; maj: number; majRejetees: number } | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [f, setF] = useState<Filtres>(FILTRES_VIDES);
+  const [kpiNno, setKpiNno] = useState<KpiNno | null>(null);
+  const [redd, setRedd] = useState<SyntheseRedd | null>(null);
+  const [complementsNno, setComplementsNno] = useState(0);
 
   useEffect(() => {
     projetsApi.dataset().then(setData).catch(() => setErreur('Impossible de charger les données (API démarrée ?).'));
     if (can('admin:dashboard')) adminApi.stats().then(setStats).catch(() => {});
+    // Lot C : délais NNO (lecture globale), compléments attendus de l'entité, REDD+.
+    if (can('registre:read:all')) projetsApi.kpiNno().then(setKpiNno).catch(() => {});
+    if (can('nno:request') && !can('nno:manage')) {
+      nnoApi.liste().then((l) => setComplementsNno(l.filter((d) => d.statut === 'complement_demande').length)).catch(() => {});
+    }
+    reddApi.synthese().then(setRedd).catch(() => {});
     // Ce qui attend l'utilisateur (validation, brouillons, rejets).
     Promise.all([projetsApi.aTraiter(), suiviApi.aTraiter()])
       .then(([p, m]) => setTaches({
@@ -303,7 +313,7 @@ export function DashboardPage() {
 
       {data && k && (
         <>
-          <Taches role={role} taches={taches} stats={stats} data={data} nav={nav} />
+          <Taches role={role} taches={taches} stats={stats} data={data} nav={nav} nno={kpiNno} complementsNno={complementsNno} />
 
           <FiltresBar ctx={ctx} masquerBailleur={role === 'bailleur'} />
           {tags.length > 0 && (
@@ -338,7 +348,9 @@ export function DashboardPage() {
             <Kpi label="Bénéficiaires directs" value={formatNombre(k.beneficiaires)} color="#2471A3" />
           </div>
 
-          {can('registre:read:all') && <BlocFvc data={data} />}
+          {can('registre:read:all') && <BlocFvc data={data} nno={kpiNno} nav={nav} />}
+
+          {redd && <BlocRedd redd={redd} />}
 
           <BlocSuivi ctx={ctx} />
 
@@ -366,9 +378,10 @@ interface Ctx {
 // =====================================================================
 // Tâches en attente (selon le profil)
 // =====================================================================
-function Taches({ role, taches, stats, data, nav }: {
+function Taches({ role, taches, stats, data, nav, nno, complementsNno }: {
   role: Role; taches: { projets: number; rejetes: number; maj: number; majRejetees: number } | null;
   stats: AdminStats | null; data: Dataset; nav: ReturnType<typeof useNavigate>;
+  nno: KpiNno | null; complementsNno: number;
 }) {
   const enRetard = data.projets.filter((p) => p.statut_registre === 'Actif' && estEnRetard(p.date_fin_prevue, p.statut_projet, p.prolonge));
   const dormants = data.projets.filter((p) => p.statut_registre === 'Actif' && p.etat_suivi === 'dormant');
@@ -380,7 +393,11 @@ function Taches({ role, taches, stats, data, nav }: {
   if (role !== 'bailleur' && dormants.length) lignes.push(<Tache key="d" label={`${dormants.length} projet(s) dormant(s) (2 semestres sans mise à jour validée)`} action="Voir →" onClick={() => nav('/registre')} />);
   if (role !== 'bailleur' && enRetard.length) lignes.push(<Tache key="t" label={`${enRetard.length} projet(s) en retard (date de fin dépassée)`} action="Voir →" onClick={() => nav('/registre')} />);
   if (stats?.entites_sans_membre) lignes.push(<Tache key="e" label={`${stats.entites_sans_membre} entité(s) sans déclarant ni validateur actif`} action="Gérer →" onClick={() => nav('/admin')} />);
-  if (stats?.nno_en_attente && role === 'dso') lignes.push(<Tache key="n" label={`${stats.nno_en_attente} NNO en attente`} action="Voir →" onClick={() => nav('/registre')} />);
+  if (nno?.demandes_a_instruire && role === 'dso') {
+    lignes.push(<Tache key="n" action="Instruire →" onClick={() => nav('/nno')}
+      label={`${nno.demandes_a_instruire} demande(s) de NNO à instruire${nno.demandes_en_retard ? ` — dont ${nno.demandes_en_retard} en retard` : ''}`} />);
+  }
+  if (complementsNno) lignes.push(<Tache key="nc" label={`${complementsNno} demande(s) de NNO à compléter (complément demandé par le DSO)`} action="Compléter →" onClick={() => nav('/nno')} />);
   if (lignes.length === 0) return null;
   return <ZoneRouge titre="À traiter">{lignes}</ZoneRouge>;
 }
@@ -388,16 +405,54 @@ function Taches({ role, taches, stats, data, nav }: {
 // =====================================================================
 // KPI GCF (lecture globale)
 // =====================================================================
-function BlocFvc({ data }: { data: Dataset }) {
+function BlocFvc({ data, nno, nav }: { data: Dataset; nno: KpiNno | null; nav: ReturnType<typeof useNavigate> }) {
   const v = calculerFvc(data);
   return (
     <>
-      <SectionTitre>Fonds Vert pour le Climat</SectionTitre>
+      <SectionTitre>Fonds Vert pour le Climat (GCF) et NNO</SectionTitre>
       <div style={S.kpiGrid}>
         <Kpi label="Notes conceptuelles GCF" value={v.notesConceptuelles} color="#6C3483" bg="#F4ECF7" />
         <Kpi label="NNO délivrées" value={v.nnoDelivrees} color="#1E8449" bg="#EAFAF1" />
-        <Kpi label="NNO en attente" value={v.nnoEnAttente} color="#B9770E" bg="#FEF9E7" sous={v.nnoAVerifier ? `dont ${v.nnoAVerifier} fournie(s) à vérifier` : undefined} />
+        <Kpi label="NNO en attente" value={v.nnoEnAttente} color="#B9770E" bg="#FEF9E7"
+          sous={nno?.nno_sans_demande ? `dont ${nno.nno_sans_demande} sans demande déposée` : undefined} />
         <Kpi label="Entités candidates à l'accréditation" value={v.candidates} color="#2471A3" bg="#EBF5FB" sous={`${v.accreditees} accréditée(s)`} />
+      </div>
+      {nno && (
+        <div style={S.kpiGrid}>
+          <Kpi label="Demandes de NNO à instruire" value={nno.demandes_a_instruire} color="#1A5276" bg="#EBF5FB" onClick={() => nav('/nno')} />
+          <Kpi label="Compléments attendus des entités" value={nno.demandes_complement} color="#9A3412" bg="#FFF7ED" onClick={() => nav('/nno')} />
+          <Kpi label="Demandes en retard" value={nno.demandes_en_retard} color="#991B1B" bg={nno.demandes_en_retard ? '#FEF2F2' : undefined}
+            sous="échéance d’instruction dépassée" onClick={() => nav('/nno')} />
+          <Kpi label="Délai moyen d’instruction" value={nno.delai_moyen_instruction_jours === null ? '—' : `${nno.delai_moyen_instruction_jours} j`}
+            color="#0F172A" sous="du dépôt à la décision" />
+        </div>
+      )}
+    </>
+  );
+}
+
+// =====================================================================
+// REDD+ (lot C) : avancement des 4 éléments et paiements basés sur les résultats
+// =====================================================================
+function BlocRedd({ redd }: { redd: SyntheseRedd }) {
+  return (
+    <>
+      <SectionTitre>REDD+ — préparation et paiements aux résultats</SectionTitre>
+      <div style={S.kpiGrid}>
+        {redd.elements.map((el) => (
+          <div key={el.id} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 10, padding: '12px 14px' }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: '#0F172A', minHeight: 32 }}>{el.libelle}</div>
+            <div style={{ fontSize: 11, color: '#64748B', margin: '4px 0 6px' }}>{LIBELLE_STATUT_REDD[el.statut]}</div>
+            <Barre pct={Math.round(el.avancement_pct)} />
+          </div>
+        ))}
+      </div>
+      <div style={S.kpiGrid}>
+        <Kpi label="Réductions rémunérées (tCO₂)" value={formatNombre(redd.totaux.tco2)} color="#0E6655" bg="#E8F8F5" />
+        <Kpi label="Paiements aux résultats (USD)" value={formatMontant(redd.totaux.montant_usd, true)} color="#1E8449" bg="#EAFAF1"
+          sous={`${redd.totaux.nb} paiement(s)`} />
+        <Kpi label="Prix moyen (USD / tCO₂)" value={redd.totaux.tco2 ? (redd.totaux.montant_usd / redd.totaux.tco2).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) : '—'}
+          color="#0F172A" />
       </div>
     </>
   );

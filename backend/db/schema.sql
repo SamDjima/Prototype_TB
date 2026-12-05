@@ -856,7 +856,10 @@ SELECT
   count(d.id) FILTER (WHERE d.statut IN ('soumise', 'en_instruction'))  AS demandes_a_instruire,
   count(d.id) FILTER (WHERE d.statut = 'complement_demande')            AS demandes_complement,
   count(d.id) FILTER (WHERE d.statut IN ('soumise', 'en_instruction') AND d.echeance < CURRENT_DATE)
-                                                                        AS demandes_en_retard
+                                                                        AS demandes_en_retard,
+  -- Délai moyen (jours) entre le dernier dépôt et la décision, demandes accordées ou refusées.
+  (SELECT round(avg(EXTRACT(EPOCH FROM (x.decide_le - x.soumise_le)) / 86400))::int
+     FROM demandes_nno x WHERE x.statut IN ('accordee', 'refusee'))    AS delai_moyen_instruction_jours
 FROM projets p
 LEFT JOIN demandes_nno d
        ON d.projet_id = p.id AND d.statut IN ('soumise', 'en_instruction', 'complement_demande')

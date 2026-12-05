@@ -287,9 +287,21 @@ export interface NouveauProjet {
   validateur_designe_id?: string | null;
 }
 
+export interface KpiNno {
+  nno_delivrees: number;
+  nno_en_attente: number;
+  nno_sans_demande: number;
+  demandes_a_instruire: number;
+  demandes_complement: number;
+  demandes_en_retard: number;
+  delai_moyen_instruction_jours: number | null;
+}
+
 export const projetsApi = {
   liste: () => api.get<{ projets: ProjetListe[]; count: number }>('/projets').then((r) => r.data),
   kpi: () => api.get<{ kpi: Kpi }>('/projets/kpi').then((r) => r.data.kpi),
+  // Indicateurs NNO (lecture globale) : délivrées, en attente, demandes à instruire / en retard.
+  kpiNno: () => api.get<{ nno: KpiNno }>('/projets/kpi').then((r) => r.data.nno),
   dataset: () => api.get<Dataset>('/projets/dataset').then((r) => r.data),
   aTraiter: () =>
     api.get<{ projets: (ProjetListe & { motif_rejet: string | null })[] }>('/projets/a-traiter').then((r) => r.data.projets),
