@@ -15,6 +15,11 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";   -- uuid_generate_v4()
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";    -- gen_random_uuid() de secours
 
 -- Nettoyage (ordre inverse des dépendances) -----------------------------------
+DROP TABLE IF EXISTS demandes_nno_evenements CASCADE;
+DROP TABLE IF EXISTS demandes_nno            CASCADE;
+DROP TABLE IF EXISTS redd_paiements          CASCADE;
+DROP TABLE IF EXISTS redd_elements           CASCADE;
+DROP TABLE IF EXISTS parametres              CASCADE;
 DROP TABLE IF EXISTS notifications           CASCADE;
 DROP TABLE IF EXISTS correspondances_codes   CASCADE;
 DROP TABLE IF EXISTS historique              CASCADE;
@@ -48,6 +53,8 @@ DROP TYPE IF EXISTS type_mise_a_jour      CASCADE;
 DROP TYPE IF EXISTS etat_suivi            CASCADE;
 DROP TYPE IF EXISTS action_historique     CASCADE;
 DROP TYPE IF EXISTS type_notification     CASCADE;
+DROP TYPE IF EXISTS statut_demande_nno    CASCADE;
+DROP TYPE IF EXISTS statut_element_redd   CASCADE;
 DROP TYPE IF EXISTS categorie_entite      CASCADE;
 
 -- =============================================================================
@@ -122,8 +129,21 @@ CREATE TYPE type_notification AS ENUM (
   'VALIDATION_REQUISE',     -- dossier à traiter (tous les validateurs de l'entité, ou le DSO)
   'DEMANDE_ACTUALISATION',  -- rappel J-30 avant l'arrêté semestriel (validateurs de l'entité)
   'PROJET_DORMANT',         -- projet dormant (au DSO)
-  'DECISION'                -- information de l'auteur : validation, rejet, publication
+  'DECISION',               -- information de l'auteur : validation, rejet, publication
+  'NNO_EN_RETARD'           -- demande de NNO non traitée à l'échéance (au DSO)
 );
+
+-- Demande de NNO (lot C, L7) : l'entité demande, le DSO instruit puis accorde ou refuse.
+CREATE TYPE statut_demande_nno AS ENUM (
+  'soumise',             -- déposée par l'entité, en attente de prise en charge par le DSO
+  'en_instruction',      -- prise en charge par le DSO
+  'complement_demande',  -- le DSO attend des précisions de l'entité (motif obligatoire)
+  'accordee',            -- lettre signée téléversée : NNO validée sur le projet
+  'refusee'              -- refus motivé ; une nouvelle demande reste possible
+);
+
+-- Avancement des 4 éléments REDD+ du cadre de Varsovie (lot C, L4).
+CREATE TYPE statut_element_redd AS ENUM ('non_demarre', 'en_cours', 'finalise', 'soumis_ccnucc');
 
 -- Classification AND des entités (évolution de type_institution).
 CREATE TYPE categorie_entite AS ENUM (
@@ -165,6 +185,10 @@ CREATE TABLE bailleurs (
                  CHECK (couleur ~ '^#[0-9A-Fa-f]{6}$'),
   ordre        SMALLINT     NOT NULL DEFAULT 0,           -- ordre d'affichage dans les listes
   actif        BOOLEAN      NOT NULL DEFAULT TRUE,        -- masquable des listes déroulantes
+  -- Liste paramétrable des bailleurs dont le financement exige une NNO (lot C, L7).
+  -- Non rétroactif : la règle s'applique aux déclarations et aux mises à jour qui ajoutent ce
+  -- bailleur ; les projets déjà au registre gardent leur statut NNO.
+  nno_requise  BOOLEAN      NOT NULL DEFAULT FALSE,
   cree_le      TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 COMMENT ON TABLE bailleurs IS 'Bailleurs de fonds climatiques (GCF, FEM, BM, PNUD, FAO, bilatéraux).';
@@ -474,6 +498,112 @@ COMMENT ON TABLE projet_localisations IS 'Provinces couvertes par un projet et p
 CREATE INDEX idx_localisations_province ON projet_localisations(localisation_id);
 
 -- =============================================================================
+-- 6 quater. DEMANDES_NNO  (circuit de demande de lettre de non-objection — lot C, L7)
+-- =============================================================================
+-- L'entité dépose une demande liée au projet ; le DSO l'instruit dans un délai cible
+-- (parametres.nno_delai_instruction_jours) puis l'accorde — il téléverse la lettre signée,
+-- ce qui valide la NNO du projet — ou la refuse (motif). Une seule demande ouverte par projet.
+-- Les PDF (pièce jointe, lettre) ne sont jamais servis statiquement.
+CREATE TABLE demandes_nno (
+  id                 UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  numero             VARCHAR(20) NOT NULL UNIQUE,             -- NNO-2026-001
+  projet_id          UUID NOT NULL REFERENCES projets(id) ON DELETE CASCADE,
+  statut             statut_demande_nno NOT NULL DEFAULT 'soumise',
+  objet              VARCHAR(300) NOT NULL,
+  montant_demande    NUMERIC(15,2) NOT NULL CHECK (montant_demande >= 0),   -- USD
+  entite_accreditee  VARCHAR(200),                            -- entité accréditée porteuse
+  justification      TEXT NOT NULL,
+  piece_jointe_pdf   TEXT,                                    -- dossier joint (facultatif)
+  demandeur_id       UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
+  soumise_le         TIMESTAMPTZ NOT NULL DEFAULT now(),      -- dernière (re)soumission
+  echeance           DATE NOT NULL,                           -- délai cible d'instruction
+  instruit_par       UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
+  motif              TEXT,                                    -- complément demandé ou refus
+  lettre_pdf         TEXT,                                    -- lettre signée (accordée)
+  decide_le          TIMESTAMPTZ,
+  cree_le            TIMESTAMPTZ NOT NULL DEFAULT now(),
+  maj_le             TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT chk_nno_motif   CHECK (statut NOT IN ('complement_demande', 'refusee') OR motif IS NOT NULL),
+  CONSTRAINT chk_nno_lettre  CHECK (statut <> 'accordee' OR lettre_pdf IS NOT NULL),
+  CONSTRAINT chk_nno_decision CHECK (statut NOT IN ('accordee', 'refusee') OR decide_le IS NOT NULL)
+);
+COMMENT ON TABLE demandes_nno IS 'Demandes de lettre de non-objection : entité → instruction DSO → accordée / refusée.';
+CREATE UNIQUE INDEX uq_demande_nno_ouverte ON demandes_nno(projet_id)
+  WHERE statut IN ('soumise', 'en_instruction', 'complement_demande');
+CREATE INDEX idx_demandes_nno_statut ON demandes_nno(statut, echeance);
+
+-- Historique d'une demande (affiché sur la demande ; l'audit reste dans « historique »).
+CREATE TABLE demandes_nno_evenements (
+  id                 SERIAL PRIMARY KEY,
+  demande_id         UUID NOT NULL REFERENCES demandes_nno(id) ON DELETE CASCADE,
+  action             VARCHAR(30) NOT NULL,                    -- soumettre, instruire, completer…
+  de_statut          statut_demande_nno,
+  vers_statut        statut_demande_nno NOT NULL,
+  acteur_id          UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
+  commentaire        TEXT,
+  le                 TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_demandes_nno_evt ON demandes_nno_evenements(demande_id, le);
+
+-- =============================================================================
+-- 6 quinquies. REDD+  (4 éléments du cadre de Varsovie et paiements aux résultats — lot C, L4)
+-- =============================================================================
+-- Référentiel national (et non par projet), tenu par le DSO.
+CREATE TABLE redd_elements (
+  id                 SMALLINT PRIMARY KEY CHECK (id BETWEEN 1 AND 4),
+  code               VARCHAR(30)  NOT NULL UNIQUE,
+  libelle            VARCHAR(160) NOT NULL,
+  description        TEXT,
+  statut             statut_element_redd NOT NULL DEFAULT 'non_demarre',
+  avancement_pct     NUMERIC(5,2) NOT NULL DEFAULT 0 CHECK (avancement_pct BETWEEN 0 AND 100),
+  date_statut        DATE,
+  commentaire        TEXT,
+  maj_par            UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
+  maj_le             TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT chk_redd_non_demarre CHECK (statut <> 'non_demarre' OR avancement_pct = 0),
+  CONSTRAINT chk_redd_finalise    CHECK (statut NOT IN ('finalise', 'soumis_ccnucc') OR avancement_pct = 100)
+);
+COMMENT ON TABLE redd_elements IS 'Les 4 éléments REDD+ (stratégie, niveau de référence, surveillance des forêts, SIG) et leur avancement.';
+INSERT INTO redd_elements (id, code, libelle, description) VALUES
+  (1, 'strategie',        'Stratégie nationale ou plan d''action REDD+', 'Stratégie ou plan d''action national REDD+.'),
+  (2, 'niveau_reference', 'Niveau de référence des émissions forestières (NERF / NRF)', 'Niveau de référence soumis à la CCNUCC.'),
+  (3, 'surveillance',     'Système national de surveillance des forêts (SNSF)', 'Mesure, notification et vérification des émissions forestières.'),
+  (4, 'garanties',        'Système d''information sur les garanties (SIG)', 'Information sur le respect des garanties de Cancún.');
+
+-- Registre des paiements basés sur les résultats.
+CREATE TABLE redd_paiements (
+  id                 SERIAL PRIMARY KEY,
+  source             VARCHAR(160) NOT NULL,                   -- programme ou fonds payeur
+  bailleur_id        INTEGER REFERENCES bailleurs(id) ON DELETE SET NULL,
+  periode_debut      DATE NOT NULL,                           -- période des résultats
+  periode_fin        DATE NOT NULL,
+  tco2               NUMERIC(14,2) NOT NULL CHECK (tco2 > 0),  -- réductions rémunérées
+  montant_usd        NUMERIC(15,2) NOT NULL CHECK (montant_usd >= 0),
+  date_paiement      DATE,
+  reference          VARCHAR(120),
+  projet_id          UUID REFERENCES projets(id) ON DELETE SET NULL,
+  commentaire        TEXT,
+  saisi_par          UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
+  cree_le            TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT chk_redd_periode CHECK (periode_fin >= periode_debut)
+);
+COMMENT ON TABLE redd_paiements IS 'Paiements REDD+ basés sur les résultats : source, période, tCO2, montant (USD).';
+
+-- =============================================================================
+-- 6 sexies. PARAMETRES  (réglages simples modifiables sans déploiement)
+-- =============================================================================
+-- Non vidée par le seed : les valeurs par défaut sont posées ici.
+CREATE TABLE parametres (
+  cle                VARCHAR(60) PRIMARY KEY,
+  valeur             TEXT NOT NULL,
+  libelle            VARCHAR(200) NOT NULL,
+  maj_par            UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
+  maj_le             TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO parametres (cle, valeur, libelle) VALUES
+  ('nno_delai_instruction_jours', '15', 'Délai cible d''instruction d''une demande de NNO par le DSO (jours)');
+
+-- =============================================================================
 -- 7. MISES_A_JOUR  (Workflow 2 — mise à jour libre, datée, sans limite de nombre)
 -- =============================================================================
 -- Plus de contrainte d'unicité par période : plusieurs mises à jour par semestre.
@@ -715,15 +845,22 @@ CROSS JOIN LATERAL (
 ) fvc
 WHERE p.statut_registre = 'Actif';
 
--- Demandes de NNO (KPI GCF) : tous les projets soumis à NNO, hors brouillons en saisie.
+-- Demandes de NNO (KPI GCF) : projets soumis à NNO hors brouillons en saisie, et état des
+-- demandes ouvertes (instruction, complément, échéance dépassée).
 CREATE OR REPLACE VIEW v_kpi_nno AS
 SELECT
-  count(*) FILTER (WHERE nno_validee)                                   AS nno_delivrees,
-  count(*) FILTER (WHERE NOT nno_validee)                               AS nno_en_attente,
-  count(*) FILTER (WHERE NOT nno_validee AND nno_fichier_pdf IS NOT NULL) AS nno_fournies_a_verifier
-FROM projets
-WHERE nno_requise
-  AND NOT (statut_registre = 'Brouillon' AND date_soumission IS NULL);
+  count(*) FILTER (WHERE p.nno_validee)                                 AS nno_delivrees,
+  count(*) FILTER (WHERE NOT p.nno_validee)                             AS nno_en_attente,
+  count(*) FILTER (WHERE NOT p.nno_validee AND d.id IS NULL)            AS nno_sans_demande,
+  count(d.id) FILTER (WHERE d.statut IN ('soumise', 'en_instruction'))  AS demandes_a_instruire,
+  count(d.id) FILTER (WHERE d.statut = 'complement_demande')            AS demandes_complement,
+  count(d.id) FILTER (WHERE d.statut IN ('soumise', 'en_instruction') AND d.echeance < CURRENT_DATE)
+                                                                        AS demandes_en_retard
+FROM projets p
+LEFT JOIN demandes_nno d
+       ON d.projet_id = p.id AND d.statut IN ('soumise', 'en_instruction', 'complement_demande')
+WHERE p.nno_requise
+  AND NOT (p.statut_registre = 'Brouillon' AND p.date_soumission IS NULL);
 
 -- Portefeuille par bailleur (projets actifs) : un projet cofinancé compte pour chacun de ses
 -- bailleurs ; les montants sont la PART du bailleur (§9). MRV = cumuls du projet entier.
@@ -829,9 +966,10 @@ WHERE p.statut_registre = 'Actif';
 COMMIT;
 
 -- =============================================================================
--- Fin du schéma — 17 tables : secteurs, bailleurs, localisation, programmes,
+-- Fin du schéma — 22 tables : secteurs, bailleurs, localisation, programmes,
 -- partenaires_execution, institutions, institution_secteurs, utilisateurs, projets,
--- projet_financements, projet_localisations,
+-- projet_financements, projet_localisations, demandes_nno, demandes_nno_evenements,
+-- redd_elements, redd_paiements, parametres,
 -- mises_a_jour, indicateurs_mrv, instantanes_semestriels, historique, notifications,
 -- correspondances_codes
 -- Vues : v_kpi_global, v_kpi_nno, v_portefeuille_bailleur, v_admin_stats,

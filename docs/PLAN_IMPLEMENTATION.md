@@ -50,13 +50,21 @@
 - **Tableau de bord** : filtre bailleur → part de ce bailleur ; profil Bailleur → sa propre part ; filtre province → montants pondérés par la part ; un projet multi-provinces compte dans chacune. Les indicateurs physiques (CO2, superficie, bénéficiaires) ne sont **pas** répartis.
 - **Devise** : ~~affichage XAF / USD / EUR et table `taux_change`~~ — retiré le 05/12/2026 : USD seule devise (§7).
 
+## 3 ter. Choix du lot C (décisions MOA du 05/12/2026)
+
+- **Circuit de demande de NNO** : l'entité (déclarant ou validateur) dépose une **demande** liée au projet (objet, montant demandé en USD, entité accréditée porteuse, justification, dossier PDF facultatif). Le DSO l'**instruit** : `soumise` → `en_instruction` → `complement_demande` (motif ; l'entité complète et resoumet) → `accordee` ou `refusee` (motif). Une seule demande ouverte par projet. **L'entité ne dépose plus la lettre elle-même** : à l'accord, le DSO téléverse la lettre signée, ce qui valide la NNO du projet.
+- **Modèle de lettre** : page imprimable pré-remplie (projet, entité, bailleurs, montant, date) ; le DSO l'imprime, la signe et téléverse le PDF signé. Aucune nouvelle dépendance.
+- **Délai d'instruction** : paramètre `nno_delai_instruction_jours` (15 jours par défaut, table `parametres`) ; échéance recalculée à chaque (re)soumission ; alerte au DSO à l'échéance dépassée.
+- **Liste paramétrable des bailleurs à NNO** : `bailleurs.nno_requise`. **Non rétroactive** : la règle s'applique aux déclarations et aux mises à jour qui ajoutent ce bailleur ; les projets déjà au registre gardent leur statut NNO.
+- **REDD+** : référentiel national des 4 éléments (stratégie, niveau de référence, SNSF, SIG) avec **statut** (non démarré / en cours / finalisé / soumis à la CCNUCC) **et % d'avancement**, date, commentaire ; registre des **paiements basés sur les résultats** (source, période, tCO2, montant USD). Saisie par le DSO ; affichage au tableau de bord.
+
 ## 4. Lots
 
 | Lot | Contenu | État |
 | --- | --- | --- |
 | **A** | Lot 1 de la Feuille de route BIS (L1, L2 sans e-mail, L5, L9, L10, L15) | terminé — validé le 04/12/2026 |
 | **B** | Cofinancement et multi-provinces (L6) ; devise d'affichage (L11) retirée le 05/12/2026 | terminé ; ajustements du 05/12/2026 en attente de validation |
-| C | Circuit de demande de NNO et liste paramétrable des bailleurs à NNO (L7), REDD+ détaillé (L4) | à faire |
+| **C** | Circuit de demande de NNO et liste paramétrable des bailleurs à NNO (L7), REDD+ détaillé (L4) | en cours (lancé le 05/12/2026) |
 | D | Interface FR / EN | à faire |
 | E | Import Excel (L8), bilan semestriel PDF (L13) | à faire |
 | F | E-mail (L2), délais et escalade (L14) | à faire |
@@ -81,6 +89,15 @@
 - [x] B5. Tableau de bord : parts par bailleur, provinces pondérées, « National » — 795c607 (+ 0cd5872)
 - [x] B6. Sélecteur de devise et gestion des taux — c79fba5 (**retiré** le 05/12/2026 — 01adf1d)
 - [x] B7. Documentation et recette
+
+### Lot C — étapes
+
+- [x] C1. Schéma : `bailleurs.nno_requise`, `demandes_nno` (+ événements), `redd_elements`, `redd_paiements`, `parametres`, vue `v_kpi_nno`
+- [ ] C2. Données de démonstration
+- [ ] C3. API : règle NNO paramétrable, circuit de demande, REDD+, paramètres, RBAC, notifications
+- [ ] C4. Écrans : demande et instruction NNO, modèle de lettre, référentiel bailleurs, REDD+, paramètres
+- [ ] C5. Tableau de bord : délais NNO, bloc REDD+
+- [ ] C6. Documentation et recette
 
 ## 5. Recette du lot A (§14 de la Feuille de route BIS) — 4 décembre 2026
 
