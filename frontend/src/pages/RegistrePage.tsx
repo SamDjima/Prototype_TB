@@ -157,7 +157,7 @@ export function RegistrePage() {
     const blob = new Blob(['﻿' + lignes.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'agadev-registre.csv';
+    a.download = 'and-registre.csv';
     a.click();
     URL.revokeObjectURL(a.href);
   }
@@ -170,7 +170,7 @@ export function RegistrePage() {
 
   const onglets: { cle: Vue; label: string; n: number }[] = [
     { cle: 'projets', label: 'Projets', n: projets.length },
-    { cle: 'membres', label: 'Membres permanents AGADEV/AND', n: membres.length },
+    { cle: 'membres', label: 'Membres permanents AND', n: membres.length },
     { cle: 'accreditees', label: 'Entités accréditées', n: accreditees.length },
     { cle: 'entites', label: 'Entités', n: entites.length },
   ];
@@ -286,7 +286,7 @@ export function RegistrePage() {
           entites={vue === 'membres' ? membres : accreditees}
           vide={
             vue === 'membres'
-              ? 'Aucune entité validée comme membre permanent AGADEV/AND.'
+              ? 'Aucune entité validée comme membre permanent AND.'
               : "Aucune entité accréditée (agence d'exécution / partenaire reconnu)."
           }
         />
@@ -320,7 +320,7 @@ function RegistreEntites({ entites }: { entites: Entite[] }) {
       <div style={S.filtres}>
         <FSelect val={fCat} onCh={setFCat} ph="Catégorie" options={categories} />
         <select style={S.fSelect} value={fMembre} onChange={(e) => setFMembre(e.target.value)}>
-          <option value="">Membre AGADEV/AND (tous)</option>
+          <option value="">Membre AND (tous)</option>
           <option value="oui">Membre</option>
           <option value="non">Non membre</option>
         </select>
@@ -336,7 +336,7 @@ function RegistreEntites({ entites }: { entites: Entite[] }) {
       <table style={S.table}>
         <thead>
           <tr>
-            {['Nom de l’entité', 'Catégorie', 'Ministère de tutelle', 'Membre AGADEV/AND', 'Accréditée'].map((h) => (
+            {['Nom de l’entité', 'Catégorie', 'Ministère de tutelle', 'Membre AND', 'Accréditée'].map((h) => (
               <th key={h} style={S.th}>{h}</th>
             ))}
           </tr>

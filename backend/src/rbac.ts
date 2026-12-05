@@ -24,7 +24,7 @@ export const ROLES_ENTITE: Role[] = ['declarant', 'validateur'];
 export const ROLE_LABELS: Record<Role, string> = {
   admin: 'Administrateur',
   dg: 'DG AND',
-  dso: 'DSO · AND / AGADEV',
+  dso: 'DSO · AND',
   declarant: 'Déclarant',
   validateur: 'Validateur',
   bailleur: 'Bailleur',
@@ -89,7 +89,7 @@ const MEMBRE_ENTITE: Permission[] = [
 export const RBAC: Record<Role, RoleDefinition> = {
   admin: {
     libelle: 'Administrateur',
-    description: 'Service informatique AGADEV — accès total, corrections exceptionnelles documentées.',
+    description: 'Service informatique AND — accès total, corrections exceptionnelles documentées.',
     badge: 'Admin',
     permissions: [
       ...LECTURE_GLOBALE,
@@ -102,12 +102,12 @@ export const RBAC: Record<Role, RoleDefinition> = {
   },
   dg: {
     libelle: 'DG AND',
-    description: 'Direction AGADEV — vue globale, filtres et KPI, bilans semestriels. Lecture seule.',
+    description: 'Direction AND — vue globale, filtres et KPI, bilans semestriels. Lecture seule.',
     badge: 'Lecture',
     permissions: [...LECTURE_GLOBALE],
   },
   dso: {
-    libelle: 'DSO · AND / AGADEV',
+    libelle: 'DSO · AND',
     description: 'NNO, validation nationale obligatoire, intégration au registre. Ne déclare pas de projet.',
     badge: 'Validation',
     permissions: [

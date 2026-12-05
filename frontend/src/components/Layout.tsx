@@ -47,10 +47,10 @@ export function Layout() {
         <div>
           {/* En-tête : logo + marque */}
           <div style={S.brand}>
-            <div style={S.logo}>AG</div>
+            <div style={S.logo}>AND</div>
             {!replie && (
               <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#fff', letterSpacing: '0.5px' }}>AGADEV</div>
+                <div style={{ fontSize: 14, fontWeight: 700, color: '#fff', letterSpacing: '0.5px' }}>AND</div>
                 <div style={{ fontSize: 10, color: 'rgba(255,255,255,0.7)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   Registre Climat · Gabon
                 </div>
@@ -115,7 +115,7 @@ export function Layout() {
         <div style={{ width: '100%' }}>
           <Outlet />
           <div style={{ textAlign: 'center', fontSize: 11, color: '#94a3b8', marginTop: 32, paddingBottom: 16 }}>
-            AGADEV — Registre national déclaratif du financement climatique · République Gabonaise
+            AND — Registre national déclaratif du financement climatique · République Gabonaise
           </div>
         </div>
       </main>
@@ -142,7 +142,7 @@ const S: Record<string, React.CSSProperties> = {
   logo: {
     width: 36, height: 36, background: 'linear-gradient(135deg, #1E8449 0%, #1A5276 100%)', borderRadius: 8,
     display: 'flex', alignItems: 'center', justifyContent: 'center',
-    color: '#fff', fontWeight: 800, fontSize: 13, border: '1px solid rgba(255,255,255,0.3)', flexShrink: 0,
+    color: '#fff', fontWeight: 800, fontSize: 12, border: '1px solid rgba(255,255,255,0.3)', flexShrink: 0,
     boxShadow: '0 2px 6px rgba(0,0,0,0.2)',
   },
   toggle: {

@@ -17,7 +17,7 @@ export const ROLES_ENTITE: Role[] = ['declarant', 'validateur'];
 export const ROLE_LABELS: Record<Role, string> = {
   admin: 'Administrateur',
   dg: 'DG AND',
-  dso: 'DSO · AND / AGADEV',
+  dso: 'DSO · AND',
   declarant: 'Déclarant',
   validateur: 'Validateur',
   bailleur: 'Bailleur',

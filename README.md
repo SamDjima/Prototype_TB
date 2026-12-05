@@ -1,6 +1,6 @@
-# AGADEV — Registre national déclaratif des financements climatiques
+# AND — Registre national déclaratif des financements climatiques
 
-Système national de suivi du financement climatique pour l'AGADEV (Autorité Nationale Désignée, Gabon).
+Système national de suivi du financement climatique pour l'AND (Agence Nationale Désignée, Gabon).
 
 Application web complète : registre des projets et financements climatiques, circuit unique de
 validation (entité → DSO), mises à jour datées avec indicateurs MRV, arrêté semestriel automatique
@@ -102,7 +102,7 @@ Vues : `v_kpi_global`, `v_kpi_nno`, `v_portefeuille_bailleur`, `v_admin_stats`,
 |------|---------|-----------|
 | `admin` | Administrateur | Service informatique — accès total, comptes, référentiels, corrections d'instantanés (motif obligatoire, journalisé) |
 | `dg` | DG AND | Lecture globale : tableau de bord, registre, KPI |
-| `dso` | DSO · AND / AGADEV | Validation nationale, NNO, intégration au registre, entités, référentiels. **Ne déclare pas de projet** |
+| `dso` | DSO · AND | Validation nationale, NNO, intégration au registre, entités, référentiels. **Ne déclare pas de projet** |
 | `declarant` | Déclarant | Membre d'une entité : déclare et met à jour les projets de son entité, dépose la NNO |
 | `validateur` | Validateur | Membre d'une entité : double contrôle interne ; peut aussi déclarer (envoi direct au DSO) |
 | `bailleur` | Bailleur | Lecture des projets qu'il finance : registre, KPI |
@@ -122,7 +122,7 @@ même commit**.
 
 Mot de passe commun : `Agadev2026!` (démonstration uniquement — à désactiver en production).
 
-- `admin@agadev.ga` · `dg@agadev.ga` · `dso@agadev.ga` · `consultation@agadev.ga` · `bailleur@gcfund.org`
+- `admin@and.ga` · `dg@and.ga` · `dso@and.ga` · `consultation@and.ga` · `bailleur@gcfund.org`
 - Déclarants : `declarant@environnement.ga` · `suivi@agriculture.ga` · `referent@fao.org`
 - Validateurs : `pointfocal@environnement.ga` · `validateur2@environnement.ga` (Environnement : 2
   validateurs) · `pf@agriculture.ga` · `pf@energie.ga` · `pf@anpn.ga`
@@ -199,7 +199,7 @@ Chaque mise à jour porte une **date d'effet** ; un projet peut en recevoir **pl
 
 ## Registre
 
-Vues **Projets**, **Membres permanents AGADEV/AND**, **Entités accréditées** et **Entités**.
+Vues **Projets**, **Membres permanents AND**, **Entités accréditées** et **Entités**.
 Filtres cumulables, tri, export CSV/Excel. Le registre affiche une **icône d'état NNO**
 (non requise / attendue / fournie / validée) ; le **PDF** et ses métadonnées (dates, auteurs du
 dépôt et de la validation) ne sont accessibles qu'aux membres de l'entité du projet et au

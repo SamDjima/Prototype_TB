@@ -18,7 +18,7 @@ const CATEGORIES = [
   'Autre',
 ] as const;
 
-// Dérive le `type` (legacy, NOT NULL) à partir de la catégorie AGADEV.
+// Dérive le `type` (legacy, NOT NULL) à partir de la catégorie AND.
 const TYPE_PAR_CATEGORIE: Record<string, string> = {
   'Autorité Nationale de Coordination': 'Agence publique',
   'Ministère sectoriel': 'Ministère',

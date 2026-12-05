@@ -96,6 +96,6 @@ function planifierNotifications(): void {
 }
 
 app.listen(config.port, () => {
-  console.log(`[api] AGADEV API démarrée sur http://localhost:${config.port} (${config.env})`);
+  console.log(`[api] AND API démarrée sur http://localhost:${config.port} (${config.env})`);
   planifierNotifications();
 });

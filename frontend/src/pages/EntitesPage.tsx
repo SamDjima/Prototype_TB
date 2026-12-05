@@ -189,7 +189,7 @@ export function EntitesPage() {
           {categories.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
         <select style={S.fSelect} value={fMembre} onChange={(e) => setFMembre(e.target.value)}>
-          <option value="">Membre AGADEV/AND (tous)</option>
+          <option value="">Membre AND (tous)</option>
           <option value="oui">Membre</option>
           <option value="non">Non membre</option>
         </select>
@@ -260,7 +260,7 @@ export function EntitesPage() {
       <table style={S.table}>
         <thead>
           <tr>
-            {['Logo', 'Entité', 'Catégorie', 'Membre AGADEV/AND', 'Accréditée', 'Actions'].map((h) => (
+            {['Logo', 'Entité', 'Catégorie', 'Membre AND', 'Accréditée', 'Actions'].map((h) => (
               <th key={h} style={S.th}>{h}</th>
             ))}
           </tr>
@@ -295,7 +295,7 @@ export function EntitesPage() {
 // Ligne d'entité + panneau d'actions repliable (👁️/✏️, Mod 21).
 type ChampStatut = 'membre' | 'candidate' | 'accreditee';
 const LIBELLE_STATUT: Record<ChampStatut, string> = {
-  membre: 'membre AGADEV/AND',
+  membre: 'membre AND',
   candidate: "candidate à l'accréditation",
   accreditee: 'accréditée',
 };
@@ -342,7 +342,7 @@ function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 12, marginBottom: peutModifier ? 10 : 0 }}>
               <div><strong>Statut :</strong> {e.statut ?? '—'}</div>
               <div><strong>Catégorie :</strong> {e.categorie ?? e.type}</div>
-              <div><strong>Membre AGADEV/AND :</strong> {e.statut_membre_agadev ? 'Oui' : 'Non'}</div>
+              <div><strong>Membre AND :</strong> {e.statut_membre_agadev ? 'Oui' : 'Non'}</div>
               <div><strong>Accréditée :</strong> {e.statut_accreditee ? 'Oui' : e.candidate_accreditation ? 'Candidate' : 'Non'}</div>
               <div><strong>Membres actifs :</strong> {e.nb_membres} · <strong>Projets :</strong> {e.nb_projets}</div>
               <div><strong>Lecture sectorielle :</strong> {e.lecture_sectorielle

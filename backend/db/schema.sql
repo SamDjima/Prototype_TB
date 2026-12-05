@@ -1,5 +1,5 @@
 -- =============================================================================
--- AGADEV — Registre national déclaratif des projets et financements climatiques
+-- AND — Registre national déclaratif des projets et financements climatiques
 -- Schéma PostgreSQL — modèle cible « Feuille de route BIS » (lot A)
 -- Cible : PostgreSQL 16
 -- =============================================================================
@@ -58,7 +58,7 @@ DROP TYPE IF EXISTS categorie_entite      CASCADE;
 --   3 métier (declarant, validateur, dso) + 4 transverses (dg, bailleur, consultation, admin).
 --   Correspondance avec l'ancien modèle : referent → declarant ; point_focal → validateur.
 CREATE TYPE role_utilisateur AS ENUM (
-  'admin',         -- Administrateur (service informatique AGADEV) — accès total, corrections documentées
+  'admin',         -- Administrateur (service informatique AND) — accès total, corrections documentées
   'dg',            -- DG AND — vue globale, KPI, lecture seule
   'dso',           -- DSO / AND — NNO, validation nationale, intégration au registre
   'declarant',     -- Déclarant (point focal ou référent projet de l'entité) — déclare et met à jour
@@ -125,7 +125,7 @@ CREATE TYPE type_notification AS ENUM (
   'DECISION'                -- information de l'auteur : validation, rejet, publication
 );
 
--- Classification AGADEV des entités (évolution de type_institution).
+-- Classification AND des entités (évolution de type_institution).
 CREATE TYPE categorie_entite AS ENUM (
   'Autorité Nationale de Coordination',
   'Ministère sectoriel',
@@ -233,7 +233,7 @@ CREATE TABLE institutions (
   -- --- Enrichissement « entité » --------------------------------------------
   categorie               categorie_entite,
   logo_url                TEXT,
-  statut_membre_agadev    BOOLEAN NOT NULL DEFAULT FALSE,  -- membre permanent AGADEV/AND, validé par le DSO
+  statut_membre_agadev    BOOLEAN NOT NULL DEFAULT FALSE,  -- membre permanent AND, validé par le DSO
   date_validation_membre  DATE,
   -- Accréditation (§4, KPI GCF) : « candidate » et « accréditée » sont deux statuts distincts.
   candidate_accreditation BOOLEAN NOT NULL DEFAULT FALSE,  -- entité candidate à l'accréditation
@@ -660,7 +660,7 @@ CREATE TABLE correspondances_codes (
   cree_le          TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT uq_corresp_code_code UNIQUE (code_projet, code_partenaire)
 );
-COMMENT ON TABLE correspondances_codes IS 'Correspondance entre code projet AGADEV et codes partenaires/bailleurs. Gérée par le DSO.';
+COMMENT ON TABLE correspondances_codes IS 'Correspondance entre code projet AND et codes partenaires/bailleurs. Gérée par le DSO.';
 CREATE INDEX idx_corresp_code       ON correspondances_codes(code_projet);
 CREATE INDEX idx_corresp_partenaire ON correspondances_codes(code_partenaire);
 

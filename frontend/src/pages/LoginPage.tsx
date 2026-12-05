@@ -3,9 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 
 const COMPTES_DEMO = [
-  { email: 'admin@agadev.ga', libelle: 'Super Admin' },
-  { email: 'dg@agadev.ga', libelle: 'Directeur Général' },
-  { email: 'dso@agadev.ga', libelle: 'DSO / Cellule AGADEV' },
+  { email: 'admin@and.ga', libelle: 'Super Admin' },
+  { email: 'dg@and.ga', libelle: 'Directeur Général' },
+  { email: 'dso@and.ga', libelle: 'DSO / Cellule AND' },
   { email: 'pointfocal@environnement.ga', libelle: 'Point focal' },
   { email: 'referent@fao.org', libelle: 'Référent projet (FAO)' },
   { email: 'suivi@agriculture.ga', libelle: 'Référent projet (Agriculture)' },
@@ -39,10 +39,10 @@ export function LoginPage() {
     <div style={S.page}>
       <div style={S.card}>
         <div style={S.brand}>
-          <div style={S.logo}>AG</div>
+          <div style={S.logo}>AND</div>
           <div>
             <div style={S.title}>Financement climatique</div>
-            <div style={S.sub}>AGADEV · Autorité Nationale Désignée · Gabon</div>
+            <div style={S.sub}>AND · Agence Nationale Désignée · Gabon</div>
           </div>
         </div>
 
@@ -72,7 +72,7 @@ export function LoginPage() {
           {infoMdp && (
             <div style={S.infoMdp}>
               La réinitialisation du mot de passe sera disponible prochainement. En attendant,
-              contactez l'administrateur AGADEV pour réinitialiser votre accès.
+              contactez l'administrateur AND pour réinitialiser votre accès.
             </div>
           )}
           {erreur && <div style={S.error}>{erreur}</div>}

@@ -1,5 +1,5 @@
 // =============================================================================
-// Seeder — données de démonstration AGADEV, modèle « Feuille de route BIS ».
+// Seeder — données de démonstration AND, modèle « Feuille de route BIS ».
 // Valeurs FIXES (aucun aléa). Usage : npm run seed (après npm run migrate).
 // Idempotent : TRUNCATE de toutes les tables avant insertion.
 //
@@ -200,9 +200,9 @@ async function seed(): Promise<void> {
     const utilisateurs: Array<
       [number, string, string, string, string, string | null, string, number | null, number | null]
     > = [
-      [1, 'Système', 'Admin', 'admin@agadev.ga', 'admin', null, 'Administrateur · Service informatique AGADEV', null, null],
-      [2, 'Moussavou', 'Diane', 'dg@agadev.ga', 'dg', null, 'Directrice Générale', null, null],
-      [3, 'Moukala', 'Jean-Pierre', 'dso@agadev.ga', 'dso', null, 'DSO · Cellule AGADEV', null, null],
+      [1, 'Système', 'Admin', 'admin@and.ga', 'admin', null, 'Administrateur · Service informatique AND', null, null],
+      [2, 'Moussavou', 'Diane', 'dg@and.ga', 'dg', null, 'Directrice Générale', null, null],
+      [3, 'Moukala', 'Jean-Pierre', 'dso@and.ga', 'dso', null, 'DSO · Cellule AND', null, null],
       // Ministère de l'Environnement : 1 déclarant + 2 validateurs (envoi groupé).
       [4, 'Obame', 'Marie', 'pointfocal@environnement.ga', 'validateur', 'Point focal', 'Validatrice · Environnement', 1, null],
       [11, 'Mba', 'Aline', 'declarant@environnement.ga', 'declarant', 'Référent projet', 'Déclarante · Environnement', 1, null],
@@ -216,7 +216,7 @@ async function seed(): Promise<void> {
       [10, 'Mboumba', 'Serge', 'pf@anpn.ga', 'validateur', 'Technique', 'Validateur · ANPN', 6, null],
       // Profils transverses.
       [7, 'Diallo', 'Ahmed', 'bailleur@gcfund.org', 'bailleur', null, 'Représentant GCF', 9, 1],
-      [13, 'Partenaire', 'Observateur', 'consultation@agadev.ga', 'consultation', null, 'Observateur (lecture seule)', null, null],
+      [13, 'Partenaire', 'Observateur', 'consultation@and.ga', 'consultation', null, 'Observateur (lecture seule)', null, null],
     ];
     const userById: Record<number, string> = {};
     for (const [bid, nom, prenom, email, role, qualite, fonction, ent, bail] of utilisateurs) {
@@ -264,7 +264,7 @@ async function seed(): Promise<void> {
       { id: 8, code: 'GAB-CLIM-2025-008', titre: 'REDD+ Ogooué-Lolo — Gestion communautaire', sect: 2, prov: 7, bail: 1, ent: 6, pipe: 'actif_finance', reg: 'Actif', proj: 'En cours', act: 'Atténuation', fvc: true, redd: true, engage: 19_000_000, approuve: 19_000_000, debut: '2025-11-01', fin: '2029-10-31', annee: 2025, desc: 'Mise en place de concessions forestières communautaires avec paiements REDD+.', prog: 'Programme National REDD+', part: 'Agence Nationale des Parcs Nationaux', codeP: 'GCP/GAB/008/GCR', benef: 'Concessions communautaires de l’Ogooué-Lolo', refNom: 'Serge Mboumba', refTel: '+241 06 10 20 08', refEmail: 's.mboumba@anpn.ga', pub: '2025-10-02' },
       { id: 9, code: 'GAB-CLIM-2026-009', titre: 'Agriculture durable — Ngounié (en instruction)', sect: 3, prov: 4, bail: null, ent: 2, pipe: 'amont_non_finance', reg: 'Validé tech.', proj: 'En recherche', act: 'Adaptation', fvc: false, redd: false, engage: 0, approuve: 0, debut: null, fin: null, annee: 2026, desc: 'Projet d’agriculture climato-intelligente dans la vallée de la Ngounié.', prog: 'Plan National d’Adaptation', part: 'FAO Gabon', codeP: 'GCP/GAB/009/AGR', benef: 'Producteurs de la Ngounié', refNom: 'Lucie Ondo', refTel: '+241 06 10 20 09', refEmail: 'l.ondo@agriculture.ga' },
       { id: 10, code: 'GAB-CLIM-2026-010', titre: 'Énergie hydraulique — Moyen-Ogooué', sect: 1, prov: 3, bail: null, ent: 3, pipe: 'amont_non_finance', reg: 'Brouillon', proj: 'Concept note', act: 'Atténuation', fvc: false, redd: false, engage: 0, approuve: 0, debut: null, fin: null, annee: 2026, desc: 'Étude de faisabilité pour une micro-centrale hydroélectrique sur l’Ogooué.', prog: 'Plan Stratégique Gabon Émergent — volet climat', part: 'PNUD Gabon', codeP: 'PSGE-HYD-010', benef: 'Localités du Moyen-Ogooué', refNom: 'Georges Bouanga', refTel: '+241 06 10 20 10', refEmail: 'g.bouanga@energie.ga' },
-      { id: 11, code: 'GAB-CLIM-2026-011', titre: 'Renforcement capacités MRV — National', sect: 6, prov: 1, bail: null, ent: 1, pipe: 'amont_non_finance', reg: 'Actif', proj: 'Concept note', act: 'Transversal', fvc: false, redd: false, engage: 0, approuve: 0, debut: null, fin: null, annee: 2026, desc: 'Programme national de renforcement des capacités de mesure, rapport et vérification.', prog: 'Contribution Déterminée au niveau National (CDN)', part: 'PNUD Gabon', codeP: 'CDN-MRV-011', benef: 'Administrations nationales (MRV)', refNom: 'Équipe MRV nationale', refTel: '+241 06 10 20 11', refEmail: 'mrv@agadev.ga', pub: '2026-09-15' },
+      { id: 11, code: 'GAB-CLIM-2026-011', titre: 'Renforcement capacités MRV — National', sect: 6, prov: 1, bail: null, ent: 1, pipe: 'amont_non_finance', reg: 'Actif', proj: 'Concept note', act: 'Transversal', fvc: false, redd: false, engage: 0, approuve: 0, debut: null, fin: null, annee: 2026, desc: 'Programme national de renforcement des capacités de mesure, rapport et vérification.', prog: 'Contribution Déterminée au niveau National (CDN)', part: 'PNUD Gabon', codeP: 'CDN-MRV-011', benef: 'Administrations nationales (MRV)', refNom: 'Équipe MRV nationale', refTel: '+241 06 10 20 11', refEmail: 'mrv@and.ga', pub: '2026-09-15' },
       { id: 12, code: 'GAB-CLIM-2026-012', titre: 'Zones côtières Port-Gentil — Résilience', sect: 5, prov: 8, bail: null, ent: 1, pipe: 'amont_non_finance', reg: 'Brouillon', proj: 'Idée', act: 'Adaptation', fvc: false, redd: false, engage: 0, approuve: 0, debut: null, fin: null, annee: 2026, desc: 'Protection des zones côtières de Port-Gentil face à la montée des eaux.', prog: 'Plan National d’Adaptation', part: 'WWF Gabon', codeP: 'PANA-COT-012', benef: 'Population de Port-Gentil', refNom: 'Cellule littoral', refTel: '+241 06 10 20 12', refEmail: 'littoral@environnement.ga' },
       { id: 13, code: 'GAB-CLIM-2026-013', titre: 'Note conceptuelle GCF — Agroforesterie Woleu-Ntem', sect: 3, prov: 9, bail: 1, ent: 2, pipe: 'amont_non_finance', reg: 'Actif', proj: 'Concept note', act: 'Adaptation', fvc: true, redd: false, engage: 0, approuve: 0, debut: null, fin: null, annee: 2026, desc: 'Note conceptuelle soumise au GCF pour un programme d’agroforesterie résiliente.', prog: 'Plan National d’Adaptation', part: 'FAO Gabon', codeP: 'GCF-CN-2026-013', benef: 'Petits producteurs du Woleu-Ntem', refNom: 'Lucie Ondo', refTel: '+241 06 10 20 13', refEmail: 'l.ondo@agriculture.ga', pub: '2026-03-10' },
       { id: 14, code: 'GAB-CLIM-2026-014', titre: 'Résilience côtière de la Nyanga (proposition GCF)', sect: 5, prov: 5, bail: 1, ent: 1, pipe: 'actif_finance', reg: 'En attente NNO', proj: 'Approuvé', act: 'Adaptation', fvc: true, redd: false, engage: 12_000_000, approuve: 12_000_000, debut: '2027-01-01', fin: '2030-12-31', annee: 2026, desc: 'Protection des écosystèmes côtiers et des moyens de subsistance de la Nyanga.', prog: 'Plan National d’Adaptation', part: 'WWF Gabon', codeP: 'GCF-FP-2026-014', benef: 'Communautés côtières de la Nyanga', refNom: 'Aline Mba', refTel: '+241 06 10 20 14', refEmail: 'a.mba@environnement.ga' },
@@ -767,7 +767,7 @@ async function seed(): Promise<void> {
     `);
     console.log('[seed] Données insérées :', counts[0], `(${nbInstantanes} instantanés)`);
     console.log(`[seed] Comptes de démonstration — mot de passe commun : ${MOT_DE_PASSE_DEMO}`);
-    console.log('[seed]   admin@agadev.ga · dg@agadev.ga · dso@agadev.ga · consultation@agadev.ga · bailleur@gcfund.org');
+    console.log('[seed]   admin@and.ga · dg@and.ga · dso@and.ga · consultation@and.ga · bailleur@gcfund.org');
     console.log('[seed]   Déclarants : declarant@environnement.ga · suivi@agriculture.ga · referent@fao.org');
     console.log('[seed]   Validateurs : pointfocal@environnement.ga · validateur2@environnement.ga · pf@agriculture.ga');
     console.log('[seed]                 pf@energie.ga · pf@anpn.ga');

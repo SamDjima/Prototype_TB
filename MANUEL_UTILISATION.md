@@ -1,6 +1,6 @@
-# Manuel d'utilisation — Plateforme AGADEV
+# Manuel d'utilisation — Plateforme AND
 
-**Système national de suivi du financement climatique — Autorité Nationale Désignée (Gabon)**
+**Système national de suivi du financement climatique — Agence Nationale Désignée (Gabon)**
 
 Ce manuel présente l'application profil par profil, conformément au modèle de la Feuille de route
 BIS : un circuit unique de validation (entité → DSO), des mises à jour datées et un arrêté
@@ -19,14 +19,14 @@ pré-remplit l'e-mail d'un profil d'un clic.
 
 | Profil | E-mail | Remarque |
 |---|---|---|
-| Administrateur | `admin@agadev.ga` | |
-| DG AND | `dg@agadev.ga` | |
-| DSO · AND / AGADEV | `dso@agadev.ga` | |
+| Administrateur | `admin@and.ga` | |
+| DG AND | `dg@and.ga` | |
+| DSO · AND | `dso@and.ga` | |
 | Déclarant | `declarant@environnement.ga` | Ministère de l'Environnement (2 validateurs) |
 | Déclarant | `referent@fao.org` | FAO Gabon — entité d'une seule personne |
 | Validateur | `pointfocal@environnement.ga`, `validateur2@environnement.ga` | Ministère de l'Environnement |
 | Bailleur | `bailleur@gcfund.org` | Fonds vert pour le climat |
-| Consultation | `consultation@agadev.ga` | Observateur |
+| Consultation | `consultation@and.ga` | Observateur |
 
 Mot de passe commun de démonstration : `Agadev2026!` (à ne jamais réutiliser en production).
 
@@ -144,7 +144,7 @@ Un projet dormant **reste dans le registre et dans les indicateurs**. Si le serv
 
 ## 3. Administrateur
 
-> Service informatique AGADEV : accès total, comptes, référentiels, corrections exceptionnelles.
+> Service informatique AND : accès total, comptes, référentiels, corrections exceptionnelles.
 
 ![Accueil administrateur](captures/admin_accueil.png)
 
@@ -179,7 +179,7 @@ et du registre de tous les projets.
 
 ---
 
-## 5. DSO · AND / AGADEV
+## 5. DSO · AND
 
 > Validation nationale, NNO, intégration au registre, entités et référentiels. Ne déclare pas
 > de projet.
@@ -198,7 +198,7 @@ et du registre de tous les projets.
 
 ![Mises à jour DSO](captures/dso_suivi.png)
 
-- **Administration → Entités** : création, statuts **membre AGADEV/AND**, **accréditée** ou
+- **Administration → Entités** : création, statuts **membre AND**, **accréditée** ou
   **candidate à l'accréditation** (exclusifs), **lecture sectorielle** (secteurs ouverts en
   lecture aux membres de l'entité), badge « ⚠ Aucun membre ».
 - **Administration → Référentiels / Provinces** : listes de référence.

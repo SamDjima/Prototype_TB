@@ -2,8 +2,8 @@
 
 ## 1. Projet
 
-**AGADEV** — registre déclaratif national du financement climatique (Autorité Nationale Désignée, Gabon).
-Maîtrise d'ouvrage : AGADEV. Tutelle technique / financement : **FAO — projet Readiness GCP/GAB/017/GCR**.
+**AND** — registre déclaratif national du financement climatique (Agence Nationale Désignée, Gabon).
+Maîtrise d'ouvrage : AND. Tutelle technique / financement : **FAO — projet Readiness GCP/GAB/017/GCR**.
 
 Monorepo en deux parties : une API REST **Express/PostgreSQL** (`backend/`) et une SPA **React/Vite** (`frontend/`).
 Il n'y a **pas de `package.json` racine** — traiter `backend/` et `frontend/` comme deux paquets npm indépendants, chacun avec son propre `node_modules`.
@@ -99,7 +99,7 @@ Les pages sous `src/pages/` (Dashboard, Registre, FicheProjet, DeclarerProjet, S
 - **Montants en USD** (décision du 4 décembre 2026, L11) : **saisis et stockés en USD**. La devise d'**affichage** (XAF / USD / EUR, `lib/devise.ts`) convertit avec `taux_change` (XAF par unité) : USD/XAF saisi et daté par le DSO, EUR/XAF = 655,957 fixe. Jamais « FCFA » dans l'interface : code ISO `XAF`. Les écrans de saisie utilisent `formatUsd`, jamais `formatMontant`.
 - **Cofinancement et multi-provinces** (lot B) : `projet_financements` (une ligne par bailleur, un seul principal) et `projet_localisations` (parts en %, total 100 %, ou `projets.est_national`). **`projets.bailleur_id`, `localisation_id` et `montant_*` sont des valeurs calculées** (`ecrireFinancements` / `ecrireLocalisations` dans `financement.ts`, même transaction) : ne jamais les écrire directement. Les instantanés figent `financements` / `localisations` en JSONB.
 - **Semestres, pas trimestres** : les arrêtés sont au 30/06 et au 31/12 ; la table `suivi_trimestriel` et le type `trimestre_periode` ont été supprimés.
-- Comptes de démonstration : mot de passe partagé `Agadev2026!` (ex. `admin@agadev.ga`, `dso@agadev.ga`, `declarant@environnement.ga`, `pointfocal@environnement.ga`).
+- Comptes de démonstration : mot de passe partagé `Agadev2026!` (ex. `admin@and.ga`, `dso@and.ga`, `declarant@environnement.ga`, `pointfocal@environnement.ga`).
 
 > 🔴 **À traiter avant toute mise en production.** Un mot de passe de démonstration en clair dans un fichier commité est une non-conformité qu'un audit relèvera immédiatement. Voir §6.
 

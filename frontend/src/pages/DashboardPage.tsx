@@ -628,7 +628,7 @@ function ExportBoutons({ ctx }: { ctx: Ctx }) {
     const blob = new Blob(['﻿' + lignes.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'agadev-projets.csv';
+    a.download = 'and-projets.csv';
     a.click();
     URL.revokeObjectURL(a.href);
   };
