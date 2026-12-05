@@ -7,7 +7,7 @@
 // =============================================================================
 import type { PoolClient } from 'pg';
 import { journaliser } from './audit.js';
-import { CHAMPS_LIBRES, CHAMPS_MRV, CHAMPS_VALIDES, nnoEstRequise } from './workflow.js';
+import { CHAMPS_LIBRES, CHAMPS_MRV, CHAMPS_VALIDES } from './workflow.js';
 import {
   calculerLignes, controlerFinancements, controlerLocalisations, ecrireFinancements, ecrireLocalisations,
   lireFinancements, lireLocalisations,
@@ -16,11 +16,14 @@ import {
 
 type Executeur = Pick<PoolClient, 'query'>;
 
-// Le GCF figure-t-il parmi ces bailleurs ? (NNO exigée, principal ou cofinanceur — §9.)
+// Un de ces bailleurs exige-t-il une NNO ? Liste paramétrable bailleurs.nno_requise (lot C,
+// L7) ; principal ou cofinanceur (§9).
 export async function nnoRequisePourBailleurs(db: Executeur, bailleurIds: number[]): Promise<boolean> {
   if (bailleurIds.length === 0) return false;
-  const { rows } = await db.query(`SELECT code FROM bailleurs WHERE id = ANY($1::int[])`, [bailleurIds]);
-  return rows.some((r) => nnoEstRequise(r.code));
+  const { rows } = await db.query(
+    `SELECT 1 FROM bailleurs WHERE id = ANY($1::int[]) AND nno_requise LIMIT 1`, [bailleurIds],
+  );
+  return rows.length > 0;
 }
 
 export class ErreurMetier extends Error {
@@ -134,11 +137,17 @@ export async function appliquerMiseAJour(
     // cofinanceur (§9) ; la validation est refusée tant que la NNO n'est pas validée.
     if (proposees.financements !== undefined) {
       const lignes = calculerLignes(proposees.financements as LigneFinancementMaj[], courant.financements as LigneFinancement[]);
-      const requise = await nnoRequisePourBailleurs(client, lignes.map((l) => l.bailleur_id));
+      // Règle NON RÉTROACTIVE (décision du 05/12/2026) : la NNO est exigée si la mise à jour
+      // AJOUTE un bailleur soumis à NNO, ou si le projet l'exigeait déjà et garde un tel bailleur.
+      // Un bailleur inscrit plus tard sur la liste ne bloque pas les projets qui le comptaient déjà.
+      const anciens = new Set((courant.financements as LigneFinancement[]).map((l) => l.bailleur_id));
+      const ajoutRequiert = await nnoRequisePourBailleurs(client, lignes.filter((l) => !anciens.has(l.bailleur_id)).map((l) => l.bailleur_id));
+      const resteRequis = Boolean(courant.nno_requise) && await nnoRequisePourBailleurs(client, lignes.map((l) => l.bailleur_id));
+      const requise = ajoutRequiert || resteRequis;
       if (requise && !courant.nno_validee) {
         throw new ErreurMetier(
           409,
-          'Le GCF figure parmi les bailleurs : déposez et validez la lettre de non-objection (NNO) du projet avant de valider cette mise à jour.',
+          'Un bailleur soumis à NNO figure parmi les bailleurs : la NNO du projet doit être accordée (demande de NNO) avant de valider cette mise à jour.',
         );
       }
       if (requise !== Boolean(courant.nno_requise)) {

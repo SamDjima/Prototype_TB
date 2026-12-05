@@ -9,7 +9,7 @@ export const referenceRouter = Router();
 referenceRouter.get('/', authenticate, async (_req, res) => {
   const [secteurs, bailleurs, provinces, programmes, partenaires, institutions] = await Promise.all([
     query(`SELECT id, code, nom, couleur FROM secteurs WHERE actif ORDER BY ordre, nom`),
-    query(`SELECT id, code, nom, type FROM bailleurs WHERE actif ORDER BY ordre, nom`),
+    query(`SELECT id, code, nom, type, nno_requise FROM bailleurs WHERE actif ORDER BY ordre, nom`),
     query(`SELECT id, province, code, chef_lieu FROM localisation ORDER BY province`),
     query(`SELECT id, code, nom FROM programmes WHERE actif ORDER BY ordre, nom`),
     query(`SELECT id, code, nom, type FROM partenaires_execution WHERE actif ORDER BY ordre, nom`),

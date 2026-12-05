@@ -4,6 +4,7 @@ import { query } from '../db.js';
 import { authenticate, requirePermission } from '../middleware/auth.js';
 import { journaliser } from '../audit.js';
 import { avecTransaction } from '../transaction.js';
+import { PARAMETRES_CONNUS, type CleParametre } from '../parametres.js';
 
 export const referentielsRouter = Router();
 
@@ -20,7 +21,7 @@ const couleur = z.string().regex(/^#[0-9A-Fa-f]{6}$/);
 const CONFIGS: RefConfig[] = [
   {
     table: 'bailleurs',
-    cols: ['code', 'nom', 'type', 'pays_siege', 'couleur', 'ordre', 'actif'],
+    cols: ['code', 'nom', 'type', 'pays_siege', 'couleur', 'ordre', 'actif', 'nno_requise'],
     schema: z.object({
       code: z.string().min(1).max(20),
       nom: z.string().min(1).max(120),
@@ -29,6 +30,8 @@ const CONFIGS: RefConfig[] = [
       couleur: couleur.optional(),
       ordre: z.number().int().optional(),
       actif: z.boolean().optional(),
+      // Liste paramétrable des bailleurs exigeant une NNO (lot C) — règle non rétroactive.
+      nno_requise: z.boolean().optional(),
     }),
   },
   {
@@ -122,6 +125,17 @@ for (const cfg of CONFIGS) {
       );
       if (!rows[0]) {
         res.status(404).json({ error: 'Entrée introuvable.' });
+        return;
+      }
+      // Inscription / retrait de la liste des bailleurs à NNO : tracé au journal d'audit.
+      if (cfg.table === 'bailleurs' && d.nno_requise !== undefined) {
+        await avecTransaction(res, req.user, async (client, acteur) => {
+          await journaliser(client, {
+            table: 'bailleurs', enregistrementId: String(req.params.id), action: 'MODIFICATION',
+            utilisateurId: acteur.id, details: { code: rows[0].code, nno_requise: d.nno_requise },
+          });
+          res.json({ item: rows[0] });
+        }, 'référentiels');
         return;
       }
       res.json({ item: rows[0] });
@@ -258,4 +272,42 @@ referentielsRouter.delete('/provinces/:id', authenticate, requirePermission(PERM
     }
     throw e;
   }
+});
+
+// =============================================================================
+// Paramètres (lot C) — clés connues uniquement, valeur validée, modification journalisée.
+// =============================================================================
+referentielsRouter.get('/parametres', authenticate, requirePermission(PERM), async (_req, res) => {
+  const rows = await query(
+    `SELECT p.cle, p.valeur, p.libelle, p.maj_le, u.prenom || ' ' || u.nom AS maj_par
+       FROM parametres p LEFT JOIN utilisateurs u ON u.id = p.maj_par ORDER BY p.cle`,
+  );
+  res.json({ items: rows });
+});
+
+referentielsRouter.put('/parametres/:cle', authenticate, requirePermission(PERM), async (req, res) => {
+  const cle = req.params.cle as string;
+  if (!Object.hasOwn(PARAMETRES_CONNUS, cle)) {
+    res.status(404).json({ error: 'Paramètre inconnu.' });
+    return;
+  }
+  const v = PARAMETRES_CONNUS[cle as CleParametre].safeParse(req.body?.valeur);
+  if (!v.success) {
+    res.status(400).json({ error: 'Valeur invalide (nombre entier de jours entre 1 et 180).' });
+    return;
+  }
+  await avecTransaction(res, req.user, async (client, acteur) => {
+    const avant = await client.query(`SELECT valeur FROM parametres WHERE cle = $1 FOR UPDATE`, [cle]);
+    const { rows } = await client.query(
+      `INSERT INTO parametres (cle, valeur, libelle, maj_par, maj_le) VALUES ($1, $2, $1, $3, now())
+       ON CONFLICT (cle) DO UPDATE SET valeur = EXCLUDED.valeur, maj_par = EXCLUDED.maj_par, maj_le = now()
+       RETURNING cle, valeur, libelle, maj_le`,
+      [cle, String(v.data), acteur.id],
+    );
+    await journaliser(client, {
+      table: 'parametres', enregistrementId: null, action: 'MODIFICATION', utilisateurId: acteur.id,
+      details: { cle, avant: avant.rows[0]?.valeur ?? null, apres: String(v.data) },
+    });
+    res.json({ item: rows[0] });
+  }, 'paramètres');
 });

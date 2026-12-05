@@ -735,9 +735,11 @@ projetsRouter.delete('/:id', authenticate, requirePermission('projet:delete'), a
 });
 
 // =============================================================================
-// NNO — dépôt par l'entité ou le DSO, validation par le DSO (décisions du 04/12/2026)
+// NNO — lettre du projet (lot C : l'entité DEMANDE la NNO via /api/nno ; seul le DSO
+// téléverse la lettre signée, en accordant la demande ou ici en secours).
 // =============================================================================
-// Accès au PDF : DSO / Admin (nno:manage) ou membre de l'entité du projet (nno:deposit).
+// Lecture du PDF : DSO / Admin (nno:manage) ou membre de l'entité du projet (nno:request).
+// Écriture : DSO / Admin uniquement.
 async function accesNno(
   client: PoolClient,
   acteur: ActeurDb,
@@ -752,12 +754,10 @@ async function accesNno(
   const projet = r.rows[0];
   if (!projet) return { code: 404, erreur: 'Projet introuvable.' };
   if (hasPermission(acteur.role, 'nno:manage')) return { projet };
-  if (hasPermission(acteur.role, 'nno:deposit') && estMembreEntite(acteur, projet.institution_id)) {
-    if (ecriture && projet.nno_validee) {
-      return { code: 409, erreur: 'La NNO a été validée par le DSO : elle ne peut plus être modifiée par l’entité.' };
-    }
+  if (!ecriture && hasPermission(acteur.role, 'nno:request') && estMembreEntite(acteur, projet.institution_id)) {
     return { projet };
   }
+  if (ecriture) return { code: 403, erreur: 'La lettre NNO est téléversée par le DSO : passez par une demande de NNO.' };
   return { code: 403, erreur: 'Accès à la lettre NNO non autorisé.' };
 }
 

@@ -11,6 +11,9 @@
 //     validateur). Une seule fois par projet et par semestre.
 //  4. PROJET_DORMANT (§7.5) : alerte aux DSO quand un projet devient dormant, une fois
 //     par projet et par arrêté.
+//  5. Demandes de NNO (lot C) : demande soumise ou en instruction → DSO ; complément
+//     demandé → membres actifs de l'entité ; NNO_EN_RETARD → DSO quand l'échéance
+//     d'instruction est dépassée (une fois par demande et par échéance).
 //
 // Idempotence : clé unique (destinataire, cle). La synchronisation des validations
 // est appelée dans la transaction de chaque action de workflow, puis par le
@@ -71,7 +74,29 @@ const SQL_VALIDATIONS_ATTENDUES = `
     FROM mises_a_jour m
     JOIN projets p ON p.id = m.projet_id
     JOIN utilisateurs u ON u.role = 'dso' AND u.actif
-   WHERE m.statut = 'en_attente_dso'`;
+   WHERE m.statut = 'en_attente_dso'
+  UNION ALL
+  -- Demandes de NNO à instruire → DSO
+  SELECT 'nno:demande:' || d.id || ':dso', u.id, p.id, NULL::uuid,
+         'Demande de NNO à instruire — ' || d.numero,
+         'La demande de NNO ' || d.numero || ' (projet ' || p.code_projet || ') attend l''instruction du DSO, '
+           || 'échéance le ' || to_char(d.echeance, 'DD/MM/YYYY') || '.',
+         '/nno/' || d.id
+    FROM demandes_nno d
+    JOIN projets p ON p.id = d.projet_id
+    JOIN utilisateurs u ON u.role = 'dso' AND u.actif
+   WHERE d.statut IN ('soumise', 'en_instruction')
+  UNION ALL
+  -- Complément demandé → membres actifs de l'entité du projet
+  SELECT 'nno:demande:' || d.id || ':complement', u.id, p.id, NULL::uuid,
+         'Complément demandé — ' || d.numero,
+         'Le DSO demande un complément sur la demande de NNO ' || d.numero || ' (projet ' || p.code_projet || ') : '
+           || COALESCE(d.motif, ''),
+         '/nno/' || d.id
+    FROM demandes_nno d
+    JOIN projets p ON p.id = d.projet_id
+    JOIN utilisateurs u ON u.institution_id = p.institution_id AND u.role IN ('declarant', 'validateur') AND u.actif
+   WHERE d.statut = 'complement_demande'`;
 
 // Aligne les notifications VALIDATION_REQUISE sur l'état réel des dossiers.
 export async function synchroniserValidations(client: PoolClient): Promise<number> {
@@ -173,6 +198,26 @@ export async function alerterDormants(client: PoolClient): Promise<number> {
   return r.rowCount ?? 0;
 }
 
+// Demandes de NNO dont l'échéance d'instruction est dépassée → DSO (une fois par échéance :
+// une resoumission après complément ouvre une nouvelle échéance).
+export async function alerterRetardsNno(client: PoolClient): Promise<number> {
+  const r = await client.query(
+    `INSERT INTO notifications (destinataire_id, type, cle, titre, message, lien, projet_id)
+     SELECT u.id, 'NNO_EN_RETARD',
+            'nno:retard:' || d.id || ':' || to_char(d.echeance, 'YYYY-MM-DD'),
+            'Demande de NNO en retard — ' || d.numero,
+            'L''instruction de la demande ' || d.numero || ' (projet ' || p.code_projet || ') devait aboutir le '
+              || to_char(d.echeance, 'DD/MM/YYYY') || '.',
+            '/nno/' || d.id, p.id
+       FROM demandes_nno d
+       JOIN projets p ON p.id = d.projet_id
+       JOIN utilisateurs u ON u.role = 'dso' AND u.actif
+      WHERE d.statut IN ('soumise', 'en_instruction') AND d.echeance < CURRENT_DATE
+     ON CONFLICT (destinataire_id, cle) DO NOTHING`,
+  );
+  return r.rowCount ?? 0;
+}
+
 // Balayage complet (planificateur / déclenchement manuel).
 export async function executerMoteurNotifications(maintenant = new Date()): Promise<number> {
   const client = await pool.connect();
@@ -180,7 +225,8 @@ export async function executerMoteurNotifications(maintenant = new Date()): Prom
     await client.query('BEGIN');
     const creees = (await synchroniserValidations(client))
       + (await rappelerActualisations(client, maintenant))
-      + (await alerterDormants(client));
+      + (await alerterDormants(client))
+      + (await alerterRetardsNno(client));
     await client.query('COMMIT');
     return creees;
   } catch (err) {

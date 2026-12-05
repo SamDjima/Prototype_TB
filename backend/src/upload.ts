@@ -48,5 +48,23 @@ export const uploadNno = multer({
   },
 });
 
+// Contrôle du type RÉEL d'un fichier téléversé (signature %PDF-), pas seulement l'extension.
+export async function estPdf(chemin: string): Promise<boolean> {
+  const entete = Buffer.alloc(5);
+  const fd = await fs.promises.open(chemin, 'r');
+  try {
+    await fd.read(entete, 0, 5, 0);
+  } finally {
+    await fd.close();
+  }
+  return entete.toString('latin1') === '%PDF-';
+}
+
+// Supprime un PDF NNO (nom seul, jamais de chemin fourni par le client).
+export function supprimerPdfNno(nom: unknown): void {
+  if (typeof nom !== 'string' || !nom) return;
+  fs.promises.unlink(path.join(DOSSIER_NNO, path.basename(nom))).catch(() => {});
+}
+
 // URL publique d'un logo (servie en statique par /uploads/logos).
 export const urlLogo = (filename: string): string => `/uploads/logos/${filename}`;

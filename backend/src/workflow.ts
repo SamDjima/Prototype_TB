@@ -41,11 +41,8 @@ export interface Acteur {
 
 const refus = (code: 403 | 409, erreur: string): Refus => ({ ok: false, code, erreur });
 
-// Bailleurs dont le financement exige une lettre de non-objection (NNO).
-// (Liste paramétrable prévue au lot C ; GCF pour l'instant.)
-export function nnoEstRequise(bailleurCode: string | null | undefined): boolean {
-  return bailleurCode === 'GCF';
-}
+// Bailleurs dont le financement exige une NNO : liste paramétrable bailleurs.nno_requise
+// (lot C), lue par nnoRequisePourBailleurs() dans miseAJour.ts.
 
 // =============================================================================
 // Workflow 1 — nouveau projet

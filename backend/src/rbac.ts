@@ -59,8 +59,10 @@ export type Permission =
   | 'suivi:validate:dso'       // valider une mise à jour au niveau national
   | 'instantane:correct'       // corriger un instantané figé (sur erreur documentée)
   // NNO
-  | 'nno:deposit'              // déposer la NNO de ses projets (jusqu'à validation DSO)
-  | 'nno:manage'               // vérifier / valider / téléverser toute NNO
+  | 'nno:request'              // demander la NNO d'un projet de son entité (lot C) ; ouvrir la lettre
+  | 'nno:manage'               // instruire les demandes, accorder / refuser, téléverser la lettre signée
+  // REDD+
+  | 'redd:manage'              // tenir les 4 éléments REDD+ et le registre des paiements aux résultats
   // Administration
   | 'admin:users'
   | 'admin:system'
@@ -83,7 +85,7 @@ const LECTURE_GLOBALE: Permission[] = [
 const MEMBRE_ENTITE: Permission[] = [
   'dashboard:read', 'registre:read', 'registre:read:own', 'registre:export', 'bilan:read',
   'entite:edit:own', 'admin:entites',
-  'projet:create', 'projet:edit:dates', 'suivi:create', 'nno:deposit',
+  'projet:create', 'projet:edit:dates', 'suivi:create', 'nno:request',
 ];
 
 export const RBAC: Record<Role, RoleDefinition> = {
@@ -95,7 +97,7 @@ export const RBAC: Record<Role, RoleDefinition> = {
       ...LECTURE_GLOBALE,
       'entite:create', 'entite:manage', 'entite:validate',
       'projet:edit:all', 'projet:edit:dates', 'projet:delete',
-      'instantane:correct', 'nno:manage',
+      'instantane:correct', 'nno:manage', 'redd:manage',
       'admin:users', 'admin:system', 'admin:dashboard', 'admin:entites',
       'referentiel:manage', 'correspondance:manage',
     ],
@@ -114,7 +116,7 @@ export const RBAC: Record<Role, RoleDefinition> = {
       ...LECTURE_GLOBALE,
       'entite:create', 'entite:manage', 'entite:validate',
       'projet:validate:nat', 'projet:edit:dates',
-      'suivi:validate:dso', 'nno:manage',
+      'suivi:validate:dso', 'nno:manage', 'redd:manage',
       'admin:dashboard', 'admin:entites', 'referentiel:manage', 'correspondance:manage',
     ],
   },

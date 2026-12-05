@@ -153,7 +153,7 @@ export function FicheProjetPage() {
   const actions = actionsDisponibles(projet, { estAuteur, membre, can });
   const gereNno = can('nno:manage');
   const voitNno = gereNno || membre;                       // Bailleur / Consultation : jamais
-  const deposeNno = gereNno || (membre && can('nno:deposit') && !projet.nno_validee);
+  const deposeNno = gereNno;                               // lot C : l'entité passe par une demande de NNO
   const peutSuppr = can('projet:delete');
   const peutEditerDates = can('projet:edit:dates') && (membre || can('registre:read:all'));
   const peutMaj = membre && can('suivi:create') && projet.statut_registre === 'Actif';
