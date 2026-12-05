@@ -583,7 +583,7 @@ projetsRouter.post('/:id/transition', authenticate, async (req, res) => {
 // =============================================================================
 const EDITABLES_ADMIN = [
   'code_projet', 'nom', 'description', 'statut_projet', 'pipeline', 'type_action', 'secteur_id', 'avancement_pct',
-  'date_debut', 'date_fin_prevue', 'programme', 'code_partenaire', 'partenaire_execution', 'bailleur_principal',
+  'date_debut', 'date_fin_prevue', 'programme', 'code_partenaire', 'partenaire_execution',
   'resultats_attendus', 'recommandations', 'sources_biblio', 'est_fvc', 'est_redd',
 ];
 const editSchema = z.object({
@@ -603,7 +603,6 @@ const editSchema = z.object({
   programme: z.string().max(160).nullable().optional(),
   code_partenaire: z.string().max(60).nullable().optional(),
   partenaire_execution: z.string().max(160).nullable().optional(),
-  bailleur_principal: z.string().max(160).nullable().optional(),
   resultats_attendus: z.string().max(4000).nullable().optional(),
   recommandations: z.string().max(4000).nullable().optional(),
   sources_biblio: z.string().max(4000).nullable().optional(),

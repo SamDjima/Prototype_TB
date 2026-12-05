@@ -369,7 +369,6 @@ CREATE TABLE projets (
   est_redd           BOOLEAN NOT NULL DEFAULT FALSE,
 
   -- --- Financement / partenariat -------------------------------------------
-  bailleur_principal    TEXT,
   partenaire_execution  TEXT,
   programme             TEXT,
   code_partenaire       TEXT,
