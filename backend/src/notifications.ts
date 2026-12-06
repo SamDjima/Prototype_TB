@@ -14,6 +14,11 @@
 //  5. Demandes de NNO (lot C) : demande soumise ou en instruction → DSO ; complément
 //     demandé → membres actifs de l'entité ; NNO_EN_RETARD → DSO quand l'échéance
 //     d'instruction est dépassée (une fois par demande et par échéance).
+//  6. RETARD / ESCALADE (lot F, L14) : validation en attente au-delà du délai cible → relance
+//     de qui doit agir ; au-delà du délai d'escalade → niveau supérieur (entité → DSO,
+//     DSO → DG ; instruction de NNO → DG). Voir synchroniserRetards.
+//  7. E-mails (lot F, L2) : les types d'action et de retard sont mis en file d'envoi par
+//     déclencheur SQL (emails_sortants) ; envoi par src/courriel.ts.
 //
 // Idempotence : clé unique (destinataire, cle). La synchronisation des validations
 // est appelée dans la transaction de chaque action de workflow, puis par le
@@ -24,6 +29,7 @@ import { pool } from './db.js';
 import {
   JOURS_RAPPEL_ARRETE, dateArrete, debutSemestre, libelleSemestre, semestreDe, type Semestre,
 } from './workflow.js';
+import { lireParametreEntier } from './parametres.js';
 
 // Dossiers « à valider » attendus : (cle, destinataire, ...). Source unique de vérité,
 // utilisée pour créer les notifications manquantes ET retirer les caduques.
@@ -134,7 +140,8 @@ export async function synchroniserValidations(client: PoolClient): Promise<numbe
        FROM (${SQL_VALIDATIONS_ATTENDUES}) a
      ON CONFLICT (destinataire_id, cle) DO NOTHING`,
   );
-  return ins.rowCount ?? 0;
+  // Retards et escalades suivent l'état des dossiers dans la même transaction (lot F).
+  return (ins.rowCount ?? 0) + (await synchroniserRetards(client));
 }
 
 // Informe l'auteur d'une décision (validation, publication, rejet).
@@ -254,6 +261,109 @@ export async function alerterRetardsNno(client: PoolClient): Promise<number> {
      ON CONFLICT (destinataire_id, cle) DO NOTHING`,
   );
   return (r.rowCount ?? 0) + (s.rowCount ?? 0);
+}
+
+// -----------------------------------------------------------------------------
+// Délais et escalade (lot F, L14 ; décision MOA du 06/12/2026).
+// Chaque validation en attente a un délai cible (paramètres delai_validation_entite_jours,
+// delai_validation_dso_jours). Échéance dépassée → RETARD à qui doit agir (validateurs de
+// l'entité, ou DSO). Toujours en attente après delai_escalade_jours de plus → ESCALADE au
+// niveau supérieur : entité → DSO, DSO → DG. Instruction de NNO : l'échéance existe déjà
+// (NNO_EN_RETARD au DSO) ; l'escalade va au DG. Une alerte par étape et par soumission ;
+// retirée dès que le dossier a avancé (comme les validations attendues).
+// -----------------------------------------------------------------------------
+const SQL_RETARDS_ATTENDUS = `
+  WITH etapes AS (
+    SELECT 'projet' AS objet, p.id AS ref, 'entite' AS etape, p.date_soumission::date AS debut,
+           p.id AS projet_id, NULL::uuid AS mise_a_jour_id, p.institution_id, p.code_projet,
+           'Le projet « ' || p.nom || ' »' AS sujet, '/projets/' || p.id AS lien
+      FROM projets p
+     WHERE p.statut_registre = 'Brouillon' AND p.date_soumission IS NOT NULL
+    UNION ALL
+    SELECT 'projet', p.id, 'dso',
+           (CASE WHEN p.statut_registre = 'Validé nat.' THEN COALESCE(p.date_validation_nat, p.date_validation_entite, p.date_soumission)
+                 ELSE COALESCE(p.date_validation_entite, p.date_soumission) END)::date,
+           p.id, NULL::uuid, p.institution_id, p.code_projet, 'Le projet « ' || p.nom || ' »', '/projets/' || p.id
+      FROM projets p
+     WHERE p.statut_registre IN ('Validé tech.', 'Validé nat.')
+    UNION ALL
+    SELECT 'maj', m.id, 'entite', m.date_soumission::date, p.id, m.id, p.institution_id, p.code_projet,
+           'Une mise à jour du projet « ' || p.nom || ' »', '/suivi/' || m.id
+      FROM mises_a_jour m JOIN projets p ON p.id = m.projet_id
+     WHERE m.statut = 'en_attente_entite' AND m.date_soumission IS NOT NULL
+    UNION ALL
+    SELECT 'maj', m.id, 'dso', COALESCE(m.date_validation_entite, m.date_soumission)::date, p.id, m.id,
+           p.institution_id, p.code_projet, 'Une mise à jour du projet « ' || p.nom || ' »', '/suivi/' || m.id
+      FROM mises_a_jour m JOIN projets p ON p.id = m.projet_id
+     WHERE m.statut = 'en_attente_dso'
+  ),
+  delais AS (
+    SELECT e.*, CASE e.etape WHEN 'entite' THEN $1::int ELSE $2::int END AS delai
+      FROM etapes e WHERE e.debut IS NOT NULL
+  )
+  -- Relance de qui doit agir : validateurs actifs de l'entité, ou DSO.
+  SELECT 'RETARD'::type_notification AS type,
+         'retard:' || d.objet || ':' || d.ref || ':' || d.etape || ':' || to_char(d.debut, 'YYYY-MM-DD') AS cle,
+         u.id AS destinataire_id, d.projet_id, d.mise_a_jour_id,
+         'Validation en retard — ' || d.code_projet AS titre,
+         d.sujet || ' attend la validation ' || CASE d.etape WHEN 'entite' THEN 'de l''entité' ELSE 'du DSO' END
+           || ' depuis le ' || to_char(d.debut, 'DD/MM/YYYY') || ' : le délai cible de ' || d.delai || ' jours est dépassé.' AS message,
+         d.lien
+    FROM delais d
+    JOIN utilisateurs u ON u.actif AND (
+           (d.etape = 'entite' AND u.role = 'validateur' AND u.institution_id = d.institution_id)
+        OR (d.etape = 'dso' AND u.role = 'dso'))
+   WHERE d.debut + d.delai < CURRENT_DATE
+  UNION ALL
+  -- Escalade au niveau supérieur : entité → DSO, DSO → DG.
+  SELECT 'ESCALADE'::type_notification,
+         'escalade:' || d.objet || ':' || d.ref || ':' || d.etape || ':' || to_char(d.debut, 'YYYY-MM-DD'),
+         u.id, d.projet_id, d.mise_a_jour_id,
+         'Escalade : validation en retard — ' || d.code_projet,
+         d.sujet || ' attend la validation ' || CASE d.etape WHEN 'entite' THEN 'de l''entité' ELSE 'du DSO' END
+           || ' depuis le ' || to_char(d.debut, 'DD/MM/YYYY') || ', au-delà du délai cible (' || d.delai
+           || ' jours) et du délai d''escalade (' || $3::int || ' jours). Merci de relancer '
+           || CASE d.etape WHEN 'entite' THEN 'l''entité' ELSE 'le DSO' END || '.',
+         d.lien
+    FROM delais d
+    JOIN utilisateurs u ON u.actif AND u.role = CASE d.etape WHEN 'entite' THEN 'dso'::role_utilisateur ELSE 'dg'::role_utilisateur END
+   WHERE d.debut + d.delai + $3::int < CURRENT_DATE
+  UNION ALL
+  -- Instruction de NNO : escalade au DG (la relance au DSO est NNO_EN_RETARD).
+  SELECT 'ESCALADE'::type_notification,
+         'escalade:nno:' || n.id || ':' || to_char(n.echeance, 'YYYY-MM-DD'),
+         u.id, p.id, NULL::uuid,
+         'Escalade : demande de NNO en retard — ' || n.numero,
+         'La demande de NNO ' || n.numero || ' (projet ' || p.code_projet || ') n''est pas instruite : l''échéance du '
+           || to_char(n.echeance, 'DD/MM/YYYY') || ' est dépassée de plus de ' || $3::int || ' jours. Merci de relancer le DSO.',
+         '/nno/' || n.id
+    FROM demandes_nno n
+    JOIN projets p ON p.id = n.projet_id
+    JOIN utilisateurs u ON u.actif AND u.role = 'dg'
+   WHERE n.statut IN ('soumise', 'en_instruction') AND n.echeance + $3::int < CURRENT_DATE`;
+
+// Aligne les alertes RETARD / ESCALADE sur l'état réel des dossiers (idempotent).
+export async function synchroniserRetards(client: PoolClient): Promise<number> {
+  const p = [
+    await lireParametreEntier(client, 'delai_validation_entite_jours'),
+    await lireParametreEntier(client, 'delai_validation_dso_jours'),
+    await lireParametreEntier(client, 'delai_escalade_jours'),
+  ];
+  await client.query(
+    `DELETE FROM notifications n
+      WHERE n.type IN ('RETARD', 'ESCALADE')
+        AND NOT EXISTS (SELECT 1 FROM (${SQL_RETARDS_ATTENDUS}) a
+                         WHERE a.cle = n.cle AND a.destinataire_id = n.destinataire_id)`,
+    p,
+  );
+  const ins = await client.query(
+    `INSERT INTO notifications (destinataire_id, type, cle, titre, message, lien, projet_id, mise_a_jour_id)
+     SELECT a.destinataire_id, a.type, a.cle, a.titre, a.message, a.lien, a.projet_id, a.mise_a_jour_id
+       FROM (${SQL_RETARDS_ATTENDUS}) a
+     ON CONFLICT (destinataire_id, cle) DO NOTHING`,
+    p,
+  );
+  return ins.rowCount ?? 0;
 }
 
 // Balayage complet (planificateur / déclenchement manuel).

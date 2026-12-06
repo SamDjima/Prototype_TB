@@ -24,6 +24,8 @@ const ICONES: Record<string, { nom: NomIcone; fg: string; bg: string }> = {
   PROJET_DORMANT: { nom: 'lune', fg: '#B42318', bg: '#FEE4E2' },
   DECISION: { nom: 'envoyer', fg: '#067647', bg: '#DCFAE6' },
   NNO_EN_RETARD: { nom: 'nno', fg: '#B42318', bg: '#FEE4E2' },
+  RETARD: { nom: 'sablier', fg: '#B54708', bg: '#FEF0C7' },     // lot F : délai cible dépassé
+  ESCALADE: { nom: 'alerte', fg: '#B42318', bg: '#FEE4E2' },    // lot F : escalade au niveau supérieur
 };
 
 // La rangée « Notifications » ouvre un panneau latéral ; chaque entrée est cliquable et

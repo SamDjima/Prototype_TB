@@ -18,6 +18,13 @@ import { langueCourante, t } from './index';
 type Modele = [RegExp, (m: RegExpMatchArray) => string];
 
 const MODELES: Modele[] = [
+  // Lot F : retards et escalades (backend/src/notifications.ts, SQL_RETARDS_ATTENDUS).
+  [/^(Le projet|Une mise à jour du projet) « (.+) » attend la validation (de l'entité|du DSO) depuis le (.+) : le délai cible de (\d+) jours est dépassé\.$/s,
+    (m) => `${m[1] === 'Le projet' ? 'Project' : 'An update of project'} “${m[2]}” has been awaiting ${m[3] === 'du DSO' ? 'the DSO' : "the entity"}'s validation since ${m[4]}: the target time of ${m[5]} days is exceeded.`],
+  [/^(Le projet|Une mise à jour du projet) « (.+) » attend la validation (de l'entité|du DSO) depuis le (.+), au-delà du délai cible \((\d+) jours\) et du délai d'escalade \((\d+) jours\)\. Merci de relancer (l'entité|le DSO)\.$/s,
+    (m) => `${m[1] === 'Le projet' ? 'Project' : 'An update of project'} “${m[2]}” has been awaiting ${m[3] === 'du DSO' ? 'the DSO' : "the entity"}'s validation since ${m[4]}, beyond the target time (${m[5]} days) and the escalation time (${m[6]} days). Please follow up with ${m[7] === 'le DSO' ? 'the DSO' : 'the entity'}.`],
+  [/^La demande de NNO (\S+) \(projet (\S+)\) n'est pas instruite : l'échéance du (.+) est dépassée de plus de (\d+) jours\. Merci de relancer le DSO\.$/s,
+    (m) => `NNO request ${m[1]} (project ${m[2]}) has not been reviewed: the ${m[3]} deadline is exceeded by more than ${m[4]} days. Please follow up with the DSO.`],
   [/^Le projet « (.+) » a été soumis par votre entité et attend une validation\. Tous les validateurs de l'entité sont notifiés : le premier qui agit traite le dossier\.$/s,
     (m) => `Project “${m[1]}” was submitted by your entity and awaits validation. All of the entity's validators are notified: the first to act handles the file.`],
   [/^Le projet « (.+) » attend une action du DSO \((.+?)(, sans validation entité)?\)\.$/s,

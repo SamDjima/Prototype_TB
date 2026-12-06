@@ -668,7 +668,10 @@ async function seed(): Promise<void> {
     await client.query(
       `INSERT INTO parametres (cle, valeur, libelle) VALUES
          ('nno_delai_instruction_jours', '15', 'Délai cible d''instruction d''une demande de NNO par le DSO (jours)'),
-         ('nno_delai_signature_jours', '7', 'Délai cible de signature d''une lettre de NNO par le DG (jours)')`,
+         ('nno_delai_signature_jours', '7', 'Délai cible de signature d''une lettre de NNO par le DG (jours)'),
+         ('delai_validation_entite_jours', '15', 'Délai cible de validation par l''entité (jours)'),
+         ('delai_validation_dso_jours', '15', 'Délai cible de validation par le DSO (jours)'),
+         ('delai_escalade_jours', '7', 'Délai supplémentaire avant escalade au niveau supérieur (jours)')`,
     );
     const DELAI_NNO = 15;
     const numeroNno: Record<string, number> = {};  // numérotation annuelle NNO-AAAA-NNN

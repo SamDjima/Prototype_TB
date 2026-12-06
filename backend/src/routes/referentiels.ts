@@ -5,6 +5,7 @@ import { authenticate, requirePermission } from '../middleware/auth.js';
 import { journaliser } from '../audit.js';
 import { avecTransaction } from '../transaction.js';
 import { PARAMETRES_CONNUS, type CleParametre } from '../parametres.js';
+import { synchroniserRetards } from '../notifications.js';
 
 export const referentielsRouter = Router();
 
@@ -315,6 +316,8 @@ referentielsRouter.put('/parametres/:cle', authenticate, requirePermission(PERM)
       table: 'parametres', enregistrementId: null, action: 'MODIFICATION', utilisateurId: acteur.id,
       details: { cle, avant: avant.rows[0]?.valeur ?? null, apres: String(v.data) },
     });
+    // Un délai modifié s'applique aussitôt aux retards et escalades (lot F).
+    if (cle.startsWith('delai_')) await synchroniserRetards(client);
     res.json({ item: rows[0] });
   }, 'paramètres');
 });

@@ -2,7 +2,7 @@ import { api } from './client';
 
 export interface Notification {
   id: string;
-  type: 'VALIDATION_REQUISE' | 'DEMANDE_ACTUALISATION' | 'PROJET_DORMANT' | 'DECISION';
+  type: 'VALIDATION_REQUISE' | 'DEMANDE_ACTUALISATION' | 'PROJET_DORMANT' | 'DECISION' | 'NNO_EN_RETARD' | 'RETARD' | 'ESCALADE';
   titre: string;
   message: string;
   lien: string | null;
