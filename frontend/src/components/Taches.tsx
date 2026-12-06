@@ -36,6 +36,7 @@ export function TachesProvider({ children }: { children: ReactNode }) {
   const statsAdmin = can('admin:dashboard');
   const gereNno = can('nno:manage');
   const demandeNno = can('nno:request');
+  const signeNno = can('nno:sign');   // DG : lettres à signer
   const role = user?.role;
 
   const [taches, setTaches] = useState<Tache[]>([]);
@@ -49,7 +50,7 @@ export function TachesProvider({ children }: { children: ReactNode }) {
       projetsApi.aTraiter().catch(() => []),
       suiviApi.aTraiter().catch(() => []),
       statsAdmin ? adminApi.stats().catch(() => null) : Promise.resolve(null),
-      gereNno || demandeNno ? nnoApi.liste().catch(() => []) : Promise.resolve([]),
+      gereNno || demandeNno || signeNno ? nnoApi.liste().catch(() => []) : Promise.resolve([]),
       // Le jeu de données (projets dormants / en retard) est plus lourd : rechargé moins souvent.
       lectureDash && (complet || !dataset.current) ? projetsApi.dataset().catch(() => null) : Promise.resolve(dataset.current),
     ]);
@@ -97,6 +98,28 @@ export function TachesProvider({ children }: { children: ReactNode }) {
           meta: t('Échéance {date}', { date: formatDate(d.echeance) }) + (d.en_retard ? t(' · en retard') : ''), alerte: d.en_retard,
         })),
       });
+      const signees = demandes.filter((d) => d.statut === 'signee');
+      if (signees.length) tx.push({
+        cle: 'nnoSignees', ton: 'attention', icone: 'nno', nombre: signees.length, lien: '/nno', action: t('Ouvrir les demandes'),
+        titre: t('Lettres de NNO signées à intégrer'), sousTitre: t('Téléversez la lettre signée et scannée'),
+        elements: signees.map((d) => ({
+          id: d.id, code: d.numero, nom: `${d.code_projet} — ${d.projet_nom}`, lien: `/nno/${d.id}`,
+          meta: d.signe_le ? t('Signée le {date}', { date: formatDate(d.signe_le) }) : undefined,
+        })),
+      });
+    }
+    if (signeNno) {
+      const aSigner = demandes.filter((d) => d.statut === 'a_signer');
+      const retard = aSigner.filter((d) => d.en_retard).length;
+      if (aSigner.length) tx.push({
+        cle: 'nnoSignature', ton: retard ? 'critique' : 'attention', icone: 'nno', nombre: aSigner.length, lien: '/nno', action: t('Ouvrir les demandes'),
+        titre: t('Lettres de NNO à signer'), sousTitre: retard ? t("Dont {retard} en retard sur l'échéance", { retard }) : t('Préparées par le DSO'),
+        elements: aSigner.map((d) => ({
+          id: d.id, code: d.numero, nom: `${d.code_projet} — ${d.projet_nom}`, lien: `/nno/${d.id}`,
+          meta: (d.echeance_signature ? t('Échéance {date}', { date: formatDate(d.echeance_signature) }) : '') + (d.en_retard ? t(' · en retard') : ''),
+          alerte: d.en_retard,
+        })),
+      });
     }
     if (demandeNno && !gereNno) {
       const complements = demandes.filter((d) => d.statut === 'complement_demande');
@@ -130,7 +153,7 @@ export function TachesProvider({ children }: { children: ReactNode }) {
     const poids: Record<Ton, number> = { critique: 0, attention: 1, info: 2 };
     setTaches(tx.sort((a, b) => poids[a.ton] - poids[b.ton]));
     dernier.current = Date.now();
-  }, [lectureDash, statsAdmin, gereNno, demandeNno, role]);
+  }, [lectureDash, statsAdmin, gereNno, demandeNno, signeNno, role]);
 
   // Chargement initial, puis rafraîchissement léger à chaque changement de page (au plus 1×/20 s).
   useEffect(() => {

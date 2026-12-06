@@ -87,6 +87,28 @@ const SQL_VALIDATIONS_ATTENDUES = `
     JOIN utilisateurs u ON u.role = 'dso' AND u.actif
    WHERE d.statut IN ('soumise', 'en_instruction')
   UNION ALL
+  -- Lettre soumise à la signature → DG (décision MOA du 06/12/2026)
+  SELECT 'nno:demande:' || d.id || ':signature', u.id, p.id, NULL::uuid,
+         'Lettre de NNO à signer — ' || d.numero,
+         'La lettre de non-objection de la demande ' || d.numero || ' (projet ' || p.code_projet
+           || ') attend la signature du DG, échéance le ' || to_char(d.echeance_signature, 'DD/MM/YYYY') || '.',
+         '/nno/' || d.id
+    FROM demandes_nno d
+    JOIN projets p ON p.id = d.projet_id
+    JOIN utilisateurs u ON u.role = 'dg' AND u.actif
+   WHERE d.statut = 'a_signer'
+  UNION ALL
+  -- Lettre signée par le DG → DSO, qui téléverse la lettre scannée
+  SELECT 'nno:demande:' || d.id || ':integration', u.id, p.id, NULL::uuid,
+         'Lettre de NNO signée à intégrer — ' || d.numero,
+         'La lettre de la demande ' || d.numero || ' (projet ' || p.code_projet
+           || ') est signée par le DG : téléversez la lettre signée pour accorder la NNO.',
+         '/nno/' || d.id
+    FROM demandes_nno d
+    JOIN projets p ON p.id = d.projet_id
+    JOIN utilisateurs u ON u.role = 'dso' AND u.actif
+   WHERE d.statut = 'signee'
+  UNION ALL
   -- Complément demandé → membres actifs de l'entité du projet
   SELECT 'nno:demande:' || d.id || ':complement', u.id, p.id, NULL::uuid,
          'Complément demandé — ' || d.numero,
@@ -198,8 +220,9 @@ export async function alerterDormants(client: PoolClient): Promise<number> {
   return r.rowCount ?? 0;
 }
 
-// Demandes de NNO dont l'échéance d'instruction est dépassée → DSO (une fois par échéance :
-// une resoumission après complément ouvre une nouvelle échéance).
+// Demandes de NNO dont l'échéance d'instruction est dépassée → DSO ; lettres dont l'échéance de
+// signature est dépassée → DG et DSO. Une fois par échéance (une resoumission ouvre une
+// nouvelle échéance).
 export async function alerterRetardsNno(client: PoolClient): Promise<number> {
   const r = await client.query(
     `INSERT INTO notifications (destinataire_id, type, cle, titre, message, lien, projet_id)
@@ -215,7 +238,22 @@ export async function alerterRetardsNno(client: PoolClient): Promise<number> {
       WHERE d.statut IN ('soumise', 'en_instruction') AND d.echeance < CURRENT_DATE
      ON CONFLICT (destinataire_id, cle) DO NOTHING`,
   );
-  return r.rowCount ?? 0;
+  // Signature en retard → DG et DSO (une fois par échéance de signature).
+  const s = await client.query(
+    `INSERT INTO notifications (destinataire_id, type, cle, titre, message, lien, projet_id)
+     SELECT u.id, 'NNO_EN_RETARD',
+            'nno:retard-signature:' || d.id || ':' || to_char(d.echeance_signature, 'YYYY-MM-DD'),
+            'Signature de NNO en retard — ' || d.numero,
+            'La signature de la lettre de la demande ' || d.numero || ' (projet ' || p.code_projet
+              || ') devait intervenir le ' || to_char(d.echeance_signature, 'DD/MM/YYYY') || '.',
+            '/nno/' || d.id, p.id
+       FROM demandes_nno d
+       JOIN projets p ON p.id = d.projet_id
+       JOIN utilisateurs u ON u.role IN ('dg', 'dso') AND u.actif
+      WHERE d.statut = 'a_signer' AND d.echeance_signature < CURRENT_DATE
+     ON CONFLICT (destinataire_id, cle) DO NOTHING`,
+  );
+  return (r.rowCount ?? 0) + (s.rowCount ?? 0);
 }
 
 // Balayage complet (planificateur / déclenchement manuel).

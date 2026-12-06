@@ -2,9 +2,11 @@
 // Jeux de données exportables (lot E).
 //
 // Chaque jeu renvoie un titre et des feuilles (colonnes + lignes, valeurs en français).
-// Le périmètre RBAC est celui de l'écran correspondant : perimetreProjets pour les
-// projets, brouillons visibles de leur seul auteur, etc. Les identifiants transmis par
-// l'interface (liste filtrée à l'écran) ne font que RESTREINDRE ce périmètre.
+// Le périmètre RBAC est celui de l'écran correspondant (perimetreProjets, brouillons visibles
+// de leur seul auteur…), avec une restriction de plus pour les membres d'entité : ils
+// n'exportent que les projets de LEUR entité, jamais ceux de la lecture sectorielle (décision
+// MOA du 06/12/2026). Les identifiants transmis par l'interface (liste filtrée à l'écran) ne
+// font que RESTREINDRE ce périmètre.
 // Requêtes paramétrées uniquement.
 // =============================================================================
 import type { PoolClient } from 'pg';
@@ -31,6 +33,14 @@ export interface JeuExport {
 
 type Ligne = Record<string, unknown>;
 type Ctx = { db: PoolClient; user: AuthUser; d: DemandeExport; L: LangueExport };
+
+// Périmètre d'export des projets : celui de la lecture, limité à son entité pour un membre.
+function perimetreExport(user: AuthUser, params: unknown[], a = 'p'): string {
+  const lecture = perimetreProjets(user, params, a);
+  if (hasPermission(user.role, 'registre:read:all') || !hasPermission(user.role, 'registre:read:own')) return lecture;
+  params.push(user.id);
+  return `(${lecture}) AND ${a}.institution_id = (SELECT institution_id FROM utilisateurs WHERE id = $${params.length}::uuid AND actif)`;
+}
 
 // Restriction facultative à une liste d'identifiants (liste filtrée de l'écran).
 function filtreIds(colonne: string, ids: string[] | undefined, params: unknown[]): string {
@@ -113,7 +123,7 @@ const SQL_PROJETS = `
 
 async function chargerProjets(c: Ctx, ids?: string[]): Promise<Ligne[]> {
   const params: unknown[] = [];
-  const where = [perimetreProjets(c.user, params), filtreIds('p.id', ids, params)];
+  const where = [perimetreExport(c.user, params), filtreIds('p.id', ids, params)];
   const { rows } = await c.db.query(`${SQL_PROJETS} WHERE ${where.join(' AND ')} ORDER BY p.code_projet`, params);
   return avecLibelles(
     rows.map((r) => ({ ...r, statut_registre: r.statut_registre === 'Brouillon' && r.soumis ? 'Brouillon soumis' : r.statut_registre })),
@@ -495,7 +505,7 @@ const avecLibellesMaj = (lignes: Ligne[], L: LangueExport): Ligne[] =>
 
 async function jeuMisesAJour(c: Ctx): Promise<JeuExport> {
   const params: unknown[] = [];
-  const where = [perimetreProjets(c.user, params)];
+  const where = [perimetreExport(c.user, params)];
   params.push(c.user.id);
   where.push(`(m.statut <> 'brouillon' OR m.auteur_id = $${params.length}::uuid)`);
   where.push(filtreIds('m.id', c.d.ids, params));
@@ -568,13 +578,25 @@ async function jeuEntites(c: Ctx): Promise<JeuExport> {
 const CONTACTS = ['email', 'telephone', 'referent_principal', 'point_focal'];
 
 // --- Demandes de NNO -----------------------------------------------------------------
+// DSO / Admin (nno:manage) et DG (nno:read) : toutes ; membres d'entité : celles de leur entité.
 async function jeuDemandesNno(c: Ctx): Promise<JeuExport> {
   const params: unknown[] = [];
+  let perimetre = 'FALSE';
+  if (hasPermission(c.user.role, 'nno:manage') || hasPermission(c.user.role, 'nno:read')) {
+    perimetre = 'TRUE';
+  } else if (hasPermission(c.user.role, 'nno:request')) {
+    params.push(c.user.id);
+    perimetre = `p.institution_id = (SELECT institution_id FROM utilisateurs WHERE id = $${params.length}::uuid AND actif)`;
+  }
   const { rows } = await c.db.query(
     `SELECT d.numero, p.code_projet, p.nom AS projet_nom, i.nom AS entite, d.objet,
             d.montant_demande::float8 AS montant_demande, d.entite_accreditee, d.statut,
             to_char(d.soumise_le, 'YYYY-MM-DD') AS soumise_le, to_char(d.echeance, 'YYYY-MM-DD') AS echeance,
-            (d.statut IN ('soumise', 'en_instruction') AND d.echeance < CURRENT_DATE) AS en_retard,
+            to_char(d.signature_demandee_le, 'YYYY-MM-DD') AS signature_demandee_le,
+            to_char(d.echeance_signature, 'YYYY-MM-DD') AS echeance_signature,
+            ((d.statut IN ('soumise', 'en_instruction') AND d.echeance < CURRENT_DATE)
+             OR (d.statut = 'a_signer' AND d.echeance_signature < CURRENT_DATE)) AS en_retard,
+            sig.prenom || ' ' || sig.nom AS signataire, to_char(d.signe_le, 'YYYY-MM-DD') AS signe_le,
             to_char(d.decide_le, 'YYYY-MM-DD') AS decide_le, d.motif,
             dem.prenom || ' ' || dem.nom AS demandeur, ins.prenom || ' ' || ins.nom AS instructeur
        FROM demandes_nno d
@@ -582,7 +604,8 @@ async function jeuDemandesNno(c: Ctx): Promise<JeuExport> {
        LEFT JOIN institutions i ON i.id = p.institution_id
        LEFT JOIN utilisateurs dem ON dem.id = d.demandeur_id
        LEFT JOIN utilisateurs ins ON ins.id = d.instruit_par
-      WHERE ${filtreIds('d.id', c.d.ids, params)}
+       LEFT JOIN utilisateurs sig ON sig.id = d.signe_par
+      WHERE ${perimetre} AND ${filtreIds('d.id', c.d.ids, params)}
       ORDER BY d.soumise_le DESC`,
     params,
   );
@@ -601,8 +624,12 @@ async function jeuDemandesNno(c: Ctx): Promise<JeuExport> {
           { cle: 'entite_accreditee', libelle: 'Entité accréditée', largeur: 28 },
           { cle: 'statut', libelle: 'Statut', traduire: true, largeur: 22 },
           { cle: 'soumise_le', libelle: 'Soumise le', type: 'date' },
-          { cle: 'echeance', libelle: 'Échéance', type: 'date' },
+          { cle: 'echeance', libelle: "Échéance d'instruction", type: 'date' },
+          { cle: 'signature_demandee_le', libelle: 'Soumise à la signature le', type: 'date' },
+          { cle: 'echeance_signature', libelle: 'Échéance de signature', type: 'date' },
           { cle: 'en_retard', libelle: 'En retard' },
+          { cle: 'signataire', libelle: 'Signée par', largeur: 24 },
+          { cle: 'signe_le', libelle: 'Signée le', type: 'date' },
           { cle: 'decide_le', libelle: 'Décidée le', type: 'date' },
           { cle: 'motif', libelle: 'Motif', largeur: 40 },
           { cle: 'demandeur', libelle: 'Demandeur', largeur: 24 },
@@ -717,15 +744,17 @@ async function jeuBilan(c: Ctx): Promise<JeuExport | null> {
 }
 
 // --- Registre des jeux ---------------------------------------------------------------
-// permission : droit supplémentaire exigé en plus de registre:export (même règle que l'écran).
+// permission : droit supplémentaire exigé en plus de registre:export. Entités : lecture globale
+// (Admin, DG, DSO) ; journal d'audit : Administrateur seul (décision MOA du 06/12/2026) ;
+// demandes de NNO : périmètre appliqué dans le jeu (toutes, ou celles de son entité).
 export const JEUX = {
   projets: { charger: jeuProjets, permission: null },
   tableau_de_bord: { charger: jeuTableauDeBord, permission: null },
   projet: { charger: jeuProjet, permission: null },
   mises_a_jour: { charger: jeuMisesAJour, permission: null },
-  entites: { charger: jeuEntites, permission: null },
-  demandes_nno: { charger: jeuDemandesNno, permission: 'nno:manage' },
-  audit: { charger: jeuAudit, permission: 'admin:dashboard' },
+  entites: { charger: jeuEntites, permission: 'registre:read:all' },
+  demandes_nno: { charger: jeuDemandesNno, permission: null },
+  audit: { charger: jeuAudit, permission: 'audit:export' },
   bilan: { charger: jeuBilan, permission: 'bilan:read' },
 } as const;
 

@@ -298,6 +298,8 @@ export interface KpiNno {
   nno_sans_demande: number;
   demandes_a_instruire: number;
   demandes_complement: number;
+  demandes_a_signer: number;     // lettres à la signature du DG
+  demandes_signees: number;      // signées, à intégrer par le DSO
   demandes_en_retard: number;
   delai_moyen_instruction_jours: number | null;
 }

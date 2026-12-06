@@ -22,6 +22,7 @@ import { avecTransaction } from '../transaction.js';
 import {
   SQL_FINANCEMENTS_JSON, SQL_LOCALISATIONS_JSON,
   controlerFinancements, controlerLocalisations, ecrireFinancements, ecrireLocalisations,
+  incoherencesFinancements, incoherencesLocalisations,
   ligneFinancementSchema, lireFinancements, localisationsSchema,
   type LigneFinancement, type Localisations,
 } from '../financement.js';
@@ -309,6 +310,25 @@ export function controlerProjet(d: DonneesProjet): string | null {
     return 'La date de fin prévisionnelle doit être postérieure à la date de début.';
   }
   return null;
+}
+
+// Toutes les incohérences d'un projet, avec la feuille concernée (import Excel, lot E).
+export function incoherencesProjet(
+  d: DonneesProjet, nomBailleur?: (id: number) => string,
+): { feuille: 'Projets' | 'Financements' | 'Provinces'; message: string }[] {
+  const out: { feuille: 'Projets' | 'Financements' | 'Provinces'; message: string }[] = [];
+  if (d.financements) {
+    for (const m of incoherencesFinancements(d.financements as LigneFinancement[], d.pipeline, nomBailleur)) {
+      out.push({ feuille: 'Financements', message: m });
+    }
+  }
+  if (d.localisations) {
+    for (const m of incoherencesLocalisations(d.localisations as Localisations)) out.push({ feuille: 'Provinces', message: m });
+  }
+  if (d.date_debut && d.date_fin_prevue && d.date_fin_prevue < d.date_debut) {
+    out.push({ feuille: 'Projets', message: 'La date de fin prévisionnelle doit être postérieure à la date de début.' });
+  }
+  return out;
 }
 
 async function controlerValidateurDesigne(client: PoolClient, id: string | null | undefined, institutionId: string): Promise<boolean> {
@@ -744,7 +764,7 @@ projetsRouter.delete('/:id', authenticate, requirePermission('projet:delete'), a
 // NNO — lettre du projet (lot C : l'entité DEMANDE la NNO via /api/nno ; seul le DSO
 // téléverse la lettre signée, en accordant la demande ou ici en secours).
 // =============================================================================
-// Lecture du PDF : DSO / Admin (nno:manage) ou membre de l'entité du projet (nno:request).
+// Lecture du PDF : DSO / Admin (nno:manage), DG (nno:read) ou membre de l'entité du projet (nno:request).
 // Écriture : DSO / Admin uniquement.
 async function accesNno(
   client: PoolClient,
@@ -760,6 +780,7 @@ async function accesNno(
   const projet = r.rows[0];
   if (!projet) return { code: 404, erreur: 'Projet introuvable.' };
   if (hasPermission(acteur.role, 'nno:manage')) return { projet };
+  if (!ecriture && hasPermission(acteur.role, 'nno:read')) return { projet };
   if (!ecriture && hasPermission(acteur.role, 'nno:request') && estMembreEntite(acteur, projet.institution_id)) {
     return { projet };
   }

@@ -101,8 +101,8 @@ export function perimetreProjets(user: Pick<AuthUser, 'id' | 'role'>, params: un
   return 'FALSE';
 }
 
-// Champs NNO internes : visibles du DSO, de l'Administrateur et des membres de
-// l'entité du projet (décision du 04/12/2026). L'état NNO (requise, fournie,
+// Champs NNO internes : visibles du DSO, de l'Administrateur, du DG (signataire, décision
+// du 06/12/2026) et des membres de l'entité du projet. L'état NNO (requise, fournie,
 // validée) reste visible de tous.
 export function masquerNnoInterne<T extends Record<string, unknown>>(
   projet: T,
@@ -110,7 +110,7 @@ export function masquerNnoInterne<T extends Record<string, unknown>>(
   membre: boolean,
 ): T {
   const out: Record<string, unknown> = { ...projet, nno_fournie: Boolean(projet.nno_fichier_pdf) };
-  if (!hasPermission(role, 'nno:manage') && !membre) {
+  if (!hasPermission(role, 'nno:manage') && !hasPermission(role, 'nno:read') && !membre) {
     delete out.nno_fichier_pdf;
     delete out.date_nno;
     delete out.nno_depose_par;

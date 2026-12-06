@@ -1,5 +1,7 @@
 // =============================================================================
 // Demandes de NNO (lot C, L7) — liste, détail / nouvelle demande, lettre imprimable.
+// Circuit (décision MOA du 06/12/2026) : entité → DSO (instruction, lettre) → signature du DG
+// (validation d'un clic, tracée) → le DSO téléverse la lettre signée et scannée → accordée.
 // Confort d'interface uniquement : le serveur re-vérifie chaque droit et chaque transition.
 // =============================================================================
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
@@ -28,8 +30,16 @@ const LIBELLE_ACTION: Record<string, string> = {
   'demander-complement': t('Complément demandé'),
   completer: t('Demande complétée'),
   refuser: t('Demande refusée'),
+  'soumettre-signature': t('Lettre soumise à la signature du DG'),
+  signer: t('Lettre signée par le DG'),
+  renvoyer: t('Lettre renvoyée au DSO par le DG'),
   accorder: t('NNO accordée'),
 };
+
+// Échéance en cours : instruction (DSO) ou signature (DG).
+const echeanceCourante = (d: DemandeNno) =>
+  d.statut === 'a_signer' ? d.echeance_signature
+    : d.statut === 'soumise' || d.statut === 'en_instruction' ? d.echeance : null;
 
 function Badge({ statut, retard }: { statut: StatutDemandeNno; retard?: boolean }) {
   const c = COULEUR_STATUT_NNO[statut];
@@ -57,22 +67,34 @@ export function NnoListePage() {
   if (!demandes) return <div style={S.vide}>{t('Chargement…')}</div>;
   const visibles = filtre === 'ouvertes' ? demandes.filter((d) => STATUTS_OUVERTS.includes(d.statut)) : demandes;
   const gere = can('nno:manage');
+  const signe = can('nno:sign');
+  const lecteurAnd = gere || can('nno:read'); // DSO, Admin, DG : toutes les demandes
   const compte = (f: (d: DemandeNno) => boolean) => demandes.filter(f).length;
 
   return (
     <div style={S.page}>
       <EnTetePage icone="nno" surtitre={t('Lettres de non-objection')} titre={t('Demandes de NNO')}
         sous={gere
-          ? t('Instruction des demandes de lettre de non-objection déposées par les entités.')
-          : t('Demandes de votre entité. Pour en déposer une, ouvrez la fiche du projet concerné.')}
-        actions={gere ? (
+          ? t('Instruction des demandes déposées par les entités, préparation des lettres et intégration après signature du DG.')
+          : signe
+            ? t('Toutes les demandes de NNO. Les lettres à signer figurent aussi dans « À traiter ».')
+            : t('Demandes de votre entité. Pour en déposer une, ouvrez la fiche du projet concerné.')}
+        actions={
           <BoutonExporter jeu="demandes_nno" titre={t('Demandes de NNO')} parametres={() => ({
             ids: visibles.map((d) => d.id),
             filtres: decrireFiltres([[t('Statut'), filtre === 'ouvertes' ? t('En cours') : t('Toutes')]]),
           })} />
-        ) : undefined} />
+        } />
       <div style={S.kpis}>
-        <Kpi label={gere ? t('À instruire') : t('En cours au DSO')} valeur={compte((d) => d.statut === 'soumise' || d.statut === 'en_instruction')} />
+        {lecteurAnd ? (
+          <>
+            <Kpi label={t('À instruire')} valeur={compte((d) => d.statut === 'soumise' || d.statut === 'en_instruction')} />
+            <Kpi label={t('À la signature du DG')} valeur={compte((d) => d.statut === 'a_signer')} couleur="#5B21B6" fond="#EDE9FE" icone="crayon" />
+            <Kpi label={t('Signées à intégrer')} valeur={compte((d) => d.statut === 'signee')} couleur="#3730A3" fond="#E0E7FF" icone="telecharger" />
+          </>
+        ) : (
+          <Kpi label={t('En cours à l’AND')} valeur={compte((d) => ['soumise', 'en_instruction', 'a_signer', 'signee'].includes(d.statut))} />
+        )}
         <Kpi label={t('Complément demandé')} valeur={compte((d) => d.statut === 'complement_demande')} couleur="#B54708" fond="#FEF0C7" icone="declarer" />
         <Kpi label={t('En retard')} valeur={compte((d) => d.en_retard)} couleur="#B42318" fond="#FEE4E2" icone="horloge" />
         <Kpi label={t('Accordées')} valeur={compte((d) => d.statut === 'accordee')} couleur="#067647" fond="#DCFAE6" icone="coche" />
@@ -100,7 +122,7 @@ export function NnoListePage() {
                   <td style={S.tdNum}>{formatMontant(d.montant_demande)}</td>
                   <td style={S.td}>{formatDate(d.soumise_le)}</td>
                   <td style={{ ...S.td, color: d.en_retard ? '#991B1B' : undefined, fontWeight: d.en_retard ? 700 : undefined }}>
-                    {STATUTS_OUVERTS.includes(d.statut) && d.statut !== 'complement_demande' ? formatDate(d.echeance) : '—'}
+                    {echeanceCourante(d) ? formatDate(echeanceCourante(d)!) : '—'}
                   </td>
                 </tr>
               ))}
@@ -237,12 +259,40 @@ function DetailDemande({ id }: { id: string }) {
     if (!r.ok || !r.motif) return;
     await agir(() => nnoApi.transition(id, action, r.motif), action === 'refuser' ? t('Demande refusée.') : t('Complément demandé à l’entité.'));
   }
+  async function soumettreSignature() {
+    const r = await toast.confirmer({
+      titre: t('Soumettre à la signature du DG'),
+      message: t('La lettre préparée est transmise au DG pour signature. Remettez-lui aussi l’exemplaire papier à signer.'),
+      labelConfirmer: t('Soumettre au DG'),
+    });
+    if (!r.ok) return;
+    await agir(() => nnoApi.transition(id, 'soumettre-signature'), t('Lettre soumise à la signature du DG.'));
+  }
+  async function signer() {
+    const r = await toast.confirmer({
+      titre: t('Signer la lettre de non-objection'),
+      message: t('Vous validez la lettre de non-objection : cette signature est enregistrée à votre nom dans le journal. Signez aussi l’exemplaire papier, que le DSO scannera et intégrera au registre.'),
+      labelConfirmer: t('Signer'),
+    });
+    if (!r.ok) return;
+    await agir(() => nnoApi.transition(id, 'signer'), t('Lettre signée : le DSO est notifié pour l’intégrer.'));
+  }
+  async function renvoyer() {
+    const r = await toast.confirmer({
+      titre: t('Renvoyer la lettre au DSO'),
+      message: t('La lettre n’est pas signée et revient au DSO pour correction.'),
+      champMotif: true, motifLabel: t('Motif (obligatoire, communiqué au DSO)'),
+      labelConfirmer: t('Renvoyer au DSO'),
+    });
+    if (!r.ok || !r.motif) return;
+    await agir(() => nnoApi.transition(id, 'renvoyer', r.motif), t('Lettre renvoyée au DSO.'));
+  }
   async function accorder(fichier?: File | null) {
     if (!fichier) return;
     const r = await toast.confirmer({
-      titre: t('Accorder la NNO'),
-      message: t('Téléverser « {name} » comme lettre signée ? La NNO du projet sera validée.', { name: fichier.name }),
-      labelConfirmer: t('Accorder'),
+      titre: t('Intégrer la lettre signée'),
+      message: t('Téléverser « {name} » comme lettre signée par le DG ? La NNO du projet sera validée et la lettre visible de l’entité.', { name: fichier.name }),
+      labelConfirmer: t('Intégrer et accorder'),
     });
     if (!r.ok) return;
     await agir(() => nnoApi.accorder(id, fichier), t('NNO accordée : lettre signée enregistrée.'));
@@ -265,6 +315,9 @@ function DetailDemande({ id }: { id: string }) {
           <b>{d.statut === 'refusee' ? t('Motif du refus') : t('Complément demandé par le DSO')} :</b> {d.motif}
         </div>
       )}
+      {d.motif && d.statut === 'en_instruction' && (
+        <div style={S.alerte}><b>{t('Lettre renvoyée par le DG')} :</b> {d.motif}</div>
+      )}
 
       <div style={S.card}>
         <div style={S.titre}>{t('Demande')}</div>
@@ -274,8 +327,12 @@ function DetailDemande({ id }: { id: string }) {
         <Ligne k={t('Bailleurs du projet')} v={bailleurs.map((b) => `${b.code}${b.principal ? ` (${t('principal')})` : ''}${b.nno_requise ? ' · NNO' : ''}`).join(', ') || '—'} />
         <Ligne k={t('Justification')} v={d.justification} />
         <Ligne k={t('Déposée le')} v={t('{date} par {nom}', { date: formatDate(d.soumise_le), nom: d.demandeur ?? '—' })} />
-        {ouverte && d.statut !== 'complement_demande' && <Ligne k={t('Échéance d’instruction')} v={formatDate(d.echeance)} />}
+        {(d.statut === 'soumise' || d.statut === 'en_instruction') && <Ligne k={t('Échéance d’instruction')} v={formatDate(d.echeance)} />}
         {d.instructeur && <Ligne k={t('Instruite par')} v={d.instructeur} />}
+        {d.statut === 'a_signer' && d.signature_demandee_le && (
+          <Ligne k={t('Soumise à la signature du DG')} v={t('{date} — échéance {echeance}', { date: formatDate(d.signature_demandee_le), echeance: d.echeance_signature ? formatDate(d.echeance_signature) : '—' })} />
+        )}
+        {d.signe_le && <Ligne k={t('Signée par le DG')} v={t('{date} par {nom}', { date: formatDate(d.signe_le), nom: d.signataire ?? '—' })} />}
         {d.decide_le && <Ligne k={t('Décision le')} v={formatDate(d.decide_le)} />}
         <div style={S.actions}>
           {d.a_piece_jointe && <button style={{ ...S.bouton, background: '#475467' }} onClick={() => nnoApi.ouvrirPiece(d.id).catch((e) => toast.erreur(msgErreur(e, t('Ouverture impossible.'))))}>{t('Dossier joint (PDF)')}</button>}
@@ -291,20 +348,47 @@ function DetailDemande({ id }: { id: string }) {
               <button disabled={enCours} style={{ ...S.bouton, background: '#0E7490' }} onClick={() => agir(() => nnoApi.transition(id, 'instruire'), t('Instruction ouverte.'))}>{t('Ouvrir l’instruction')}</button>
             )}
             {d.statut !== 'complement_demande' && (
+              <a href={`/nno/${d.id}/lettre`} target="_blank" rel="noopener" style={{ ...S.bouton, background: '#475467', textDecoration: 'none' }}>
+                {d.statut === 'soumise' || d.statut === 'en_instruction' ? t('Préparer la lettre (imprimable)') : t('Voir la lettre (imprimable)')}
+              </a>
+            )}
+            {(d.statut === 'soumise' || d.statut === 'en_instruction') && (
               <>
-                <a href={`/nno/${d.id}/lettre`} target="_blank" rel="noopener" style={{ ...S.bouton, background: '#475467', textDecoration: 'none' }}>{t('Préparer la lettre (imprimable)')}</a>
-                <label style={{ ...S.bouton, background: '#079455' }}>
-                  {t('Accorder — téléverser la lettre signée (PDF)')}
-                  <input type="file" accept="application/pdf" style={{ display: 'none' }} disabled={enCours}
-                    onChange={(e) => { accorder(e.target.files?.[0]); e.target.value = ''; }} />
-                </label>
+                <button disabled={enCours} style={{ ...S.bouton, background: '#6D28D9' }} onClick={soumettreSignature}>{t('Soumettre à la signature du DG')}</button>
                 <button disabled={enCours} style={{ ...S.bouton, background: '#DC6803' }} onClick={() => avecMotif('demander-complement')}>{t('Demander un complément')}</button>
               </>
             )}
-            <button disabled={enCours} style={{ ...S.bouton, background: '#D92D20' }} onClick={() => avecMotif('refuser')}>{t('Refuser')}</button>
+            {d.statut === 'signee' && (
+              <label style={{ ...S.bouton, background: '#079455' }}>
+                {t('Intégrer la lettre signée (PDF scanné)')}
+                <input type="file" accept="application/pdf" style={{ display: 'none' }} disabled={enCours}
+                  onChange={(e) => { accorder(e.target.files?.[0]); e.target.value = ''; }} />
+              </label>
+            )}
+            {['soumise', 'en_instruction', 'complement_demande'].includes(d.statut) && (
+              <button disabled={enCours} style={{ ...S.bouton, background: '#D92D20' }} onClick={() => avecMotif('refuser')}>{t('Refuser')}</button>
+            )}
           </div>
           <div style={S.petit}>
-            {t('Imprimez la lettre pré-remplie, faites-la signer, puis téléversez le PDF signé : la demande est accordée et la NNO du projet validée.')}
+            {d.statut === 'a_signer'
+              ? t('Lettre en attente de la signature du DG. Vous serez notifié dès qu’elle sera signée ou renvoyée.')
+              : d.statut === 'signee'
+                ? t('Le DG a signé la lettre : scannez l’exemplaire papier signé et téléversez-le. La demande est alors accordée, la NNO du projet validée et la lettre visible de l’entité.')
+                : t('Préparez la lettre pré-remplie, imprimez-la, puis soumettez-la à la signature du DG. Après sa signature, vous téléverserez la lettre signée et scannée.')}
+          </div>
+        </div>
+      )}
+
+      {droits.signer && (
+        <div style={S.card}>
+          <div style={S.titre}>{t('Signature (DG)')}</div>
+          <div style={S.actions}>
+            <a href={`/nno/${d.id}/lettre`} target="_blank" rel="noopener" style={{ ...S.bouton, background: '#475467', textDecoration: 'none' }}>{t('Voir la lettre (imprimable)')}</a>
+            <button disabled={enCours} style={{ ...S.bouton, background: '#079455' }} onClick={signer}>{t('Signer la lettre')}</button>
+            <button disabled={enCours} style={{ ...S.bouton, background: '#DC6803' }} onClick={renvoyer}>{t('Renvoyer au DSO')}</button>
+          </div>
+          <div style={S.petit}>
+            {t('Votre validation est enregistrée à votre nom dans le journal d’audit. Signez aussi l’exemplaire papier remis par le DSO, qui l’intégrera au registre.')}
           </div>
         </div>
       )}
@@ -370,7 +454,7 @@ export function NnoLettrePage() {
     <div style={S.fondLettre}>
       <style>{tFr('article p { margin: 0 0 12px; } @media print { .no-print { display: none !important; } body { background: #fff; } @page { size: A4; margin: 18mm; } }')}</style>
       <div className="no-print" style={S.barreLettre}>
-        <span>{tFr('Modèle pré-rempli à relire, imprimer, signer puis téléverser sur la demande')} {d.numero}.</span>
+        <span>{tFr('Modèle pré-rempli à relire, imprimer et soumettre à la signature du DG — demande')} {d.numero}.</span>
         <button style={{ ...S.bouton, background: '#0E7490' }} onClick={() => window.print()}>{tFr('Imprimer')}</button>
       </div>
       <article style={S.lettre}>
@@ -398,8 +482,10 @@ export function NnoLettrePage() {
           <p>{tFr('Nous vous prions d’agréer, Madame, Monsieur, l’expression de notre haute considération.')}</p>
         </div>
         <div style={{ marginTop: 56, marginLeft: '55%', fontSize: 13 }}>
-          {tFr('Pour l’Autorité Nationale Désignée')}<br /><br /><br /><br />
-          {tFr('Nom, fonction, signature et cachet')}
+          {tFr('Pour l’Autorité Nationale Désignée')}<br />
+          {data.signataire?.fonction ?? tFr('Le Directeur Général')}<br /><br /><br /><br />
+          <b>{data.signataire?.nom ?? tFr('Nom, fonction, signature et cachet')}</b>
+          {data.signataire && <><br /><span style={{ fontSize: 11, color: '#475467' }}>{tFr('Signature et cachet')}</span></>}
         </div>
       </article>
     </div>

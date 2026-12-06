@@ -1,13 +1,16 @@
 import { api } from './client';
 import { t } from '../i18n';
 
-// Demandes de NNO (lot C) — circuit entité → DSO ; les PDF ne sont jamais publics.
-export type StatutDemandeNno = 'soumise' | 'en_instruction' | 'complement_demande' | 'accordee' | 'refusee';
+// Demandes de NNO (lot C) — circuit entité → DSO → signature du DG → intégration par le DSO
+// (décision MOA du 06/12/2026) ; les PDF ne sont jamais publics.
+export type StatutDemandeNno = 'soumise' | 'en_instruction' | 'complement_demande' | 'a_signer' | 'signee' | 'accordee' | 'refusee';
 
 export const LIBELLE_STATUT_NNO: Record<StatutDemandeNno, string> = {
   soumise: t('Soumise'),
   en_instruction: t('En instruction'),
   complement_demande: t('Complément demandé'),
+  a_signer: t('À la signature du DG'),
+  signee: t('Signée — à intégrer'),
   accordee: t('Accordée'),
   refusee: t('Refusée'),
 };
@@ -15,10 +18,12 @@ export const COULEUR_STATUT_NNO: Record<StatutDemandeNno, { bg: string; fg: stri
   soumise: { bg: '#E0F2FE', fg: '#0E7490' },
   en_instruction: { bg: '#FEF9C3', fg: '#854D0E' },
   complement_demande: { bg: '#FFEDD5', fg: '#9A3412' },
+  a_signer: { bg: '#EDE9FE', fg: '#5B21B6' },
+  signee: { bg: '#E0E7FF', fg: '#3730A3' },
   accordee: { bg: '#DCFCE7', fg: '#067647' },
   refusee: { bg: '#FEE2E2', fg: '#991B1B' },
 };
-export const STATUTS_OUVERTS: StatutDemandeNno[] = ['soumise', 'en_instruction', 'complement_demande'];
+export const STATUTS_OUVERTS: StatutDemandeNno[] = ['soumise', 'en_instruction', 'complement_demande', 'a_signer', 'signee'];
 
 export interface DemandeNno {
   id: string;
@@ -31,6 +36,10 @@ export interface DemandeNno {
   motif: string | null;
   soumise_le: string;
   echeance: string;
+  echeance_signature: string | null;
+  signature_demandee_le: string | null;
+  signe_le: string | null;
+  signataire: string | null;
   decide_le: string | null;
   cree_le: string;
   en_retard: boolean;
@@ -62,7 +71,8 @@ export interface DetailNno {
   demande: DemandeNno;
   evenements: EvenementNno[];
   bailleurs: { code: string; nom: string; principal: boolean; montant_engage: number; nno_requise: boolean }[];
-  droits: { gerer: boolean; completer: boolean };
+  signataire: { nom: string; fonction: string | null } | null;
+  droits: { gerer: boolean; signer: boolean; completer: boolean };
 }
 
 export interface ChampsDemande {
@@ -72,7 +82,8 @@ export interface ChampsDemande {
   justification: string;
 }
 
-export type ActionNno = 'instruire' | 'demander-complement' | 'refuser' | 'completer';
+export type ActionNno = 'instruire' | 'demander-complement' | 'refuser' | 'completer'
+  | 'soumettre-signature' | 'signer' | 'renvoyer';
 
 const formulaire = (champs: Record<string, string | undefined>, fichier?: { nom: string; file: File | null }) => {
   const fd = new FormData();

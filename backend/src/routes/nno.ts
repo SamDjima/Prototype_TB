@@ -1,13 +1,20 @@
 // =============================================================================
-// Demandes de NNO — lot C (L7), décisions du 05/12/2026.
-//   soumise ──instruire──▶ en_instruction ──accorder (lettre signée)──▶ accordee
-//      │                        │  └──demander-complement (motif)──▶ complement_demande
-//      │                        │                                        └──completer──▶ soumise
-//      └────────────refuser (motif, depuis tout état ouvert)────────────▶ refusee
+// Demandes de NNO — lot C (L7), décisions du 05/12/2026 ; signature du DG : décision MOA du
+// 06/12/2026 (validation d'un clic tracée, lettre signée sur papier puis scannée par le DSO).
+//   soumise ─instruire─▶ en_instruction ─soumettre-signature─▶ a_signer ─signer (DG)─▶ signee
+//                          ▲      │                                │                    │
+//                          └──────┼──────renvoyer (DG, motif)──────┘      accorder (DSO, lettre scannée)
+//                                 └─demander-complement (motif)─▶ complement_demande    ▼
+//                                                     completer ─▶ soumise           accordee
+//   refuser (DSO, motif) depuis soumise, en_instruction ou complement_demande ─▶ refusee
 // • L'entité (nno:request, membre de l'entité du projet) dépose et complète la demande.
-// • Le DSO (nno:manage) instruit, demande un complément, accorde ou refuse.
-// • Accorder = téléverser la lettre signée : la NNO du projet est alors validée.
-// • Une seule demande ouverte par projet ; échéance = (re)soumission + délai paramétré.
+// • Le DSO (nno:manage) instruit, demande un complément, prépare la lettre, la soumet à la
+//   signature du DG, intègre la lettre signée (accorder) ou refuse.
+// • Le DG (nno:sign) signe ou renvoie au DSO avec un motif ; il lit toutes les demandes (nno:read).
+// • Accorder = téléverser la lettre signée APRÈS la signature du DG : la NNO du projet est
+//   validée et l'entité peut alors ouvrir la lettre.
+// • Une seule demande ouverte par projet. Deux échéances, chacune avec son délai paramétré :
+//   instruction (DSO) et signature (DG), pour que chaque retard soit imputable.
 // • Les PDF (dossier joint, lettre) ne sont jamais servis statiquement.
 // =============================================================================
 import { Router, type RequestHandler } from 'express';
@@ -28,8 +35,8 @@ import { lireParametreEntier } from '../parametres.js';
 
 export const nnoRouter = Router();
 
-type StatutDemande = 'soumise' | 'en_instruction' | 'complement_demande' | 'accordee' | 'refusee';
-const OUVERTS: StatutDemande[] = ['soumise', 'en_instruction', 'complement_demande'];
+type StatutDemande = 'soumise' | 'en_instruction' | 'complement_demande' | 'a_signer' | 'signee' | 'accordee' | 'refusee';
+const OUVERTS: StatutDemande[] = ['soumise', 'en_instruction', 'complement_demande', 'a_signer', 'signee'];
 
 // Erreurs de multer (type, taille) renvoyées en 400 lisible.
 const gererUpload = (mw: RequestHandler): RequestHandler => (req, res, next) =>
@@ -42,6 +49,9 @@ const gererUpload = (mw: RequestHandler): RequestHandler => (req, res, next) =>
   });
 
 const peutGerer = (a: ActeurDb) => hasPermission(a.role, 'nno:manage');
+// Lecture de toutes les demandes : DSO / Admin, et DG (nno:read, sans action hors signature).
+const peutLire = (a: ActeurDb) => peutGerer(a) || hasPermission(a.role, 'nno:read');
+const peutSigner = (a: ActeurDb) => hasPermission(a.role, 'nno:sign');
 const estDemandeur = (a: ActeurDb, institutionId: string | null) =>
   hasPermission(a.role, 'nno:request') && estMembreEntite(a, institutionId);
 
@@ -50,17 +60,28 @@ const SQL_DEMANDE = `
   SELECT d.id, d.numero, d.statut, d.objet, d.montant_demande::float8 AS montant_demande,
          d.entite_accreditee, d.justification, d.motif,
          d.soumise_le, to_char(d.echeance, 'YYYY-MM-DD') AS echeance, d.decide_le, d.cree_le,
-         (d.statut IN ('soumise', 'en_instruction') AND d.echeance < CURRENT_DATE) AS en_retard,
+         to_char(d.echeance_signature, 'YYYY-MM-DD') AS echeance_signature,
+         d.signature_demandee_le, d.signe_le,
+         ((d.statut IN ('soumise', 'en_instruction') AND d.echeance < CURRENT_DATE)
+          OR (d.statut = 'a_signer' AND d.echeance_signature < CURRENT_DATE)) AS en_retard,
          (d.piece_jointe_pdf IS NOT NULL) AS a_piece_jointe, (d.lettre_pdf IS NOT NULL) AS a_lettre,
          p.id AS projet_id, p.code_projet, p.nom AS projet_nom, p.statut_registre, p.institution_id,
          p.montant_engage::float8 AS projet_montant_engage, p.nno_validee,
          i.nom AS entite,
-         dem.prenom || ' ' || dem.nom AS demandeur, ins.prenom || ' ' || ins.nom AS instructeur
+         dem.prenom || ' ' || dem.nom AS demandeur, ins.prenom || ' ' || ins.nom AS instructeur,
+         sig.prenom || ' ' || sig.nom AS signataire
     FROM demandes_nno d
     JOIN projets p ON p.id = d.projet_id
     LEFT JOIN institutions i ON i.id = p.institution_id
     LEFT JOIN utilisateurs dem ON dem.id = d.demandeur_id
-    LEFT JOIN utilisateurs ins ON ins.id = d.instruit_par`;
+    LEFT JOIN utilisateurs ins ON ins.id = d.instruit_par
+    LEFT JOIN utilisateurs sig ON sig.id = d.signe_par`;
+
+// Le renvoi du DG au DSO (motif) est un échange interne à l'AND : l'entité voit l'étape,
+// pas le motif.
+type DemandeLue = Record<string, unknown> & { statut: StatutDemande; motif: string | null };
+const masquerInterne = <T extends DemandeLue>(d: T): T =>
+  (['en_instruction', 'a_signer', 'signee'].includes(d.statut) ? { ...d, motif: null } : d);
 
 async function lireDemande(db: Pick<PoolClient, 'query'>, id: string) {
   const { rows } = await db.query(`${SQL_DEMANDE} WHERE d.id = $1`, [id]);
@@ -83,7 +104,7 @@ async function ajouterEvenement(
 const texteOptionnel = (max: number) =>
   z.string().trim().max(max).optional().transform((v) => (v ? v : null));
 
-// --- GET /api/nno — demandes visibles (DSO / Admin : toutes ; entité : les siennes) ---------
+// --- GET /api/nno — demandes visibles (DSO / Admin / DG : toutes ; entité : les siennes) ----
 nnoRouter.get('/', authenticate, async (req, res) => {
   const client = await pool.connect();
   try {
@@ -94,7 +115,7 @@ nnoRouter.get('/', authenticate, async (req, res) => {
     }
     const params: unknown[] = [];
     const conds: string[] = [];
-    if (!peutGerer(acteur)) {
+    if (!peutLire(acteur)) {
       if (!hasPermission(acteur.role, 'nno:request') || !acteur.institution_id) {
         res.status(403).json({ error: 'Accès aux demandes de NNO non autorisé.' });
         return;
@@ -116,7 +137,7 @@ nnoRouter.get('/', authenticate, async (req, res) => {
        ORDER BY (d.statut IN ('soumise', 'en_instruction', 'complement_demande')) DESC, d.soumise_le DESC`,
       params,
     );
-    res.json({ demandes: rows });
+    res.json({ demandes: peutLire(acteur) ? rows : rows.map(masquerInterne) });
   } finally {
     client.release();
   }
@@ -136,11 +157,11 @@ nnoRouter.get('/:id', authenticate, async (req, res) => {
       return;
     }
     const demande = await lireDemande(client, String(req.params.id));
-    if (!demande || !(peutGerer(acteur) || estDemandeur(acteur, demande.institution_id))) {
+    if (!demande || !(peutLire(acteur) || estDemandeur(acteur, demande.institution_id))) {
       res.status(404).json({ error: 'Demande introuvable.' });
       return;
     }
-    const [evenements, bailleurs] = await Promise.all([
+    const [evenements, bailleurs, signataire] = await Promise.all([
       client.query(
         `SELECT e.id, e.action, e.de_statut, e.vers_statut, e.commentaire, e.le, u.prenom || ' ' || u.nom AS acteur
            FROM demandes_nno_evenements e LEFT JOIN utilisateurs u ON u.id = e.acteur_id
@@ -153,13 +174,28 @@ nnoRouter.get('/:id', authenticate, async (req, res) => {
           WHERE f.projet_id = $1 ORDER BY f.principal DESC, b.code`,
         [demande.projet_id],
       ),
+      // Bloc de signature de la lettre : le DG qui a signé, à défaut le DG en fonction.
+      client.query(
+        `SELECT u.prenom || ' ' || u.nom AS nom, u.fonction
+           FROM utilisateurs u
+          WHERE u.id = (SELECT signe_par FROM demandes_nno WHERE id = $1)
+             OR (u.role = 'dg' AND u.actif
+                 AND (SELECT signe_par FROM demandes_nno WHERE id = $1) IS NULL)
+          ORDER BY u.cree_le
+          LIMIT 1`,
+        [demande.id],
+      ),
     ]);
+    const interne = peutLire(acteur);
     res.json({
-      demande,
-      evenements: evenements.rows,
+      demande: interne ? demande : masquerInterne(demande),
+      evenements: interne ? evenements.rows
+        : evenements.rows.map((e) => (e.action === 'renvoyer' ? { ...e, commentaire: null } : e)),
       bailleurs: bailleurs.rows,
+      signataire: signataire.rows[0] ?? null,
       droits: {
         gerer: peutGerer(acteur),
+        signer: peutSigner(acteur) && demande.statut === 'a_signer',
         completer: estDemandeur(acteur, demande.institution_id) && demande.statut === 'complement_demande',
       },
     });
@@ -239,24 +275,33 @@ nnoRouter.post('/', authenticate, gererUpload(uploadNno.single('piece')), async 
   }
 });
 
-// --- POST /api/nno/:id/transition — instruire, demander un complément, refuser, compléter ---
+// --- POST /api/nno/:id/transition — instruire, demander un complément, refuser, compléter,
+//     soumettre à la signature (DSO), signer ou renvoyer au DSO (DG) ----------------------
+type ActionTransition = 'instruire' | 'demander-complement' | 'refuser' | 'completer'
+  | 'soumettre-signature' | 'signer' | 'renvoyer';
 const transitionSchema = z.object({
-  action: z.enum(['instruire', 'demander-complement', 'refuser', 'completer']),
+  action: z.enum(['instruire', 'demander-complement', 'refuser', 'completer', 'soumettre-signature', 'signer', 'renvoyer']),
   motif: z.string().trim().max(2000).optional(),
   objet: z.string().trim().min(5).max(300).optional(),
   montant_demande: z.coerce.number().nonnegative().max(1e12).optional(),
   entite_accreditee: texteOptionnel(200),
   justification: z.string().trim().min(10).max(5000).optional(),
 });
-const DEPUIS: Record<string, StatutDemande[]> = {
+const DEPUIS: Record<ActionTransition, StatutDemande[]> = {
   instruire: ['soumise'],
   'demander-complement': ['soumise', 'en_instruction'],
   refuser: ['soumise', 'en_instruction', 'complement_demande'],
   completer: ['complement_demande'],
+  'soumettre-signature': ['soumise', 'en_instruction'],
+  signer: ['a_signer'],
+  renvoyer: ['a_signer'],
 };
-const VERS: Record<string, StatutDemande> = {
+const VERS: Record<ActionTransition, StatutDemande> = {
   instruire: 'en_instruction', 'demander-complement': 'complement_demande', refuser: 'refusee', completer: 'soumise',
+  'soumettre-signature': 'a_signer', signer: 'signee', renvoyer: 'en_instruction',
 };
+const ACTIONS_DG: ActionTransition[] = ['signer', 'renvoyer'];
+const AVEC_MOTIF: ActionTransition[] = ['demander-complement', 'refuser', 'renvoyer'];
 
 nnoRouter.post('/:id/transition', authenticate, gererUpload(uploadNno.single('piece')), async (req, res) => {
   const fichier = req.file;
@@ -279,19 +324,22 @@ nnoRouter.post('/:id/transition', authenticate, gererUpload(uploadNno.single('pi
         [req.params.id],
       );
       const d = cur.rows[0];
-      if (!d || !(peutGerer(acteur) || estDemandeur(acteur, d.institution_id))) {
+      if (!d || !(peutLire(acteur) || estDemandeur(acteur, d.institution_id))) {
         throw new ErreurMetier(404, 'Demande introuvable.');
       }
-      if (t.action === 'completer' ? !estDemandeur(acteur, d.institution_id) : !peutGerer(acteur)) {
+      const autorise = t.action === 'completer' ? estDemandeur(acteur, d.institution_id)
+        : ACTIONS_DG.includes(t.action) ? peutSigner(acteur)
+          : peutGerer(acteur);
+      if (!autorise) {
         throw new ErreurMetier(403, t.action === 'completer'
           ? 'Seuls les membres de l’entité du projet complètent la demande.'
-          : 'Action réservée au DSO.');
+          : ACTIONS_DG.includes(t.action) ? 'Seul le DG signe la lettre de non-objection.' : 'Action réservée au DSO.');
       }
       if (!DEPUIS[t.action].includes(d.statut)) {
         throw new ErreurMetier(409, `Action impossible : la demande est « ${d.statut} ».`);
       }
       const motif = t.motif ?? '';
-      if ((t.action === 'demander-complement' || t.action === 'refuser') && motif.length < MOTIF_MIN) {
+      if (AVEC_MOTIF.includes(t.action) && motif.length < MOTIF_MIN) {
         throw new ErreurMetier(400, `Un motif (${MOTIF_MIN} caractères minimum) est obligatoire.`);
       }
       const vers = VERS[t.action];
@@ -305,6 +353,25 @@ nnoRouter.post('/:id/transition', authenticate, gererUpload(uploadNno.single('pi
         await client.query(
           `UPDATE demandes_nno SET statut = 'complement_demande', motif = $1, instruit_par = $2, maj_le = now() WHERE id = $3`,
           [motif, acteur.id, d.id],
+        );
+      } else if (t.action === 'soumettre-signature') {
+        const delai = await lireParametreEntier(client, 'nno_delai_signature_jours');
+        await client.query(
+          `UPDATE demandes_nno
+              SET statut = 'a_signer', motif = NULL, instruit_par = $1, signature_demandee_le = now(),
+                  echeance_signature = CURRENT_DATE + $2::int, maj_le = now()
+            WHERE id = $3`,
+          [acteur.id, delai, d.id],
+        );
+      } else if (t.action === 'signer') {
+        await client.query(
+          `UPDATE demandes_nno SET statut = 'signee', signe_par = $1, signe_le = now(), maj_le = now() WHERE id = $2`,
+          [acteur.id, d.id],
+        );
+      } else if (t.action === 'renvoyer') {
+        await client.query(
+          `UPDATE demandes_nno SET statut = 'en_instruction', motif = $1, maj_le = now() WHERE id = $2`,
+          [motif, d.id],
         );
       } else if (t.action === 'refuser') {
         await client.query(
@@ -331,10 +398,22 @@ nnoRouter.post('/:id/transition', authenticate, gererUpload(uploadNno.single('pi
       const evt = await ajouterEvenement(client, d.id, t.action, d.statut, vers, acteur.id, motif || null);
       await journaliser(client, {
         table: 'demandes_nno', enregistrementId: d.id,
-        action: t.action === 'refuser' ? 'REJET' : 'CHANGEMENT_STATUT', utilisateurId: acteur.id,
+        action: t.action === 'refuser' || t.action === 'renvoyer' ? 'REJET' : t.action === 'signer' ? 'VALIDATION' : 'CHANGEMENT_STATUT',
+        utilisateurId: acteur.id,
         ancienStatut: d.statut, nouveauStatut: vers,
-        details: { numero: d.numero, code_projet: d.code_projet, action: t.action, motif: motif || undefined },
+        details: {
+          numero: d.numero, code_projet: d.code_projet, action: t.action, motif: motif || undefined,
+          signature: t.action === 'signer' ? 'DG — validation dans la plateforme' : undefined,
+        },
       });
+      if (t.action === 'renvoyer') {
+        await notifierDecision(client, {
+          destinataireId: d.instruit_par, cle: `nno:evt:${evt}`,
+          titre: `Lettre de NNO renvoyée par le DG — ${d.numero}`,
+          message: `Le DG renvoie la lettre de la demande ${d.numero} (projet ${d.code_projet}) : ${motif}`,
+          lien: `/nno/${d.id}`, projetId: d.projet_id,
+        });
+      }
       if (t.action === 'refuser') {
         await notifierDecision(client, {
           destinataireId: d.demandeur_id, cle: `nno:evt:${evt}`,
@@ -352,7 +431,8 @@ nnoRouter.post('/:id/transition', authenticate, gererUpload(uploadNno.single('pi
   }
 });
 
-// --- POST /api/nno/:id/accorder — le DSO téléverse la lettre signée (champ « lettre ») -------
+// --- POST /api/nno/:id/accorder — après la signature du DG, le DSO téléverse la lettre signée
+//     et scannée (champ « lettre ») : la NNO du projet est validée -------------------------
 nnoRouter.post('/:id/accorder', authenticate, gererUpload(uploadNno.single('lettre')), async (req, res) => {
   const fichier = req.file;
   let conserver = false;
@@ -374,8 +454,8 @@ nnoRouter.post('/:id/accorder', authenticate, gererUpload(uploadNno.single('lett
       );
       const d = cur.rows[0];
       if (!d) throw new ErreurMetier(404, 'Demande introuvable.');
-      if (!['soumise', 'en_instruction'].includes(d.statut)) {
-        throw new ErreurMetier(409, `Action impossible : la demande est « ${d.statut} ».`);
+      if (d.statut !== 'signee') {
+        throw new ErreurMetier(409, 'La lettre doit d’abord être signée par le DG.');
       }
       await client.query(
         `UPDATE demandes_nno SET statut = 'accordee', lettre_pdf = $1, instruit_par = $2, decide_le = now(), maj_le = now()
@@ -392,7 +472,8 @@ nnoRouter.post('/:id/accorder', authenticate, gererUpload(uploadNno.single('lett
       const evt = await ajouterEvenement(client, d.id, 'accorder', d.statut, 'accordee', acteur.id, 'Lettre signée téléversée.');
       await journaliser(client, {
         table: 'demandes_nno', enregistrementId: d.id, action: 'VALIDATION', utilisateurId: acteur.id,
-        ancienStatut: d.statut, nouveauStatut: 'accordee', details: { numero: d.numero, code_projet: d.code_projet },
+        ancienStatut: d.statut, nouveauStatut: 'accordee',
+        details: { numero: d.numero, code_projet: d.code_projet, signe_par: d.signe_par, signe_le: d.signe_le },
       });
       await journaliser(client, {
         table: 'projets', enregistrementId: d.projet_id, action: 'VALIDATION', utilisateurId: acteur.id,
@@ -413,7 +494,7 @@ nnoRouter.post('/:id/accorder', authenticate, gererUpload(uploadNno.single('lett
   }
 });
 
-// --- GET /api/nno/:id/piece et /lettre — PDF (DSO / Admin, membres de l'entité) -------------
+// --- GET /api/nno/:id/piece et /lettre — PDF (DSO / Admin / DG, membres de l'entité) --------
 for (const [route, colonne] of [['piece', 'piece_jointe_pdf'], ['lettre', 'lettre_pdf']] as const) {
   nnoRouter.get(`/:id/${route}`, authenticate, async (req, res) => {
     if (!z.string().uuid().safeParse(req.params.id).success) {
@@ -433,7 +514,7 @@ for (const [route, colonne] of [['piece', 'piece_jointe_pdf'], ['lettre', 'lettr
         [req.params.id],
       );
       const r = rows[0];
-      if (!r || !(peutGerer(acteur) || estDemandeur(acteur, r.institution_id))) {
+      if (!r || !(peutLire(acteur) || estDemandeur(acteur, r.institution_id))) {
         res.status(404).json({ error: 'Demande introuvable.' });
         return;
       }

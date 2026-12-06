@@ -2,9 +2,10 @@
 // Exports (lot E) : POST /api/exports — fichier Excel (.xlsx) ou CSV d'un jeu de données,
 // POST /api/exports/journal — trace d'une impression PDF faite par le navigateur.
 //
-// Réservés aux profils disposant de registre:export (Administrateur, DG, DSO — décision
-// MOA de déc. 2026). Chaque export est journalisé (action EXPORT) avec le jeu, le format,
-// le nombre de lignes et les filtres décrits par l'interface.
+// Réservés aux profils disposant de registre:export : Administrateur, DG, DSO et membres
+// d'entité (ces derniers pour les seuls projets de leur entité — décision MOA du 06/12/2026).
+// Chaque export est journalisé (action EXPORT) avec le jeu, le format, le nombre de lignes et
+// les filtres décrits par l'interface.
 // =============================================================================
 import { Router } from 'express';
 import { z } from 'zod';
@@ -73,9 +74,14 @@ exportsRouter.post('/', authenticate, requirePermission('registre:export'), asyn
       return;
     }
     const titre = tr(jeu.titre, d.langue);
+    // Membre d'entité : le périmètre réduit est rappelé dans la feuille « Informations ».
+    const membre = hasPermission(user.role, 'registre:read:own') && !hasPermission(user.role, 'registre:read:all');
+    const filtres = membre
+      ? [d.filtres, tr('Périmètre : projets de votre entité uniquement', d.langue)].filter(Boolean).join(' · ')
+      : d.filtres;
     const contenu =
       d.format === 'xlsx'
-        ? await versXlsx(jeu.feuilles, { titre, auteur: auteur?.libelle ?? user.email, filtres: d.filtres, langue: d.langue })
+        ? await versXlsx(jeu.feuilles, { titre, auteur: auteur?.libelle ?? user.email, filtres, langue: d.langue })
         : versCsv(jeu.feuilles[0], d.langue);
 
     await journaliser(client, {
@@ -88,7 +94,7 @@ exportsRouter.post('/', authenticate, requirePermission('registre:export'), asyn
         format: d.format,
         langue: d.langue,
         nb_lignes: jeu.feuilles[0]?.lignes.length ?? 0,
-        filtres: d.filtres ?? null,
+        filtres: filtres ?? null,
       },
     });
 

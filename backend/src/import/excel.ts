@@ -8,12 +8,13 @@
 //
 // L'analyse ne fait AUCUNE écriture : elle renvoie, pour chaque projet, les données prêtes
 // pour la création, et la liste des erreurs (feuille, ligne, colonne, message). Les mêmes
-// contrôles que la déclaration à l'écran s'appliquent (creationSchema, controlerProjet).
+// contrôles que la déclaration à l'écran s'appliquent (creationSchema, incoherencesProjet) ;
+// toutes les erreurs d'un projet sont signalées en une seule analyse.
 // =============================================================================
 import ExcelJS from 'exceljs';
 import type { z } from 'zod';
 import type { PoolClient } from 'pg';
-import { creationSchema, controlerProjet } from '../routes/projets.js';
+import { creationSchema, incoherencesProjet } from '../routes/projets.js';
 import { tr, type LangueExport } from '../exports/libelles.js';
 import type { LigneFinancement } from '../financement.js';
 
@@ -241,7 +242,7 @@ function choisir(v: string, valeurs: string[]): string | null {
 
 // Mappe un chemin d'erreur zod vers le libellé de colonne.
 const LIBELLE_CHAMP: Record<string, string> = Object.fromEntries(
-  [...PROJETS, ...FINANCEMENTS].map((c) => [c.cle, c.libelle]),
+  [...PROJETS, ...FINANCEMENTS, ...PROVINCES, { cle: 'localisations', libelle: 'Province' }].map((c) => [c.cle, c.libelle]),
 );
 
 export async function analyserClasseur(
@@ -385,6 +386,7 @@ async function analyser(
 
   // --- Financements et provinces, rattachés par code projet
   const fins = new Map<string, LigneFinancement[]>();
+  const lignesFins = new Map<string, number[]>(); // n° de ligne Excel de chaque financement retenu
   for (const { ligne, v } of lf) {
     const code = texte(v.code_projet).toLowerCase();
     if (!code) { err('Financements', ligne, 'Code projet', 'Valeur obligatoire.'); continue; }
@@ -411,12 +413,14 @@ async function analyser(
         montant_decaisse: montants.montant_decaisse ?? 0,
       });
       fins.set(code, liste);
+      lignesFins.set(code, [...(lignesFins.get(code) ?? []), ligne]);
     }
   }
   // Un seul bailleur sans « principal » renseigné : il est le principal.
   for (const l of fins.values()) if (l.length === 1 && !l[0].principal) l[0].principal = true;
 
   const provs = new Map<string, { localisation_id: number; part_pct: number }[]>();
+  const lignesProvs = new Map<string, number[]>();
   for (const { ligne, v } of lv) {
     const code = texte(v.code_projet).toLowerCase();
     if (!code) { err('Provinces', ligne, 'Code projet', 'Valeur obligatoire.'); continue; }
@@ -431,12 +435,15 @@ async function analyser(
       const liste = provs.get(code) ?? [];
       liste.push({ localisation_id: ref.provinces.get(kp)!, part_pct: part });
       provs.set(code, liste);
+      lignesProvs.set(code, [...(lignesProvs.get(code) ?? []), ligne]);
     }
   }
 
   // --- Contrôles de cohérence (mêmes règles que la déclaration à l'écran)
   const projets: ProjetImporte[] = [];
   const nnoIds = new Set([...ref.bailleurs.values()].filter((b) => b.nno).map((b) => b.id));
+  const codesBailleurs = new Map([...ref.bailleurs].map(([code, b]) => [b.id, code]));
+  const nomBailleur = (id: number) => codesBailleurs.get(id) ?? String(id);
   for (const [cle, p] of parCode) {
     if (!p.ok) continue;
     const national = p.d.national === true;
@@ -454,18 +461,28 @@ async function analyser(
     const parsed = creationSchema.safeParse(donnees);
     if (!parsed.success) {
       for (const i of parsed.error.issues) {
+        // Feuille, ligne et colonne exactes : chemin zod [champ] ou [financements, n, champ]
+        // ou [localisations, provinces, n, champ].
         const champ = String(i.path[0] ?? '');
         const feuille = champ === 'financements' ? 'Financements' : champ === 'localisations' ? 'Provinces' : 'Projets';
-        err(feuille, feuille === 'Projets' ? p.ligne : null, LIBELLE_CHAMP[champ] ?? champ,
+        const rang = i.path.find((x) => typeof x === 'number') as number | undefined;
+        const ligne = feuille === 'Projets' ? p.ligne
+          : rang === undefined ? null
+            : (feuille === 'Financements' ? lignesFins : lignesProvs).get(cle)?.[rang] ?? null;
+        const dernier = [...i.path].reverse().find((x) => typeof x === 'string') as string | undefined;
+        err(feuille, ligne, LIBELLE_CHAMP[dernier ?? champ] ?? LIBELLE_CHAMP[champ] ?? champ,
           `Projet « ${donnees.code_projet} » : ${messageZod(i)}`);
       }
-      continue;
     }
-    const incoherence = controlerProjet(parsed.data);
-    if (incoherence) {
-      err('Projets', p.ligne, null, `Projet « ${donnees.code_projet} » : ${incoherence}`);
-      continue;
+    // Incohérences (financement, provinces, dates) : signalées aussi quand le format d'un champ
+    // est en erreur, pour que toutes les corrections apparaissent en une seule analyse.
+    const incoherences = incoherencesProjet(
+      (parsed.success ? parsed.data : donnees) as Parameters<typeof incoherencesProjet>[0], nomBailleur,
+    );
+    for (const x of incoherences) {
+      err(x.feuille, x.feuille === 'Projets' ? p.ligne : null, null, `Projet « ${donnees.code_projet} » : ${x.message}`);
     }
+    if (!parsed.success || incoherences.length) continue;
     const nno = parsed.data.financements.some((l) => nnoIds.has(l.bailleur_id));
     projets.push({
       ligne: p.ligne, code_projet: parsed.data.code_projet, nom: parsed.data.nom,
@@ -478,14 +495,41 @@ async function analyser(
   return { projets: erreurs.length ? [] : projets, erreurs, avertissements, lignes: vide.lignes };
 }
 
-// Messages du validateur (zod) en français.
-function messageZod(i: { code: string; message: string }): string {
+// Messages du validateur (zod 4) en français, avec la limite en cause.
+type IssueZod = {
+  code: string; message: string; origin?: string; minimum?: number | bigint; maximum?: number | bigint;
+  inclusive?: boolean; expected?: string; format?: string;
+};
+const nb = (x: number | bigint | undefined) => (typeof x === 'bigint' ? x.toString() : String(x ?? ''));
+function messageZod(issue: unknown): string {
+  const i = issue as IssueZod;
   switch (i.code) {
-    case 'too_small': return 'valeur trop courte ou trop petite.';
-    case 'too_big': return 'valeur trop longue ou trop grande.';
-    case 'invalid_type': return 'valeur manquante ou de type invalide.';
-    case 'invalid_string': case 'invalid_format': return 'format invalide.';
-    case 'invalid_enum_value': case 'invalid_value': return 'valeur non autorisée.';
+    case 'too_small':
+      if (i.origin === 'string') return `${nb(i.minimum)} caractère(s) au moins.`;
+      if (i.origin === 'number' || i.origin === 'int') {
+        return i.inclusive === false ? `doit être supérieur à ${nb(i.minimum)}.` : `doit être supérieur ou égal à ${nb(i.minimum)}.`;
+      }
+      if (i.origin === 'array') return `au moins ${nb(i.minimum)} ligne(s).`;
+      return 'valeur trop petite.';
+    case 'too_big':
+      if (i.origin === 'string') return `${nb(i.maximum)} caractères au plus.`;
+      if (i.origin === 'number' || i.origin === 'int') {
+        return i.inclusive === false ? `doit être inférieur à ${nb(i.maximum)}.` : `doit être inférieur ou égal à ${nb(i.maximum)}.`;
+      }
+      if (i.origin === 'array') return `${nb(i.maximum)} lignes au plus.`;
+      return 'valeur trop grande.';
+    case 'invalid_type':
+      if (/received undefined/.test(i.message)) return 'valeur obligatoire manquante.';
+      if (i.expected === 'number' || i.expected === 'int') return 'nombre attendu.';
+      if (i.expected === 'boolean') return 'Oui ou Non attendu.';
+      if (i.expected === 'string') return 'texte attendu.';
+      return 'valeur de type invalide.';
+    case 'invalid_format':
+      if (i.format === 'email') return 'adresse e-mail invalide.';
+      if (i.format === 'url') return 'adresse web invalide.';
+      if (i.format === 'date' || i.format === 'datetime') return 'date invalide (JJ/MM/AAAA).';
+      return 'format invalide.';
+    case 'invalid_value': return 'valeur non autorisée : choisissez une valeur de la liste déroulante.';
     default: return 'valeur invalide.';
   }
 }
@@ -519,22 +563,46 @@ const MESSAGES_EN: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^(\d+) projet\(s\) financé\(s\) par un bailleur soumis à NNO.*$/s, (m) => `${m[1]} project(s) funded by a funder subject to NNO: the no-objection letter will have to be requested from the DSO.`],
 ];
 const SOUS_MESSAGES_EN: Record<string, string> = {
-  'valeur trop courte ou trop petite.': 'value too short or too small.',
-  'valeur trop longue ou trop grande.': 'value too long or too large.',
-  'valeur manquante ou de type invalide.': 'missing value or invalid type.',
+  'valeur trop petite.': 'value too small.',
+  'valeur trop grande.': 'value too large.',
+  'valeur obligatoire manquante.': 'mandatory value missing.',
+  'nombre attendu.': 'number expected.',
+  'Oui ou Non attendu.': 'Yes or No expected.',
+  'texte attendu.': 'text expected.',
+  'valeur de type invalide.': 'invalid value type.',
+  'adresse e-mail invalide.': 'invalid e-mail address.',
+  'adresse web invalide.': 'invalid web address.',
+  'date invalide (JJ/MM/AAAA).': 'invalid date (DD/MM/YYYY).',
   'format invalide.': 'invalid format.',
-  'valeur non autorisée.': 'value not allowed.',
+  'valeur non autorisée : choisissez une valeur de la liste déroulante.': 'value not allowed: choose a value from the drop-down list.',
   'valeur invalide.': 'invalid value.',
 };
+const SOUS_MOTIFS_EN: [RegExp, (m: RegExpMatchArray) => string][] = [
+  [/^(\d+) caractère\(s\) au moins\.$/, (m) => `at least ${m[1]} character(s).`],
+  [/^(\d+) caractères au plus\.$/, (m) => `at most ${m[1]} characters.`],
+  [/^doit être supérieur ou égal à (.+)\.$/, (m) => `must be greater than or equal to ${m[1]}.`],
+  [/^doit être supérieur à (.+)\.$/, (m) => `must be greater than ${m[1]}.`],
+  [/^doit être inférieur ou égal à (.+)\.$/, (m) => `must be less than or equal to ${m[1]}.`],
+  [/^doit être inférieur à (.+)\.$/, (m) => `must be less than ${m[1]}.`],
+  [/^au moins (\d+) ligne\(s\)\.$/, (m) => `at least ${m[1]} row(s).`],
+  [/^(\d+) lignes au plus\.$/, (m) => `at most ${m[1]} rows.`],
+  [/^Les parts des provinces doivent totaliser 100 % \(actuellement (.*) %\)\.$/, (m) => `province shares must total 100% (currently ${m[1]}%).`],
+  [/^Le bailleur (.+?) figure plusieurs fois dans le financement\.$/, (m) => `funder ${m[1]} appears more than once in the funding.`],
+  [/^Bailleur (.+?) : les montants doivent vérifier décaissé ≤ approuvé ≤ engagé\.$/, (m) => `funder ${m[1]}: amounts must satisfy disbursed ≤ approved ≤ committed.`],
+];
+
+function traduireSousMessage(fr: string): string {
+  if (SOUS_MESSAGES_EN[fr]) return SOUS_MESSAGES_EN[fr];
+  for (const [motif, rendu] of SOUS_MOTIFS_EN) {
+    const m = fr.match(motif);
+    if (m) return rendu(m);
+  }
+  return tr(fr, 'en');
+}
 
 function traduireMessage(fr: string): string {
   const projet = /^Projet « (.*?) » : (.*)$/s.exec(fr);
-  if (projet) {
-    const parts = /^Les parts des provinces doivent totaliser 100 % \(actuellement (.*) %\)\.$/.exec(projet[2]);
-    const suite = SOUS_MESSAGES_EN[projet[2]]
-      ?? (parts ? `province shares must total 100% (currently ${parts[1]}%).` : tr(projet[2], 'en'));
-    return `Project “${projet[1]}”: ${suite}`;
-  }
+  if (projet) return `Project “${projet[1]}”: ${traduireSousMessage(projet[2])}`;
   for (const [motif, rendu] of MESSAGES_EN) {
     const m = fr.match(motif);
     if (m) return rendu(m);

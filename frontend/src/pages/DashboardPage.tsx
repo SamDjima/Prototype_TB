@@ -447,7 +447,9 @@ function CarteGcf({ data, nno, nav }: { data: Dataset; nno: KpiNno | null; nav: 
   const lignes: { icone: NomIcone; libelle: string; valeur: string | number; ton: string; aide?: string }[] = nno ? [
     { icone: 'nno', libelle: t('Demandes à instruire'), valeur: nno.demandes_a_instruire, ton: 'bleu' },
     { icone: 'declarer', libelle: t('Compléments attendus des entités'), valeur: nno.demandes_complement, ton: 'ambre' },
-    { icone: 'alerte', libelle: t('Demandes en retard'), valeur: nno.demandes_en_retard, ton: nno.demandes_en_retard ? 'rouge' : 'gris', aide: t('échéance d’instruction dépassée') },
+    { icone: 'crayon', libelle: t('Lettres à la signature du DG'), valeur: nno.demandes_a_signer, ton: 'bleu' },
+    { icone: 'telecharger', libelle: t('Lettres signées à intégrer'), valeur: nno.demandes_signees, ton: 'bleu' },
+    { icone: 'alerte', libelle: t('Demandes en retard'), valeur: nno.demandes_en_retard, ton: nno.demandes_en_retard ? 'rouge' : 'gris', aide: t('échéance d’instruction ou de signature dépassée') },
     { icone: 'horloge', libelle: t('Délai moyen d’instruction'), valeur: nno.delai_moyen_instruction_jours === null ? '—' : `${nno.delai_moyen_instruction_jours} j`, ton: 'gris', aide: t('du dépôt à la décision') },
   ] : [];
   return (

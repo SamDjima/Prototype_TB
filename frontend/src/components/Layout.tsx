@@ -28,7 +28,7 @@ const NAV: NavItem[] = [
   { to: '/registre', label: t('Registre'), icone: 'registre', anyOf: ['registre:read'] },
   { to: '/declarer', label: t('Déclarer'), icone: 'declarer', anyOf: ['projet:create'] },
   { to: '/suivi', label: t('Mises à jour'), icone: 'maj', anyOf: ['registre:read'] },
-  { to: '/nno', label: t('Demandes NNO'), icone: 'nno', anyOf: ['nno:request', 'nno:manage'] },
+  { to: '/nno', label: t('Demandes NNO'), icone: 'nno', anyOf: ['nno:request', 'nno:manage', 'nno:read'] },
   // Bilan semestriel (lot E) : Administrateur, DG et DSO uniquement.
   { to: '/bilan', label: t('Bilan semestriel'), icone: 'tendance', anyOf: ['bilan:read'] },
   {

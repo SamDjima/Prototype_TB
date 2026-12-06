@@ -36,7 +36,7 @@ export type Permission =
   | 'registre:read:own'
   | 'registre:read:bailleur'
   | 'registre:read:public'
-  | 'registre:export'          // exports CSV / Excel / PDF — Admin, DG et DSO uniquement (rbac.ts)
+  | 'registre:export'          // exports CSV / Excel / PDF — Admin, DG, DSO, membres d'entité (leur entité)
   | 'bilan:read'               // bilan semestriel — Admin, DG et DSO uniquement (rbac.ts)
   | 'entite:create'
   | 'entite:manage'
@@ -55,10 +55,13 @@ export type Permission =
   | 'instantane:correct'
   | 'nno:request'
   | 'nno:manage'
+  | 'nno:read'                 // toutes les demandes, lecture seule (DG)
+  | 'nno:sign'                 // signature de la lettre (DG seul)
   | 'redd:manage'
   | 'admin:users'
   | 'admin:system'
   | 'admin:dashboard'
+  | 'audit:export'             // export du journal d'audit (Administrateur seul)
   | 'admin:entites'
   | 'referentiel:manage'
   | 'correspondance:manage';

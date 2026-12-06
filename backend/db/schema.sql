@@ -131,15 +131,18 @@ CREATE TYPE type_notification AS ENUM (
   'DEMANDE_ACTUALISATION',  -- rappel J-30 avant l'arrêté semestriel (validateurs de l'entité)
   'PROJET_DORMANT',         -- projet dormant (au DSO)
   'DECISION',               -- information de l'auteur : validation, rejet, publication
-  'NNO_EN_RETARD'           -- demande de NNO non traitée à l'échéance (au DSO)
+  'NNO_EN_RETARD'           -- demande de NNO non traitée à l'échéance (instruction : DSO ; signature : DG et DSO)
 );
 
--- Demande de NNO (lot C, L7) : l'entité demande, le DSO instruit puis accorde ou refuse.
+-- Demande de NNO (lot C, L7 ; signature du DG : décision MOA du 06/12/2026) : l'entité demande,
+-- le DSO instruit et rédige la lettre, le DG la signe, le DSO intègre la lettre signée.
 CREATE TYPE statut_demande_nno AS ENUM (
   'soumise',             -- déposée par l'entité, en attente de prise en charge par le DSO
-  'en_instruction',      -- prise en charge par le DSO
+  'en_instruction',      -- prise en charge par le DSO (ou renvoyée par le DG, motif)
   'complement_demande',  -- le DSO attend des précisions de l'entité (motif obligatoire)
-  'accordee',            -- lettre signée téléversée : NNO validée sur le projet
+  'a_signer',            -- lettre préparée par le DSO, soumise à la signature du DG
+  'signee',              -- signée par le DG (validation tracée) : le DSO doit intégrer la lettre scannée
+  'accordee',            -- lettre signée téléversée par le DSO : NNO validée sur le projet
   'refusee'              -- refus motivé ; une nouvelle demande reste possible
 );
 
@@ -502,8 +505,10 @@ CREATE INDEX idx_localisations_province ON projet_localisations(localisation_id)
 -- 6 quater. DEMANDES_NNO  (circuit de demande de lettre de non-objection — lot C, L7)
 -- =============================================================================
 -- L'entité dépose une demande liée au projet ; le DSO l'instruit dans un délai cible
--- (parametres.nno_delai_instruction_jours) puis l'accorde — il téléverse la lettre signée,
--- ce qui valide la NNO du projet — ou la refuse (motif). Une seule demande ouverte par projet.
+-- (parametres.nno_delai_instruction_jours), prépare la lettre et la soumet à la signature du DG
+-- (délai cible parametres.nno_delai_signature_jours). Le DG signe (validation tracée dans la
+-- plateforme) ou renvoie au DSO (motif) ; le DSO téléverse ensuite la lettre signée et scannée,
+-- ce qui valide la NNO du projet. Refus motivé par le DSO. Une seule demande ouverte par projet.
 -- Les PDF (pièce jointe, lettre) ne sont jamais servis statiquement.
 CREATE TABLE demandes_nno (
   id                 UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -519,18 +524,24 @@ CREATE TABLE demandes_nno (
   soumise_le         TIMESTAMPTZ NOT NULL DEFAULT now(),      -- dernière (re)soumission
   echeance           DATE NOT NULL,                           -- délai cible d'instruction
   instruit_par       UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
-  motif              TEXT,                                    -- complément demandé ou refus
+  motif              TEXT,                                    -- complément demandé, refus ou renvoi du DG
+  signature_demandee_le TIMESTAMPTZ,                          -- dernière soumission à la signature du DG
+  echeance_signature DATE,                                    -- délai cible de signature
+  signe_par          UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,  -- DG signataire
+  signe_le           TIMESTAMPTZ,
   lettre_pdf         TEXT,                                    -- lettre signée (accordée)
   decide_le          TIMESTAMPTZ,
   cree_le            TIMESTAMPTZ NOT NULL DEFAULT now(),
   maj_le             TIMESTAMPTZ NOT NULL DEFAULT now(),
   CONSTRAINT chk_nno_motif   CHECK (statut NOT IN ('complement_demande', 'refusee') OR motif IS NOT NULL),
   CONSTRAINT chk_nno_lettre  CHECK (statut <> 'accordee' OR lettre_pdf IS NOT NULL),
-  CONSTRAINT chk_nno_decision CHECK (statut NOT IN ('accordee', 'refusee') OR decide_le IS NOT NULL)
+  CONSTRAINT chk_nno_decision CHECK (statut NOT IN ('accordee', 'refusee') OR decide_le IS NOT NULL),
+  CONSTRAINT chk_nno_signature CHECK (statut NOT IN ('signee', 'accordee') OR (signe_par IS NOT NULL AND signe_le IS NOT NULL)),
+  CONSTRAINT chk_nno_a_signer CHECK (statut <> 'a_signer' OR echeance_signature IS NOT NULL)
 );
-COMMENT ON TABLE demandes_nno IS 'Demandes de lettre de non-objection : entité → instruction DSO → accordée / refusée.';
+COMMENT ON TABLE demandes_nno IS 'Demandes de lettre de non-objection : entité → instruction DSO → signature DG → intégration DSO (accordée) / refusée.';
 CREATE UNIQUE INDEX uq_demande_nno_ouverte ON demandes_nno(projet_id)
-  WHERE statut IN ('soumise', 'en_instruction', 'complement_demande');
+  WHERE statut IN ('soumise', 'en_instruction', 'complement_demande', 'a_signer', 'signee');
 CREATE INDEX idx_demandes_nno_statut ON demandes_nno(statut, echeance);
 
 -- Historique d'une demande (affiché sur la demande ; l'audit reste dans « historique »).
@@ -603,7 +614,8 @@ CREATE TABLE parametres (
   maj_le             TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 INSERT INTO parametres (cle, valeur, libelle) VALUES
-  ('nno_delai_instruction_jours', '15', 'Délai cible d''instruction d''une demande de NNO par le DSO (jours)');
+  ('nno_delai_instruction_jours', '15', 'Délai cible d''instruction d''une demande de NNO par le DSO (jours)'),
+  ('nno_delai_signature_jours', '7', 'Délai cible de signature d''une lettre de NNO par le DG (jours)');
 
 -- =============================================================================
 -- 7. MISES_A_JOUR  (Workflow 2 — mise à jour libre, datée, sans limite de nombre)
@@ -856,14 +868,17 @@ SELECT
   count(*) FILTER (WHERE NOT p.nno_validee AND d.id IS NULL)            AS nno_sans_demande,
   count(d.id) FILTER (WHERE d.statut IN ('soumise', 'en_instruction'))  AS demandes_a_instruire,
   count(d.id) FILTER (WHERE d.statut = 'complement_demande')            AS demandes_complement,
-  count(d.id) FILTER (WHERE d.statut IN ('soumise', 'en_instruction') AND d.echeance < CURRENT_DATE)
+  count(d.id) FILTER (WHERE d.statut = 'a_signer')                      AS demandes_a_signer,
+  count(d.id) FILTER (WHERE d.statut = 'signee')                        AS demandes_signees,
+  count(d.id) FILTER (WHERE (d.statut IN ('soumise', 'en_instruction') AND d.echeance < CURRENT_DATE)
+                         OR (d.statut = 'a_signer' AND d.echeance_signature < CURRENT_DATE))
                                                                         AS demandes_en_retard,
   -- Délai moyen (jours) entre le dernier dépôt et la décision, demandes accordées ou refusées.
   (SELECT round(avg(EXTRACT(EPOCH FROM (x.decide_le - x.soumise_le)) / 86400))::int
      FROM demandes_nno x WHERE x.statut IN ('accordee', 'refusee'))    AS delai_moyen_instruction_jours
 FROM projets p
 LEFT JOIN demandes_nno d
-       ON d.projet_id = p.id AND d.statut IN ('soumise', 'en_instruction', 'complement_demande')
+       ON d.projet_id = p.id AND d.statut IN ('soumise', 'en_instruction', 'complement_demande', 'a_signer', 'signee')
 WHERE p.nno_requise
   AND NOT (p.statut_registre = 'Brouillon' AND p.date_soumission IS NULL);
 

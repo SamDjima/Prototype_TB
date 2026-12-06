@@ -201,10 +201,12 @@ export function RegistrePage() {
     <div className="page">
     <EnTetePage icone="registre" surtitre={t('Registre national')} titre={t('Registre climat du Gabon / AND')}
       sous={t('{p} projet(s) visibles · {e} entité(s) référencée(s)', { p: projets.length, e: entites.length })}
-      actions={(
+      actions={vue === 'projets' || can('registre:read:all') ? (
+        // Entités : export réservé à la lecture globale (Admin, DG, DSO). Projets : un membre
+        // d'entité n'exporte que ceux de son entité (le serveur applique ce périmètre).
         <BoutonExporter jeu={vue === 'projets' ? 'projets' : 'entites'}
           titre={vue === 'projets' ? t('Registre des projets') : t('Registre des entités')} parametres={parametresExport} />
-      )} />
+      ) : undefined} />
     <div style={S.card}>
       {/* Sélecteur de vue */}
       <div style={S.tabs}>

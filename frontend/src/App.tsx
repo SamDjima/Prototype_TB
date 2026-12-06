@@ -32,7 +32,7 @@ export default function App() {
           <Route
             path="/nno/:id/lettre"
             element={
-              <ProtectedRoute permission="nno:manage">
+              <ProtectedRoute anyOf={['nno:manage', 'nno:sign']}>
                 <NnoLettrePage />
               </ProtectedRoute>
             }
@@ -88,7 +88,7 @@ export default function App() {
             <Route
               path="/nno"
               element={
-                <ProtectedRoute anyOf={['nno:request', 'nno:manage']}>
+                <ProtectedRoute anyOf={['nno:request', 'nno:manage', 'nno:read']}>
                   <NnoListePage />
                 </ProtectedRoute>
               }
@@ -96,7 +96,7 @@ export default function App() {
             <Route
               path="/nno/:id"
               element={
-                <ProtectedRoute anyOf={['nno:request', 'nno:manage']}>
+                <ProtectedRoute anyOf={['nno:request', 'nno:manage', 'nno:read']}>
                   <NnoDemandePage />
                 </ProtectedRoute>
               }

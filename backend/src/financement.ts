@@ -60,33 +60,53 @@ const arrondi = (x: number) => Math.round(x * 100) / 100;
 
 // --- Contrôles (purs) --------------------------------------------------------
 
-export function controlerFinancements(lignes: LigneFinancement[], pipeline?: string): string | null {
+// Toutes les incohérences d'un financement (import Excel : tout est signalé en une analyse).
+// `nom` (facultatif) nomme le bailleur dans les messages ligne par ligne.
+export function incoherencesFinancements(
+  lignes: LigneFinancement[], pipeline?: string, nom?: (bailleurId: number) => string,
+): string[] {
+  const out: string[] = [];
   if (pipeline === 'actif_finance' && lignes.length === 0) {
-    return 'Un projet du pipeline actif (financé) doit avoir au moins un bailleur.';
+    out.push('Un projet du pipeline actif (financé) doit avoir au moins un bailleur.');
   }
-  if (lignes.length === 0) return null;
-  const ids = new Set(lignes.map((l) => l.bailleur_id));
-  if (ids.size !== lignes.length) return 'Un même bailleur ne peut figurer qu’une fois dans le financement.';
+  if (lignes.length === 0) return out;
+  const vus = new Set<number>();
+  for (const l of lignes) {
+    if (!vus.has(l.bailleur_id)) { vus.add(l.bailleur_id); continue; }
+    out.push(nom ? `Le bailleur ${nom(l.bailleur_id)} figure plusieurs fois dans le financement.`
+      : 'Un même bailleur ne peut figurer qu’une fois dans le financement.');
+  }
   const principaux = lignes.filter((l) => l.principal).length;
-  if (principaux !== 1) return 'Désignez un et un seul bailleur principal.';
+  if (principaux !== 1) out.push('Désignez un et un seul bailleur principal.');
   for (const l of lignes) {
     if (!(l.montant_decaisse <= l.montant_approuve && l.montant_approuve <= l.montant_engage)) {
-      return 'Pour chaque bailleur, les montants doivent vérifier : décaissé ≤ approuvé ≤ engagé.';
+      out.push(nom ? `Bailleur ${nom(l.bailleur_id)} : les montants doivent vérifier décaissé ≤ approuvé ≤ engagé.`
+        : 'Pour chaque bailleur, les montants doivent vérifier : décaissé ≤ approuvé ≤ engagé.');
     }
   }
-  return null;
+  return [...new Set(out)];
+}
+
+// Première incohérence (saisie à l'écran, mises à jour, corrections) — message inchangé.
+export function controlerFinancements(lignes: LigneFinancement[], pipeline?: string): string | null {
+  return incoherencesFinancements(lignes, pipeline)[0] ?? null;
+}
+
+export function incoherencesLocalisations(loc: Localisations): string[] {
+  if (loc.est_national) {
+    return loc.provinces.length > 0 ? ['Un projet « National » ne se rattache à aucune province.'] : [];
+  }
+  if (loc.provinces.length === 0) return ['Indiquez au moins une province, ou cochez « National ».'];
+  const out: string[] = [];
+  const ids = new Set(loc.provinces.map((p) => p.localisation_id));
+  if (ids.size !== loc.provinces.length) out.push('Une même province ne peut figurer qu’une fois.');
+  const total = loc.provinces.reduce((t, p) => t + p.part_pct, 0);
+  if (Math.abs(total - 100) > TOLERANCE_PCT) out.push(`Les parts des provinces doivent totaliser 100 % (actuellement ${arrondi(total)} %).`);
+  return out;
 }
 
 export function controlerLocalisations(loc: Localisations): string | null {
-  if (loc.est_national) {
-    return loc.provinces.length > 0 ? 'Un projet « National » ne se rattache à aucune province.' : null;
-  }
-  if (loc.provinces.length === 0) return 'Indiquez au moins une province, ou cochez « National ».';
-  const ids = new Set(loc.provinces.map((p) => p.localisation_id));
-  if (ids.size !== loc.provinces.length) return 'Une même province ne peut figurer qu’une fois.';
-  const total = loc.provinces.reduce((t, p) => t + p.part_pct, 0);
-  if (Math.abs(total - 100) > TOLERANCE_PCT) return `Les parts des provinces doivent totaliser 100 % (actuellement ${arrondi(total)} %).`;
-  return null;
+  return incoherencesLocalisations(loc)[0] ?? null;
 }
 
 // Lignes résultant d'une proposition de mise à jour : le cumul décaissé de chaque bailleur

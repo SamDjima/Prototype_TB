@@ -9,11 +9,13 @@ type Executeur = Pick<PoolClient, 'query'>;
 
 export const PARAMETRES_CONNUS = {
   nno_delai_instruction_jours: z.coerce.number().int().min(1).max(180),
+  nno_delai_signature_jours: z.coerce.number().int().min(1).max(180),
 } as const;
 export type CleParametre = keyof typeof PARAMETRES_CONNUS;
 
 export const DEFAUTS: Record<CleParametre, number> = {
   nno_delai_instruction_jours: 15,
+  nno_delai_signature_jours: 7,
 };
 
 // Valeur entière d'un paramètre ; valeur par défaut si absente ou invalide.

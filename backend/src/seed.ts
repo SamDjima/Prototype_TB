@@ -667,7 +667,8 @@ async function seed(): Promise<void> {
     // -------------------------------------------------------------------------
     await client.query(
       `INSERT INTO parametres (cle, valeur, libelle) VALUES
-         ('nno_delai_instruction_jours', '15', 'Délai cible d''instruction d''une demande de NNO par le DSO (jours)')`,
+         ('nno_delai_instruction_jours', '15', 'Délai cible d''instruction d''une demande de NNO par le DSO (jours)'),
+         ('nno_delai_signature_jours', '7', 'Délai cible de signature d''une lettre de NNO par le DG (jours)')`,
     );
     const DELAI_NNO = 15;
     const numeroNno: Record<string, number> = {};  // numérotation annuelle NNO-AAAA-NNN
@@ -675,6 +676,7 @@ async function seed(): Promise<void> {
       pid: number; statut: string; soumise: string; objet: string; montant: number; entiteAccreditee: string;
       justification: string; evenements: Array<[string, string | null, string, number, string, string | null]>;
       motif?: string; lettre?: string | null; decide?: string | null;
+      signatureDemandee?: string; signee?: string;  // circuit de signature du DG (06/12/2026)
     }) => {
       const annee = d.soumise.slice(0, 4);
       numeroNno[annee] = (numeroNno[annee] ?? 0) + 1;
@@ -682,12 +684,16 @@ async function seed(): Promise<void> {
       const def = projets.find((x) => x.id === d.pid)!;
       const { rows } = await client.query(
         `INSERT INTO demandes_nno (numero, projet_id, statut, objet, montant_demande, entite_accreditee, justification,
-                                   demandeur_id, soumise_le, echeance, instruit_par, motif, lettre_pdf, decide_le, cree_le, maj_le)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $9, now()) RETURNING id`,
+                                   demandeur_id, soumise_le, echeance, instruit_par, motif, lettre_pdf, decide_le, cree_le, maj_le,
+                                   signature_demandee_le, echeance_signature, signe_par, signe_le)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $9, now(), $15, $16, $17, $18) RETURNING id`,
         [numero, projetId[d.pid], d.statut, d.objet, d.montant, d.entiteAccreditee, d.justification,
          userById[circuitEntite[def.ent].auteur], `${d.soumise} 09:00:00`, decale(d.soumise, DELAI_NNO),
          d.statut === 'soumise' ? null : userById[3], d.motif ?? null, d.lettre ?? null,
-         d.decide ? `${d.decide} 16:00:00` : null],
+         d.decide ? `${d.decide} 16:00:00` : null,
+         d.signatureDemandee ? `${d.signatureDemandee} 11:00:00` : null,
+         d.signatureDemandee ? decale(d.signatureDemandee, 7) : null,
+         d.signee ? userById[2] : null, d.signee ? `${d.signee} 15:00:00` : null],
       );
       for (const [action, de, vers, acteur, le, commentaire] of d.evenements) {
         await client.query(
@@ -705,11 +711,14 @@ async function seed(): Promise<void> {
       await demandeNno({
         pid: p.id, statut: 'accordee', soumise, objet: `Non-objection — ${p.titre}`,
         montant: p.engage, entiteAccreditee: p.part ?? 'FAO', lettre: `nno-demo-${p.code}.pdf`, decide: decale(p.pub, -2),
+        signatureDemandee: decale(p.pub, -8), signee: decale(p.pub, -5),
         justification: 'Projet aligné sur la Contribution Déterminée au niveau National et les priorités climat du Gabon.',
         evenements: [
           ['soumettre', null, 'soumise', auteur, soumise, null],
           ['instruire', 'soumise', 'en_instruction', 3, decale(soumise, 3), null],
-          ['accorder', 'en_instruction', 'accordee', 3, decale(p.pub, -2), 'Lettre signée téléversée.'],
+          ['soumettre-signature', 'en_instruction', 'a_signer', 3, decale(p.pub, -8), null],
+          ['signer', 'a_signer', 'signee', 2, decale(p.pub, -5), null],
+          ['accorder', 'signee', 'accordee', 3, decale(p.pub, -2), 'Lettre signée téléversée.'],
         ],
       });
     }

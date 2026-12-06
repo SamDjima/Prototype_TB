@@ -69,7 +69,7 @@ export function FicheProjetPage() {
   const actionsRef = useRef<HTMLDivElement>(null);
 
   const [demandesNno, setDemandesNno] = useState<DemandeNno[]>([]);
-  const lecteurNno = can('nno:manage');   // booléen stable (can() est recréée à chaque rendu)
+  const lecteurNno = can('nno:manage') || can('nno:read');   // booléen stable (can() est recréée à chaque rendu)
   const charger = useCallback(() => {
     if (!id) return;
     projetsApi.fiche(id)
@@ -169,7 +169,7 @@ export function FicheProjetPage() {
   const taux = tauxDecaissement(projet.montant_decaisse, projet.montant_approuve);
   const actions = actionsDisponibles(projet, { estAuteur, membre, can });
   const gereNno = can('nno:manage');
-  const voitNno = gereNno || membre;                       // Bailleur / Consultation : jamais
+  const voitNno = gereNno || can('nno:read') || membre;    // DG en lecture ; Bailleur / Consultation : jamais
   const deposeNno = gereNno;                               // lot C : l'entité passe par une demande de NNO
   const demandeOuverte = demandesNno.find((d) => STATUTS_OUVERTS.includes(d.statut));
   const demandeNnoPossible = membre && can('nno:request') && !projet.nno_validee && !demandeOuverte;
@@ -191,8 +191,11 @@ export function FicheProjetPage() {
         surtitre={`${projet.code_projet} · ${projet.institution_nom}`} titre={projet.nom}
         actions={(
           <>
-            <BoutonExporter jeu="projet" classe="" titre={`${t('Fiche projet')} — ${projet.code_projet}`}
-              parametres={() => ({ projet_id: projet.id })} />
+            {/* Membre d'entité : export des seuls projets de son entité (pas la lecture sectorielle). */}
+            {(can('registre:read:all') || projet.institution_id === user?.institution_id) && (
+              <BoutonExporter jeu="projet" classe="" titre={`${t('Fiche projet')} — ${projet.code_projet}`}
+                parametres={() => ({ projet_id: projet.id })} />
+            )}
             {aDesActions && (
               <button className="ep-principal" onClick={() => actionsRef.current?.scrollIntoView({ behavior: 'smooth' })}>
                 <Icone nom="eclair" taille={15} /> {t('Actions disponibles')}

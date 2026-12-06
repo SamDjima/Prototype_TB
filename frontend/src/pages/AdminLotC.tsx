@@ -38,7 +38,7 @@ export function ParametresAdmin() {
         <tbody>
           {items.map((p) => (
             <tr key={p.cle}>
-              <td style={S.td}>{p.libelle}<div style={S.petit}>{p.cle}</div></td>
+              <td style={S.td}>{t(p.libelle)}<div style={S.petit}>{p.cle}</div></td>
               <td style={S.td}>
                 <input style={{ ...S.input, width: 90 }} type="number" min={1} max={180} value={saisies[p.cle] ?? ''}
                   onChange={(e) => setSaisies({ ...saisies, [p.cle]: e.target.value })} /> jours

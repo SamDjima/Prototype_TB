@@ -55,7 +55,7 @@ export function AdminPage() {
             {can('projet:import') && (
               <Link to="/import"><Icone nom="telecharger" taille={15} /> {t('Reprise Excel des projets')}</Link>
             )}
-            {actif === 'audit' && (
+            {actif === 'audit' && can('audit:export') && (
               <BoutonExporter jeu="audit" titre={t("Journal d'audit")} pdf={false}
                 parametres={() => ({ filtres: t('Journal complet (50 000 dernières entrées au plus)') })} />
             )}

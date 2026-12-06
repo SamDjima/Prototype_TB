@@ -39,7 +39,7 @@ export type Permission =
   | 'registre:read:own'        // projets de son entité (+ lecture sectorielle en option)
   | 'registre:read:bailleur'   // projets actifs qu'il finance
   | 'registre:read:public'     // projets actifs, lecture seule (Consultation)
-  | 'registre:export'          // exports CSV / Excel / PDF
+  | 'registre:export'          // exports CSV / Excel / PDF (membres d'entité : projets de LEUR entité)
   | 'bilan:read'               // bilan semestriel (Admin, DG, DSO — décision MOA du 06/12/2026)
   // Entités
   | 'entite:create'
@@ -61,13 +61,16 @@ export type Permission =
   | 'instantane:correct'       // corriger un instantané figé (sur erreur documentée)
   // NNO
   | 'nno:request'              // demander la NNO d'un projet de son entité (lot C) ; ouvrir la lettre
-  | 'nno:manage'               // instruire les demandes, accorder / refuser, téléverser la lettre signée
+  | 'nno:manage'               // instruire, soumettre à la signature du DG, intégrer la lettre signée, refuser
+  | 'nno:read'                 // lire toutes les demandes de NNO et leurs pièces, sans action (DG)
+  | 'nno:sign'                 // signer la lettre de non-objection (DG seul — décision MOA du 06/12/2026)
   // REDD+
   | 'redd:manage'              // tenir les 4 éléments REDD+ et le registre des paiements aux résultats
   // Administration
   | 'admin:users'
   | 'admin:system'
   | 'admin:dashboard'          // statistiques, alertes, journal d'audit (lecture)
+  | 'audit:export'             // exporter le journal d'audit (Administrateur seul — décision MOA du 06/12/2026)
   | 'admin:entites'            // accès à l'onglet « Entités » de l'Administration
   | 'referentiel:manage'
   | 'correspondance:manage';
@@ -83,10 +86,11 @@ interface RoleDefinition {
 const LECTURE_GLOBALE: Permission[] = [
   'dashboard:read', 'registre:read', 'registre:read:all', 'bilan:read',
 ];
-// Exports (CSV / Excel / PDF) : réservés à l'Administrateur, au DG et au DSO pour le moment
-// (décision MOA, déc. 2026). Membres d'entité et Bailleur pourront être rouverts plus tard.
+// Exports (CSV / Excel / PDF) : Administrateur, DG, DSO et membres d'entité (décision MOA du
+// 06/12/2026). Un membre n'exporte que les projets de SON entité (pas la lecture sectorielle) :
+// le périmètre est réappliqué par exports/jeux.ts. Bailleur et Consultation : pas d'export.
 const MEMBRE_ENTITE: Permission[] = [
-  'dashboard:read', 'registre:read', 'registre:read:own',
+  'dashboard:read', 'registre:read', 'registre:read:own', 'registre:export',
   'entite:edit:own', 'admin:entites',
   'projet:create', 'projet:import', 'projet:edit:dates', 'suivi:create', 'nno:request',
 ];
@@ -101,15 +105,15 @@ export const RBAC: Record<Role, RoleDefinition> = {
       'entite:create', 'entite:manage', 'entite:validate',
       'projet:edit:all', 'projet:edit:dates', 'projet:delete', 'projet:import',
       'instantane:correct', 'nno:manage', 'redd:manage',
-      'admin:users', 'admin:system', 'admin:dashboard', 'admin:entites',
+      'admin:users', 'admin:system', 'admin:dashboard', 'audit:export', 'admin:entites',
       'referentiel:manage', 'correspondance:manage',
     ],
   },
   dg: {
     libelle: 'DG AND',
-    description: 'Direction AND — vue globale, filtres et KPI, bilans semestriels. Lecture seule.',
-    badge: 'Lecture',
-    permissions: [...LECTURE_GLOBALE, 'registre:export'],
+    description: 'Direction AND — vue globale, filtres et KPI, bilans semestriels ; signe les lettres de non-objection.',
+    badge: 'Direction',
+    permissions: [...LECTURE_GLOBALE, 'registre:export', 'nno:read', 'nno:sign'],
   },
   dso: {
     libelle: 'DSO · AND',
