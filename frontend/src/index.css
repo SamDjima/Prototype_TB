@@ -194,3 +194,10 @@ table {
 .toast-entree { animation: toast-entree .28s cubic-bezier(.2, .8, .2, 1); }
 @keyframes toast-entree { from { transform: translateY(-8px) scale(.98); opacity: .4; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .toast-entree { animation: none; } }
+
+/* Logo AGADEV sur pastille blanche (barre latérale, connexion) */
+.logo-agadev {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  background: #fff; border-radius: 12px; box-shadow: 0 4px 12px rgba(4, 30, 34, .25);
+}
+.logo-agadev img { display: block; object-fit: contain; }

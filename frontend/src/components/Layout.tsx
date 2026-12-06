@@ -5,6 +5,7 @@ import { useAuth } from '../auth/AuthContext';
 import type { Permission } from '../auth/types';
 import { ROLE_LABELS } from '../auth/types';
 import { NotificationBell } from './NotificationBell';
+import { LogoAgadev } from './LogoAgadev';
 import { Icone, type NomIcone } from './Icones';
 import { TachesProvider } from './Taches';
 import { useTaches } from './tachesContexte';
@@ -57,7 +58,7 @@ function Gabarit() {
       <aside className="app-sidebar g-sidebar">
         <div className="g-haut">
           <div className="g-marque">
-            <LogoAnd />
+            <LogoAgadev className="g-logo" />
             {!replie && (
               <div className="g-marque-texte">
                 <div className="g-marque-nom">AND</div>
@@ -131,22 +132,5 @@ function Gabarit() {
         <footer className="g-pied">AND — Registre national déclaratif du financement climatique · République Gabonaise</footer>
       </main>
     </div>
-  );
-}
-
-// Monogramme vectoriel : feuille stylisée sur pastille dégradée.
-function LogoAnd() {
-  return (
-    <svg className="g-logo" viewBox="0 0 40 40" width="38" height="38" aria-hidden="true">
-      <defs>
-        <linearGradient id="g-logo-dg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#34D399" />
-          <stop offset="1" stopColor="#0E7490" />
-        </linearGradient>
-      </defs>
-      <rect width="40" height="40" rx="11" fill="url(#g-logo-dg)" />
-      <path d="M12 28c0-9 6-15 17-16-1 10-7 16-17 16Z" fill="#fff" opacity=".95" />
-      <path d="M12 28c4-5 8-8 13-11" stroke="#0E7490" strokeWidth="1.6" strokeLinecap="round" fill="none" />
-    </svg>
   );
 }

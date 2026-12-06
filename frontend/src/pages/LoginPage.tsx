@@ -1,18 +1,20 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MotionConfig, motion } from 'motion/react';
 import { useAuth } from '../auth/AuthContext';
 import { Icone } from '../components/Icones';
+import { LogoAgadev } from '../components/LogoAgadev';
 import '../styles/connexion.css';
 
+// Un compte de démonstration par profil conservé (rbac.ts : 7 rôles).
 const COMPTES_DEMO = [
-  { email: 'admin@and.ga', libelle: 'Super Admin' },
-  { email: 'dg@and.ga', libelle: 'Directeur Général' },
-  { email: 'dso@and.ga', libelle: 'DSO / Cellule AND' },
-  { email: 'pointfocal@environnement.ga', libelle: 'Point focal' },
-  { email: 'referent@fao.org', libelle: 'Référent projet (FAO)' },
-  { email: 'suivi@agriculture.ga', libelle: 'Référent projet (Agriculture)' },
-  { email: 'bailleur@gcfund.org', libelle: 'Bailleur (GCF)' },
+  { email: 'admin@and.ga', libelle: 'Super Admin', detail: 'Service informatique AND' },
+  { email: 'dg@and.ga', libelle: 'Directeur Général', detail: 'Direction AND' },
+  { email: 'dso@and.ga', libelle: 'DSO', detail: 'Cellule AND' },
+  { email: 'declarant@environnement.ga', libelle: 'Déclarant', detail: 'Min. Environnement' },
+  { email: 'pointfocal@environnement.ga', libelle: 'Validateur', detail: 'Min. Environnement' },
+  { email: 'bailleur@gcfund.org', libelle: 'Bailleur', detail: 'GCF' },
+  { email: 'consultation@and.ga', libelle: 'Consultation', detail: 'Lecture seule' },
 ];
 
 export function LoginPage() {
@@ -65,8 +67,8 @@ export function LoginPage() {
           ))}
         </svg>
         <motion.div className="cx-texte" initial={{ y: 12, opacity: 0.6 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.5 }}>
-          <div className="cx-marque"><LogoAnd taille={44} /> <span>AND</span></div>
-          <h1 className="cx-titre">Registre national du financement climatique</h1>
+          <div className="cx-marque"><LogoAgadev taille={48} /> <span>AND <span className="cx-marque-sep">/</span> AGADEV</span></div>
+          <h1 className="cx-titre"><span className="cx-proto">Prototype</span> Registre national du financement climatique</h1>
           <p className="cx-accroche">Autorité Nationale Désignée · République Gabonaise</p>
           <ul className="cx-points">
             <li><Icone nom="registre" taille={18} /> Déclarer et suivre les projets climat</li>
@@ -78,7 +80,7 @@ export function LoginPage() {
 
       <main className="cx-panneau">
         <motion.div className="cx-carte" initial={{ y: 14, opacity: 0.6 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.45 }}>
-          <div className="cx-carte-marque"><LogoAnd taille={40} /></div>
+          <div className="cx-carte-marque"><LogoAgadev taille={44} /> <span>AND / AGADEV</span></div>
           <h2 className="cx-bienvenue">Bienvenue</h2>
           <p className="cx-consigne">Connectez-vous avec votre compte institutionnel.</p>
 
@@ -116,7 +118,8 @@ export function LoginPage() {
               {COMPTES_DEMO.map((c) => (
                 <button key={c.email} type="button" className={`cx-demo-btn${email === c.email ? ' cx-demo-actif' : ''}`}
                   onClick={() => setEmail(c.email)} title={c.email}>
-                  {c.libelle}
+                  <span className="cx-demo-role">{c.libelle}</span>
+                  <span className="cx-demo-detail">{c.detail}</span>
                 </button>
               ))}
             </div>
@@ -125,23 +128,5 @@ export function LoginPage() {
       </main>
       </MotionConfig>
     </div>
-  );
-}
-
-// Monogramme vectoriel (identique à celui de la barre latérale).
-function LogoAnd({ taille }: { taille: number }) {
-  // Identifiant de dégradé unique : deux logos coexistent et l'un est masqué sur mobile.
-  const id = `cx-logo-${useId().replace(/:/g, '')}`;
-  return (
-    <svg viewBox="0 0 40 40" width={taille} height={taille} aria-hidden="true">
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#34D399" /><stop offset="1" stopColor="#0E7490" />
-        </linearGradient>
-      </defs>
-      <rect width="40" height="40" rx="11" fill={`url(#${id})`} />
-      <path d="M12 28c0-9 6-15 17-16-1 10-7 16-17 16Z" fill="#fff" opacity=".95" />
-      <path d="M12 28c4-5 8-8 13-11" stroke="#0E7490" strokeWidth="1.6" strokeLinecap="round" fill="none" />
-    </svg>
   );
 }

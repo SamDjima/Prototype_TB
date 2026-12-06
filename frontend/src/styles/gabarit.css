@@ -33,7 +33,7 @@
 .g-haut, .g-bas { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 
 .g-marque { display: flex; align-items: center; gap: 11px; padding: 0 4px 10px; position: relative; }
-.g-logo { flex-shrink: 0; filter: drop-shadow(0 4px 10px rgba(16, 185, 129, .35)); }
+.g-logo { flex-shrink: 0; }
 .g-marque-texte { min-width: 0; flex: 1; }
 .g-marque-nom { font-size: 16px; font-weight: 800; letter-spacing: .8px; color: #fff; }
 .g-marque-sous { font-size: 11px; color: rgba(230, 242, 239, .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
