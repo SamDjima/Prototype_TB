@@ -161,7 +161,7 @@ nnoRouter.get('/:id', authenticate, async (req, res) => {
       res.status(404).json({ error: 'Demande introuvable.' });
       return;
     }
-    const [evenements, bailleurs, signataire] = await Promise.all([
+    const [evenements, bailleurs, signataire, verif] = await Promise.all([
       client.query(
         `SELECT e.id, e.action, e.de_statut, e.vers_statut, e.commentaire, e.le, u.prenom || ' ' || u.nom AS acteur
            FROM demandes_nno_evenements e LEFT JOIN utilisateurs u ON u.id = e.acteur_id
@@ -185,6 +185,7 @@ nnoRouter.get('/:id', authenticate, async (req, res) => {
           LIMIT 1`,
         [demande.id],
       ),
+      client.query(`SELECT code_verification FROM demandes_nno WHERE id = $1`, [demande.id]),
     ]);
     const interne = peutLire(acteur);
     res.json({
@@ -193,6 +194,8 @@ nnoRouter.get('/:id', authenticate, async (req, res) => {
         : evenements.rows.map((e) => (e.action === 'renvoyer' ? { ...e, commentaire: null } : e)),
       bailleurs: bailleurs.rows,
       signataire: signataire.rows[0] ?? null,
+      // Code du QR code de vérification : réservé à qui prépare, signe ou lit toutes les lettres.
+      code_verification: interne ? verif.rows[0]?.code_verification ?? null : null,
       droits: {
         gerer: peutGerer(acteur),
         signer: peutSigner(acteur) && demande.statut === 'a_signer',

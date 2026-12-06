@@ -72,8 +72,24 @@ export interface DetailNno {
   evenements: EvenementNno[];
   bailleurs: { code: string; nom: string; principal: boolean; montant_engage: number; nno_requise: boolean }[];
   signataire: { nom: string; fonction: string | null } | null;
+  code_verification: string | null;   // QR code de la lettre (DSO, Admin, DG)
   droits: { gerer: boolean; signer: boolean; completer: boolean };
 }
+
+// Vérification publique d'une lettre (QR code) : GET /api/verification/nno/:code, sans connexion.
+export type StatutVerification = 'valide' | 'revoquee' | 'signee' | 'refusee' | 'non_signee';
+export interface VerificationNno {
+  authentique: true;
+  statut: StatutVerification;
+  numero: string;
+  signe_le: string | null;
+  signataire: string | null;
+  fonction: string | null;
+  code_projet: string;
+  projet_nom: string;
+  entite: string;
+}
+export const urlVerification = (code: string) => `${window.location.origin}/verifier/${code}`;
 
 export interface ChampsDemande {
   objet: string;
@@ -104,6 +120,7 @@ export const nnoApi = {
   liste: (projetId?: string) =>
     api.get<{ demandes: DemandeNno[] }>('/nno', { params: projetId ? { projet_id: projetId } : {} }).then((r) => r.data.demandes),
   detail: (id: string) => api.get<DetailNno>(`/nno/${id}`).then((r) => r.data),
+  verifier: (code: string) => api.get<VerificationNno>(`/verification/nno/${encodeURIComponent(code)}`).then((r) => r.data),
   creer: (projetId: string, c: ChampsDemande, piece: File | null) =>
     api.post<{ demande: DemandeNno }>('/nno', formulaire({ projet_id: projetId, ...c }, { nom: 'piece', file: piece }))
       .then((r) => r.data.demande),

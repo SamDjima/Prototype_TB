@@ -18,11 +18,16 @@ import { reddRouter } from './routes/redd.js';
 import { exportsRouter } from './routes/exports.js';
 import { bilanRouter } from './routes/bilan.js';
 import { importRouter } from './routes/import.js';
+import { verificationRouter } from './routes/verification.js';
 import { executerMoteurNotifications } from './notifications.js';
 import { rattraperArretes } from './semestre.js';
 import { DOSSIER_LOGOS } from './upload.js';
 
 const app = express();
+// Adresse réelle du client derrière le proxy (Nginx sur l'hôte, réseau Docker privé) :
+// utilisée par le plafond de requêtes de la vérification publique des NNO. Seuls les
+// proxys locaux ou privés sont crus (le port de l'API n'est exposé que sur 127.0.0.1).
+app.set('trust proxy', 'loopback, uniquelocal');
 
 app.use(cors({ origin: config.corsOrigin, credentials: true }));
 app.use(express.json());
@@ -54,6 +59,7 @@ app.use('/api/redd', reddRouter);
 app.use('/api/exports', exportsRouter);
 app.use('/api/bilan', bilanRouter);
 app.use('/api/import', importRouter);
+app.use('/api/verification', verificationRouter);   // public : QR code des lettres de NNO
 
 // Service du frontend SPA compilé en production (si STATIC_DIR est présent).
 const staticDir = process.env.STATIC_DIR

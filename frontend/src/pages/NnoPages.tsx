@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  nnoApi, LIBELLE_STATUT_NNO, COULEUR_STATUT_NNO, STATUTS_OUVERTS,
+  nnoApi, LIBELLE_STATUT_NNO, COULEUR_STATUT_NNO, STATUTS_OUVERTS, urlVerification,
   type ChampsDemande, type DemandeNno, type DetailNno, type StatutDemandeNno,
 } from '../api/nno';
 import { projetsApi, type ProjetDetail } from '../api/projets';
@@ -20,6 +20,7 @@ import { C, ui } from '../styles/theme';
 import { useToast } from '../components/Toast';
 import { formatDate, formatMontant } from '../lib/format';
 import { t, tFr } from '../i18n';
+import { QrVerification } from '../components/QrVerification';
 
 const msgErreur = (e: unknown, defaut: string) =>
   (e as { response?: { data?: { error?: string } } }).response?.data?.error ?? defaut;
@@ -481,11 +482,26 @@ export function NnoLettrePage() {
           <p>{tFr('Objet de la demande :')} {d.objet}.</p>
           <p>{tFr('Nous vous prions d’agréer, Madame, Monsieur, l’expression de notre haute considération.')}</p>
         </div>
-        <div style={{ marginTop: 56, marginLeft: '55%', fontSize: 13 }}>
-          {tFr('Pour l’Autorité Nationale Désignée')}<br />
-          {data.signataire?.fonction ?? tFr('Le Directeur Général')}<br /><br /><br /><br />
-          <b>{data.signataire?.nom ?? tFr('Nom, fonction, signature et cachet')}</b>
-          {data.signataire && <><br /><span style={{ fontSize: 11, color: '#475467' }}>{tFr('Signature et cachet')}</span></>}
+        <div style={{ marginTop: 56, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 24 }}>
+          {/* QR code de vérification de l'authenticité (lot F) */}
+          {data.code_verification ? (
+            <div style={S.blocQr}>
+              <QrVerification url={urlVerification(data.code_verification)} taille={112} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif' }}>
+                <span style={{ fontSize: 9, letterSpacing: '.12em', textTransform: 'uppercase', color: '#0E7490', fontWeight: 800 }}>{tFr('Authenticité vérifiable')}</span>
+                <span style={{ fontSize: 10.5, color: '#344054', lineHeight: 1.45 }}>
+                  {tFr('Scannez ce code pour vérifier l’authenticité et la validité de cette lettre auprès de l’AND.')}
+                </span>
+                <span style={{ fontSize: 9.5, color: '#667085', fontVariantNumeric: 'tabular-nums' }}>{d.numero} · {window.location.host}/verifier</span>
+              </div>
+            </div>
+          ) : <span />}
+          <div style={{ fontSize: 13, minWidth: '40%' }}>
+            {tFr('Pour l’Autorité Nationale Désignée')}<br />
+            {data.signataire?.fonction ?? tFr('Le Directeur Général')}<br /><br /><br /><br />
+            <b>{data.signataire?.nom ?? tFr('Nom, fonction, signature et cachet')}</b>
+            {data.signataire && <><br /><span style={{ fontSize: 11, color: '#475467' }}>{tFr('Signature et cachet')}</span></>}
+          </div>
         </div>
       </article>
     </div>
@@ -525,6 +541,11 @@ const S: Record<string, React.CSSProperties> = {
   alerte: { ...ui.alerte, display: 'block' },
   vide: { padding: 20, color: C.doux, fontSize: 13 },
   fondLettre: { background: '#E5E7EB', minHeight: '100vh', padding: '20px 0' },
+  blocQr: {
+    display: 'flex', alignItems: 'center', gap: 12, maxWidth: '52%', padding: '10px 14px 10px 10px',
+    border: '1px solid #B9E6F2', borderRadius: 14, background: 'linear-gradient(135deg, #F0FBFD, #FFFFFF 60%)',
+    WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact',
+  },
   barreLettre: { maxWidth: '210mm', margin: '0 auto 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, fontSize: 12, color: '#334155' },
   lettre: { background: '#fff', maxWidth: '210mm', minHeight: '270mm', margin: '0 auto', padding: '20mm 18mm', boxSizing: 'border-box', color: '#111', fontFamily: 'Georgia, "Times New Roman", serif' },
 };

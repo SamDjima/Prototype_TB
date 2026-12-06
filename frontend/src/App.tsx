@@ -14,6 +14,7 @@ import { AdminPage } from './pages/AdminPage';
 import { BilanPage } from './pages/BilanPage';
 import { ImportPage } from './pages/ImportPage';
 import { NnoListePage, NnoDemandePage, NnoLettrePage } from './pages/NnoPages';
+import { VerificationPage } from './pages/VerificationPage';
 
 // Accueil : tableau de bord si le profil y a droit ; sinon (Consultation) le registre.
 function Accueil() {
@@ -28,6 +29,8 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          {/* Vérification publique d'une lettre de NNO (QR code) : sans connexion. */}
+          <Route path="/verifier/:code" element={<VerificationPage />} />
           {/* Lettre NNO imprimable : hors gabarit (impression A4). */}
           <Route
             path="/nno/:id/lettre"

@@ -519,6 +519,10 @@ CREATE INDEX idx_localisations_province ON projet_localisations(localisation_id)
 CREATE TABLE demandes_nno (
   id                 UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   numero             VARCHAR(20) NOT NULL UNIQUE,             -- NNO-2026-001
+  -- Code de vérification imprimé en QR code sur la lettre (lot F) : 32 caractères hexadécimaux
+  -- aléatoires (UUID v4, 122 bits aléatoires), impossible à deviner. Page publique /verifier/<code>.
+  -- Court pour un QR peu dense, donc lisible une fois imprimé.
+  code_verification  CHAR(32) NOT NULL UNIQUE DEFAULT replace(uuid_generate_v4()::text, '-', ''),
   projet_id          UUID NOT NULL REFERENCES projets(id) ON DELETE CASCADE,
   statut             statut_demande_nno NOT NULL DEFAULT 'soumise',
   objet              VARCHAR(300) NOT NULL,
