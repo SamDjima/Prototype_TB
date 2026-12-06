@@ -75,12 +75,13 @@ export function BilanPage() {
   const [bilan, setBilan] = useState<Bilan | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [choix, setChoix] = useState<string>(''); // « 2026-1 » ; vide = dernier arrêté
+  const [entite, setEntite] = useState<string>(''); // vide = toutes les entités (lecture globale)
 
   useEffect(() => {
     const [a, s] = choix ? choix.split('-').map(Number) : [];
-    bilanApi.lire(a, s).then((b) => { setBilan(b); setErreur(null); })
+    bilanApi.lire(a, s, entite || undefined).then((b) => { setBilan(b); setErreur(null); })
       .catch((e) => setErreur(msgErreur(e, t('Aucun arrêté semestriel disponible.'))));
-  }, [choix]);
+  }, [choix, entite]);
 
   if (erreur && !bilan) {
     return (
@@ -104,11 +105,20 @@ export function BilanPage() {
     <div className="page bi-page">
       <EnTetePage icone="tendance" surtitre={t('Suivi semestriel')}
         titre={t('Bilan semestriel — {s}', { s: s.libelle })}
-        sous={p
+        sous={`${bilan.entite ? `${bilan.entite.nom} · ` : bilan.entites ? `${t('Toutes les entités')} · ` : ''}${p
           ? t("Valeurs figées à l'arrêté du {d}, comparées à l'arrêté {p}.", { d: formatDate(s.date_arrete), p: p.libelle })
-          : t("Valeurs figées à l'arrêté du {d} (premier arrêté : pas de comparaison).", { d: formatDate(s.date_arrete) })}
+          : t("Valeurs figées à l'arrêté du {d} (premier arrêté : pas de comparaison).", { d: formatDate(s.date_arrete) })}`}
         actions={(
           <>
+            {bilan.entites && (
+              <label className="bi-choix">
+                <span>{t('Entité')}</span>
+                <select value={entite} onChange={(e) => setEntite(e.target.value)} aria-label={t('Entité du bilan')}>
+                  <option value="">{t('Toutes les entités')}</option>
+                  {bilan.entites.map((x) => <option key={x.id} value={x.id}>{x.nom}</option>)}
+                </select>
+              </label>
+            )}
             <label className="bi-choix">
               <span>{t('Arrêté')}</span>
               <select value={choix || `${s.annee}-${s.semestre}`} onChange={(e) => setChoix(e.target.value)} aria-label={t('Arrêté semestriel')}>
@@ -118,13 +128,17 @@ export function BilanPage() {
               </select>
             </label>
             <BoutonExporter jeu="bilan" titre={t('Bilan semestriel — {s}', { s: s.libelle })}
-              parametres={() => ({ annee: s.annee, semestre: s.semestre, filtres: `${s.libelle}${p ? ` / ${p.libelle}` : ''}` })} />
+              parametres={() => ({
+                annee: s.annee, semestre: s.semestre, ...(bilan.entite ? { entite: bilan.entite.id } : {}),
+                filtres: `${s.libelle}${p ? ` / ${p.libelle}` : ''}${bilan.entite ? ` · ${bilan.entite.nom}` : ''}`,
+              })} />
           </>
         )} />
 
       {/* En-tête réservé à l'impression : identifie le document. */}
       <div className="bi-imprime">
         <strong>{t('AND — Registre national du financement climatique')}</strong>
+        {bilan.entite && <span>{t('Entité')} : {bilan.entite.nom}</span>}
         <span>{t('Document généré le {d}', { d: new Date().toLocaleDateString(locale()) })} · {t('Montants en USD')}</span>
       </div>
 

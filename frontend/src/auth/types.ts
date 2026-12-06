@@ -37,7 +37,8 @@ export type Permission =
   | 'registre:read:bailleur'
   | 'registre:read:public'
   | 'registre:export'          // exports CSV / Excel / PDF — Admin, DG, DSO, membres d'entité (leur entité)
-  | 'bilan:read'               // bilan semestriel — Admin, DG et DSO uniquement (rbac.ts)
+  | 'bilan:read'               // bilan semestriel, toutes entités — Admin, DG et DSO (rbac.ts)
+  | 'bilan:read:own'           // bilan semestriel de SON entité — membres d'entité (rbac.ts)
   | 'entite:create'
   | 'entite:manage'
   | 'entite:edit:own'

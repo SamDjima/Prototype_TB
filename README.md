@@ -211,6 +211,11 @@ Chaque mise à jour porte une **date d'effet** ; un projet peut en recevoir **pl
   `nno_delai_signature_jours` (7 j par défaut, DG). Réglables dans Administration → Paramètres.
   Retards signalés au DSO (instruction) et au DG et au DSO (signature).
 - « À traiter » et notifications : lettres à signer → DG ; lettres signées à intégrer → DSO.
+- **Dépôt direct** (fiche projet, DSO et Administrateur) réservé aux **NNO déjà obtenues** :
+  lettre signée avant la plateforme (PDF, date, référence facultative) ou NNO validée d'un projet
+  du **même périmètre** (lettre reprise). Motif obligatoire, journalisé ; impossible si une
+  demande est en cours. **Tout nouveau projet sans NNO suit le circuit avec signature du DG.**
+  La fiche indique l'origine de la NNO (circuit, lettre antérieure, reprise).
 - PDF contrôlés (signature `%PDF-`, 10 Mo), jamais servis statiquement : DSO, administrateur, DG
   et membres de l'entité du projet uniquement.
 
@@ -279,15 +284,16 @@ DSO / à l'administrateur.
   qui réapplique le périmètre de chaque profil :
   - membres d'entité : **projets de leur seule entité** (lecture sectorielle exclue, rappelé dans
     la feuille « Informations »), leurs mises à jour, leur tableau de bord, leurs demandes de NNO ;
-    pas de liste des entités ni de bilan ;
+    le bilan de leur entité ; pas de liste des entités ;
   - **journal d'audit : Administrateur seul** (`audit:export`) ;
   - demandes de NNO : toutes pour DSO, Admin et DG ; entités : lecture globale, sans coordonnées
     de contact hors gestionnaires.
 - Chaque export, y compris l'impression PDF (`POST /api/exports/journal`), est **journalisé**
   (`EXPORT`). Feuille « Informations » (jeu, filtres, auteur, date) ; CSV protégé contre
   l'injection de formules.
-- **Bilan semestriel** (`/bilan`, `GET /api/bilan?annee=&semestre=`, permission `bilan:read` :
-  Admin, DG, DSO) : synthèse d'un arrêté comparée à l'arrêté précédent, par secteur, province
+- **Bilan semestriel** (`/bilan`, `GET /api/bilan?annee=&semestre=&entite=`) : Admin, DG, DSO
+  (`bilan:read`) pour toutes les entités ou une entité choisie ; déclarants et validateurs
+  (`bilan:read:own`) pour **leur entité seulement**. Synthèse d'un arrêté comparée à l'arrêté précédent, par secteur, province
   (montants pondérés par la part), bailleur (part propre) et projet. Page imprimable A4 paysage
   et export Excel.
 - En anglais, les semestres s'affichent **H1 / H2** (S1 / S2 en français).

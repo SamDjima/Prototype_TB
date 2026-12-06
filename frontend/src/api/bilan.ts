@@ -1,4 +1,5 @@
-// Bilan semestriel (lot E, L13) : GET /api/bilan — Admin, DG, DSO (bilan:read).
+// Bilan semestriel (lot E, L13) : GET /api/bilan — Admin, DG, DSO (bilan:read : toutes
+// entités ou une entité au choix) ; membres d'entité (bilan:read:own : leur entité).
 import { api } from './client';
 
 export interface SemestreBilan { annee: number; semestre: 1 | 2; libelle: string; date_arrete: string }
@@ -14,10 +15,13 @@ export interface ProjetBilan {
   avancement: number; avancement_precedent: number | null;
   etat: 'a_jour' | 'a_actualiser' | 'dormant'; etat_precedent: string | null; nb_maj_validees: number; corrige: boolean;
 }
+export interface EntiteBilan { id: string; nom: string }
 export interface Bilan {
   semestre: SemestreBilan;
   precedent: SemestreBilan | null;
   disponibles: { annee: number; semestre: 1 | 2 }[];
+  entite: EntiteBilan | null;          // entité du bilan (null = toutes)
+  entites: EntiteBilan[] | null;       // choix proposés (lecture globale seulement)
   synthese: IndicateurBilan[];
   par_secteur: AgregatBilan[];
   par_province: AgregatBilan[];
@@ -26,6 +30,8 @@ export interface Bilan {
 }
 
 export const bilanApi = {
-  lire: (annee?: number, semestre?: number) =>
-    api.get<Bilan>('/bilan', { params: annee && semestre ? { annee, semestre } : {} }).then((r) => r.data),
+  lire: (annee?: number, semestre?: number, entite?: string) =>
+    api.get<Bilan>('/bilan', {
+      params: { ...(annee && semestre ? { annee, semestre } : {}), ...(entite ? { entite } : {}) },
+    }).then((r) => r.data),
 };

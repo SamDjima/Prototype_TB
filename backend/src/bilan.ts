@@ -4,10 +4,45 @@
 //
 // Mêmes règles que le tableau de bord : montants par province répartis selon la part
 // saisie (« National » à part), montants par bailleur = part de chaque bailleur ;
-// indicateurs physiques non répartis. Consultable par Admin, DG et DSO (bilan:read).
+// indicateurs physiques non répartis. Consultable par Admin, DG et DSO (bilan:read), toutes
+// entités ou une entité au choix ; par les membres d'une entité pour LEUR entité seulement
+// (bilan:read:own, décision MOA du 06/12/2026).
 // =============================================================================
 import type { PoolClient } from 'pg';
 import { dateArrete, libelleSemestre, semestrePrecedent, type Semestre } from './workflow.js';
+import { hasPermission } from './rbac.js';
+import type { AuthUser } from './middleware/auth.js';
+
+export interface EntiteBilan { id: string; nom: string }
+
+// Entité du bilan selon le profil : lecture globale → entité demandée (facultative) ;
+// membre d'entité → toujours la sienne. Renvoie un code d'erreur si l'accès est refusé.
+export async function entiteDuBilan(
+  db: PoolClient, user: AuthUser, demandee: string | undefined,
+): Promise<{ entite: EntiteBilan | null } | { code: number; erreur: string }> {
+  if (hasPermission(user.role, 'bilan:read')) {
+    if (!demandee) return { entite: null };
+    const { rows: [e] } = await db.query(`SELECT id, nom FROM institutions WHERE id = $1`, [demandee]);
+    return e ? { entite: { id: e.id, nom: e.nom } } : { code: 404, erreur: 'Entité introuvable.' };
+  }
+  if (!hasPermission(user.role, 'bilan:read:own')) return { code: 403, erreur: 'Permission refusée.' };
+  const { rows: [e] } = await db.query(
+    `SELECT i.id, i.nom FROM utilisateurs u JOIN institutions i ON i.id = u.institution_id
+      WHERE u.id = $1 AND u.actif`,
+    [user.id],
+  );
+  return e ? { entite: { id: e.id, nom: e.nom } } : { code: 403, erreur: 'Aucune entité rattachée à votre compte.' };
+}
+
+// Entités proposées au sélecteur (lecture globale) : celles qui ont au moins un instantané.
+export async function entitesDuBilan(db: PoolClient): Promise<EntiteBilan[]> {
+  const { rows } = await db.query(
+    `SELECT DISTINCT ins.id, ins.nom FROM instantanes_semestriels i
+       JOIN projets pr ON pr.id = i.projet_id JOIN institutions ins ON ins.id = pr.institution_id
+      ORDER BY ins.nom`,
+  );
+  return rows.map((r) => ({ id: r.id, nom: r.nom }));
+}
 
 export interface Agregat {
   cle: string;
@@ -53,6 +88,7 @@ export interface Bilan {
   semestre: Semestre & { libelle: string; date_arrete: string };
   precedent: (Semestre & { libelle: string; date_arrete: string }) | null;
   disponibles: Semestre[];
+  entite: EntiteBilan | null;
   synthese: IndicateurBilan[];
   par_secteur: Agregat[];
   par_province: Agregat[];
@@ -72,15 +108,18 @@ export async function semestresDisponibles(db: PoolClient): Promise<Semestre[]> 
 }
 
 // Agrégats d'un arrêté : clé → {nb, montants}.
-async function agregats(db: PoolClient, s: Semestre) {
-  const p = [s.annee, s.semestre];
+// Filtre d'entité ($3, NULL = toutes) appliqué à chaque requête.
+const FILTRE_ENTITE = `($3::uuid IS NULL OR pr.institution_id = $3::uuid)`;
+
+async function agregats(db: PoolClient, s: Semestre, entiteId: string | null) {
+  const p = [s.annee, s.semestre, entiteId];
   const secteur = await db.query(
     `SELECT sc.nom AS cle, count(*)::int AS nb, sum(i.montant_engage)::float8 AS engage,
             sum(i.montant_approuve)::float8 AS approuve, sum(i.montant_decaisse)::float8 AS decaisse
        FROM instantanes_semestriels i
        JOIN projets pr ON pr.id = i.projet_id
        JOIN secteurs sc ON sc.id = pr.secteur_id
-      WHERE i.annee = $1 AND i.semestre = $2
+      WHERE i.annee = $1 AND i.semestre = $2 AND ${FILTRE_ENTITE}
       GROUP BY sc.nom`,
     p,
   );
@@ -92,13 +131,15 @@ async function agregats(db: PoolClient, s: Semestre) {
                     i.montant_approuve * (x->>'part_pct')::numeric / 100 AS a,
                     i.montant_decaisse * (x->>'part_pct')::numeric / 100 AS d
                FROM instantanes_semestriels i
+               JOIN projets pr ON pr.id = i.projet_id
                CROSS JOIN LATERAL jsonb_array_elements(i.localisations) x
                LEFT JOIN localisation lo ON lo.id = (x->>'localisation_id')::int
-              WHERE i.annee = $1 AND i.semestre = $2 AND NOT i.est_national
+              WHERE i.annee = $1 AND i.semestre = $2 AND NOT i.est_national AND ${FILTRE_ENTITE}
              UNION ALL
              SELECT 'National', i.projet_id, i.montant_engage, i.montant_approuve, i.montant_decaisse
                FROM instantanes_semestriels i
-              WHERE i.annee = $1 AND i.semestre = $2 AND i.est_national) t
+               JOIN projets pr ON pr.id = i.projet_id
+              WHERE i.annee = $1 AND i.semestre = $2 AND i.est_national AND ${FILTRE_ENTITE}) t
       GROUP BY cle`,
     p,
   );
@@ -108,9 +149,10 @@ async function agregats(db: PoolClient, s: Semestre) {
             sum((f->>'montant_approuve')::numeric)::float8 AS approuve,
             sum((f->>'montant_decaisse')::numeric)::float8 AS decaisse
        FROM instantanes_semestriels i
+       JOIN projets pr ON pr.id = i.projet_id
        CROSS JOIN LATERAL jsonb_array_elements(i.financements) f
        JOIN bailleurs b ON b.id = (f->>'bailleur_id')::int
-      WHERE i.annee = $1 AND i.semestre = $2
+      WHERE i.annee = $1 AND i.semestre = $2 AND ${FILTRE_ENTITE}
       GROUP BY b.code, b.nom`,
     p,
   );
@@ -131,7 +173,7 @@ function comparer(actuel: Record<string, unknown>[], avant: Record<string, unkno
     .sort((a, b) => b.engage - a.engage || a.cle.localeCompare(b.cle));
 }
 
-async function lignesProjets(db: PoolClient, s: Semestre) {
+async function lignesProjets(db: PoolClient, s: Semestre, entiteId: string | null) {
   const { rows } = await db.query(
     `SELECT i.projet_id AS id, pr.code_projet, pr.nom, ins.nom AS entite, sc.nom AS secteur,
             i.statut_projet, i.pipeline, i.montant_engage::float8 AS engage,
@@ -150,14 +192,17 @@ async function lignesProjets(db: PoolClient, s: Semestre) {
        JOIN projets pr ON pr.id = i.projet_id
        JOIN institutions ins ON ins.id = pr.institution_id
        JOIN secteurs sc ON sc.id = pr.secteur_id
-      WHERE i.annee = $1 AND i.semestre = $2
+      WHERE i.annee = $1 AND i.semestre = $2 AND ${FILTRE_ENTITE}
       ORDER BY pr.code_projet`,
-    [s.annee, s.semestre],
+    [s.annee, s.semestre, entiteId],
   );
   return rows;
 }
 
-export async function calculerBilan(db: PoolClient, demande: Semestre | null): Promise<Bilan | null> {
+export async function calculerBilan(
+  db: PoolClient, demande: Semestre | null, entite: EntiteBilan | null = null,
+): Promise<Bilan | null> {
+  const eid = entite?.id ?? null;
   const disponibles = await semestresDisponibles(db);
   const s = demande ?? disponibles[0];
   if (!s || !disponibles.some((d) => d.annee === s.annee && d.semestre === s.semestre)) return null;
@@ -165,10 +210,10 @@ export async function calculerBilan(db: PoolClient, demande: Semestre | null): P
   const aPrecedent = disponibles.some((d) => d.annee === sp.annee && d.semestre === sp.semestre);
 
   const [lignes, lignesAvant, ag, agAvant] = await Promise.all([
-    lignesProjets(db, s),
-    aPrecedent ? lignesProjets(db, sp) : Promise.resolve([]),
-    agregats(db, s),
-    aPrecedent ? agregats(db, sp) : Promise.resolve(null),
+    lignesProjets(db, s, eid),
+    aPrecedent ? lignesProjets(db, sp, eid) : Promise.resolve([]),
+    agregats(db, s, eid),
+    aPrecedent ? agregats(db, sp, eid) : Promise.resolve(null),
   ]);
 
   const avant = new Map(lignesAvant.map((l) => [String(l.id), l]));
@@ -218,6 +263,7 @@ export async function calculerBilan(db: PoolClient, demande: Semestre | null): P
     semestre: decrire(s),
     precedent: aPrecedent ? decrire(sp) : null,
     disponibles,
+    entite,
     synthese,
     par_secteur: comparer(ag.secteur, agAvant?.secteur ?? null),
     par_province: comparer(ag.province, agAvant?.province ?? null),

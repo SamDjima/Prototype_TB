@@ -30,6 +30,7 @@ const exportSchema = z.object({
   projet_id: z.string().uuid().optional(),
   annee: z.number().int().min(2015).max(2100).optional(),
   semestre: z.number().int().min(1).max(2).optional(),
+  entite: z.string().uuid().optional(),   // bilan d'une entité (imposée pour un membre d'entité)
   bailleur: z.string().trim().min(1).max(20).optional(),
   province: z.string().trim().min(1).max(60).optional(),
   // Description lisible des filtres, reprise dans la feuille « Informations ».
@@ -56,8 +57,8 @@ exportsRouter.post('/', authenticate, requirePermission('registre:export'), asyn
   }
   const d = parsed.data;
   const user = req.user!;
-  const exigee = JEUX[d.jeu].permission;
-  if (exigee && !hasPermission(user.role, exigee)) {
+  const exigees = JEUX[d.jeu].permission;
+  if (exigees.length > 0 && !exigees.some((p) => hasPermission(user.role, p))) {
     res.status(403).json({ error: 'Permission refusée pour cet export.' });
     return;
   }

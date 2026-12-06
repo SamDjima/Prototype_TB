@@ -12,8 +12,8 @@
 import type { PoolClient } from 'pg';
 import type { AuthUser } from '../middleware/auth.js';
 import { perimetreProjets } from '../acces.js';
-import { hasPermission } from '../rbac.js';
-import { calculerBilan } from '../bilan.js';
+import { hasPermission, type Permission } from '../rbac.js';
+import { calculerBilan, entiteDuBilan } from '../bilan.js';
 import type { Colonne, Feuille } from './classeur.js';
 import { libelleCode, libSemestre, tr, type LangueExport } from './libelles.js';
 
@@ -24,6 +24,7 @@ export interface DemandeExport {
   semestre?: number;
   bailleur?: string;  // code du bailleur filtré (tableau de bord)
   province?: string;  // province filtrée, ou « National » (tableau de bord)
+  entite?: string;    // entité du bilan (lecture globale) ; imposée pour un membre d'entité
 }
 
 export interface JeuExport {
@@ -680,7 +681,10 @@ async function jeuAudit(c: Ctx): Promise<JeuExport> {
 // --- Bilan semestriel (lot E, L13) ---------------------------------------------------
 async function jeuBilan(c: Ctx): Promise<JeuExport | null> {
   const { annee, semestre } = c.d;
-  const b = await calculerBilan(c.db, annee && semestre ? { annee, semestre: semestre as 1 | 2 } : null);
+  // Entité : au choix (lecture globale) ou imposée (membre d'entité : la sienne).
+  const e = await entiteDuBilan(c.db, c.user, c.d.entite);
+  if ('code' in e) return null;
+  const b = await calculerBilan(c.db, annee && semestre ? { annee, semestre: semestre as 1 | 2 } : null, e.entite);
   if (!b) return null;
   const lib = (x: { semestre: number; annee: number }) => libSemestre(x.semestre, x.annee, c.L);
   const comp = b.precedent ? ` / ${lib(b.precedent)}` : ''; // « S1 2026 / S2 2025 », comme à l'écran
@@ -715,7 +719,7 @@ async function jeuBilan(c: Ctx): Promise<JeuExport | null> {
   ];
   const lignesProjets = avecLibelles(b.projets as unknown as Ligne[], ['pipeline', 'etat', 'etat_precedent']);
   return {
-    titre: `${tr('Bilan semestriel', c.L)} — ${lib(b.semestre)}${comp}`,
+    titre: `${tr('Bilan semestriel', c.L)} — ${lib(b.semestre)}${comp}${b.entite ? ` — ${b.entite.nom}` : ''}`,
     feuilles: [
       {
         nom: 'Synthèse',
@@ -744,18 +748,20 @@ async function jeuBilan(c: Ctx): Promise<JeuExport | null> {
 }
 
 // --- Registre des jeux ---------------------------------------------------------------
-// permission : droit supplémentaire exigé en plus de registre:export. Entités : lecture globale
-// (Admin, DG, DSO) ; journal d'audit : Administrateur seul (décision MOA du 06/12/2026) ;
-// demandes de NNO : périmètre appliqué dans le jeu (toutes, ou celles de son entité).
+// permission : droits supplémentaires (l'un d'eux suffit) exigés en plus de registre:export.
+// Entités : lecture globale (Admin, DG, DSO) ; journal d'audit : Administrateur seul ;
+// bilan : toutes entités ou la sienne (décisions MOA du 06/12/2026) ; demandes de NNO :
+// périmètre appliqué dans le jeu (toutes, ou celles de son entité).
+const AUCUNE: readonly Permission[] = [];
 export const JEUX = {
-  projets: { charger: jeuProjets, permission: null },
-  tableau_de_bord: { charger: jeuTableauDeBord, permission: null },
-  projet: { charger: jeuProjet, permission: null },
-  mises_a_jour: { charger: jeuMisesAJour, permission: null },
-  entites: { charger: jeuEntites, permission: 'registre:read:all' },
-  demandes_nno: { charger: jeuDemandesNno, permission: null },
-  audit: { charger: jeuAudit, permission: 'audit:export' },
-  bilan: { charger: jeuBilan, permission: 'bilan:read' },
+  projets: { charger: jeuProjets, permission: AUCUNE },
+  tableau_de_bord: { charger: jeuTableauDeBord, permission: AUCUNE },
+  projet: { charger: jeuProjet, permission: AUCUNE },
+  mises_a_jour: { charger: jeuMisesAJour, permission: AUCUNE },
+  entites: { charger: jeuEntites, permission: ['registre:read:all'] as readonly Permission[] },
+  demandes_nno: { charger: jeuDemandesNno, permission: AUCUNE },
+  audit: { charger: jeuAudit, permission: ['audit:export'] as readonly Permission[] },
+  bilan: { charger: jeuBilan, permission: ['bilan:read', 'bilan:read:own'] as readonly Permission[] },
 } as const;
 
 export type NomJeu = keyof typeof JEUX;

@@ -40,7 +40,8 @@ export type Permission =
   | 'registre:read:bailleur'   // projets actifs qu'il finance
   | 'registre:read:public'     // projets actifs, lecture seule (Consultation)
   | 'registre:export'          // exports CSV / Excel / PDF (membres d'entité : projets de LEUR entité)
-  | 'bilan:read'               // bilan semestriel (Admin, DG, DSO — décision MOA du 06/12/2026)
+  | 'bilan:read'               // bilan semestriel, toutes entités (Admin, DG, DSO — décision MOA du 06/12/2026)
+  | 'bilan:read:own'           // bilan semestriel de SON entité (membres d'entité — décision MOA du 06/12/2026)
   // Entités
   | 'entite:create'
   | 'entite:manage'            // modifier / supprimer toute entité
@@ -90,7 +91,7 @@ const LECTURE_GLOBALE: Permission[] = [
 // 06/12/2026). Un membre n'exporte que les projets de SON entité (pas la lecture sectorielle) :
 // le périmètre est réappliqué par exports/jeux.ts. Bailleur et Consultation : pas d'export.
 const MEMBRE_ENTITE: Permission[] = [
-  'dashboard:read', 'registre:read', 'registre:read:own', 'registre:export',
+  'dashboard:read', 'registre:read', 'registre:read:own', 'registre:export', 'bilan:read:own',
   'entite:edit:own', 'admin:entites',
   'projet:create', 'projet:import', 'projet:edit:dates', 'suivi:create', 'nno:request',
 ];

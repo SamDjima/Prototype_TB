@@ -30,7 +30,7 @@ const NAV: NavItem[] = [
   { to: '/suivi', label: t('Mises à jour'), icone: 'maj', anyOf: ['registre:read'] },
   { to: '/nno', label: t('Demandes NNO'), icone: 'nno', anyOf: ['nno:request', 'nno:manage', 'nno:read'] },
   // Bilan semestriel (lot E) : Administrateur, DG et DSO uniquement.
-  { to: '/bilan', label: t('Bilan semestriel'), icone: 'tendance', anyOf: ['bilan:read'] },
+  { to: '/bilan', label: t('Bilan semestriel'), icone: 'tendance', anyOf: ['bilan:read', 'bilan:read:own'] },
   {
     to: '/admin', label: t('Administration'), icone: 'admin',
     anyOf: ['admin:dashboard', 'admin:users', 'referentiel:manage', 'admin:entites', 'redd:manage'],

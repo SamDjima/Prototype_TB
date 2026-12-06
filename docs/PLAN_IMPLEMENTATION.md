@@ -272,7 +272,7 @@ et reprise initiale par l'Administrateur.
 | Bouton « Exporter » | Composant unique `BoutonExporter` dans l'en-tête de chaque page : registre (projets, entités), fiche projet, tableau de bord, mises à jour, demandes de NNO, administration (journal d'audit, entités), bilan. Il reprend **les filtres affichés** ; PDF = impression du navigateur, journalisée (`POST /api/exports/journal`). Masqué sans `registre:export`. |
 | Périmètre | Le serveur réapplique le périmètre RBAC : demandes de NNO avec `nno:manage`, journal d'audit avec `admin:dashboard`, entités sans coordonnées de contact et limitées aux entités validées sans `entite:manage`. |
 | Tableau de bord exporté | Recalculé côté serveur selon les mêmes règles que l'écran : valeurs figées d'un semestre clos, part du bailleur filtré, pondération par la part de la province. |
-| Bilan semestriel (L13) | `/bilan` (`bilan:read` : Admin, DG, DSO). Calculé sur les **instantanés** d'un arrêté, comparé à l'arrêté précédent : synthèse, secteurs, provinces (pondérées), bailleurs (part propre), projets. Page A4 paysage imprimable et export Excel (6 feuilles). |
+| Bilan semestriel (L13) | `/bilan` (`bilan:read` : Admin, DG, DSO ; par entité pour les membres depuis le §11.2). Calculé sur les **instantanés** d'un arrêté, comparé à l'arrêté précédent : synthèse, secteurs, provinces (pondérées), bailleurs (part propre), projets. Page A4 paysage imprimable et export Excel (6 feuilles). |
 | Import Excel (L8) | `/import` (`projet:import`). Modèle téléchargeable (feuilles Projets, Financements, Provinces reliées par le code projet, listes autorisées du profil, mode d'emploi FR/EN). **Analyse à blanc** avec erreurs par feuille, ligne et colonne ; à l'exécution le serveur **refait l'analyse** et crée tout en **une transaction** (tout ou rien). Mêmes contrôles que la saisie (`creationSchema`, `controlerProjet`, NNO). |
 | Modes d'import | Déclarant / validateur : projets de **son entité** (validée), en **brouillon non soumis**, circuit habituel ensuite. Administrateur : **reprise initiale**, toutes entités, projets « Actif », **motif obligatoire**. Journal : une entrée `CREATION` par projet et une entrée `IMPORT`. |
 | Limites de fichier | `.xlsx` seulement (signature ZIP contrôlée, pas seulement l'extension), 2 Mo, 500 projets ; fichier traité **en mémoire**, jamais écrit sur disque. |
@@ -316,6 +316,18 @@ Recette des ajustements (06/12/2026) :
 | Import : 6 erreurs d'un même projet signalées ensemble (FR et EN) ; non-régression de l'import | ✅ |
 | Non-régression : parcours de bout en bout ; `i18n:verifier` ; `npm run build` ; `npm run lint` | ✅ (lint : 7 erreurs préexistantes) |
 
-Point ouvert : le **dépôt de secours** d'une lettre par le DSO directement sur la fiche projet
-(lot A) reste possible ; il ne passe pas par la signature dans la plateforme (lettres déjà signées
-hors plateforme, reprise d'historique). À confirmer ou à retirer par la MOA.
+### 11.2 Dépôt direct d'une NNO déjà obtenue et bilan par entité (6 décembre 2026)
+
+| Décision MOA | Réalisation |
+| --- | --- |
+| **Dépôt de secours conservé, restreint aux NNO déjà obtenues** : lettre signée avant la plateforme, ou NNO d'un projet du **même périmètre** réutilisée. **Tout nouveau projet sans NNO suit le circuit de demande avec signature du DG.** | `POST /api/projets/:id/nno` (DSO, Admin) exige une **origine** (`anterieure` : PDF, date de signature non future, référence facultative ; `meme_perimetre` : projet source à NNO validée, PDF facultatif — à défaut, la lettre source est **copiée** sous un nom propre) et un **motif**. Refus (409) si une demande de NNO est en cours sur le projet. Nouvelles colonnes `projets.nno_origine` (`circuit`, `anterieure`, `meme_perimetre`), `nno_reference`, `nno_source_projet_id` ; l'accord par le circuit pose `circuit`. La validation par le DSO reste une étape distincte. Journal : `depot_direct` / `remplacement_direct` avec origine, motif, référence, date et projet source. Fiche projet : formulaire guidé (rappel du circuit DG), lignes « Origine », « Date de la lettre », « Référence » ; libellé « Accordée — lettre signée du DSO » corrigé. Référence et projet source masqués hors entité / DSO / Admin / DG. Liste des NNO réutilisables : `GET /api/projets/nno-sources` (`nno:manage`). |
+| **Bilan semestriel par entité** | Permission `bilan:read:own` pour les membres d'entité (déclarants et validateurs) : bilan et export de **leur seule entité** (paramètre ignoré s'ils en demandent une autre). Admin, DG, DSO : toutes entités ou une entité choisie (sélecteur, `?entite=`) ; nom de l'entité dans le sous-titre, l'impression et le titre de l'export. Entrée « Bilan semestriel » ajoutée au menu des membres. |
+
+Recette (06/12/2026) :
+
+| Contrôle | Résultat |
+| --- | --- |
+| Dépôt direct par l'API : déclarant refusé (403) ; sans motif, sans date, date future, sans PDF, faux PDF, sans source, source sans NNO validée (400) ; demande en cours (409) ; lettre antérieure et reprise même périmètre (fichier copié, lettre source intacte) ; masquage pour le bailleur ; journal ; retrait remettant l'origine à zéro | ✅ 21/21 |
+| Bilan par l'API : DG global et par entité ; déclarant et validateur limités à leur entité (paramètre ignoré) ; bailleur 403 ; somme des bilans par entité = bilan global ; exports (membre : son entité ; DG : entité choisie ; bailleur 403) | ✅ 10/10 |
+| Écrans : formulaire de dépôt (bouton inactif tant qu'il est incomplet, absent si une demande est en cours), origines affichées, validation ; sélecteur d'entité du DG ; bilan titré à l'entité pour le déclarant ; validateur en anglais ; pas de bilan pour le bailleur | ✅ 20/20, sans erreur JavaScript |
+| Non-régression : circuit NNO/DG (API et écrans), parcours de bout en bout, import ; `i18n:verifier` ; `npm run build` ; `npm run lint` | ✅ (lint : 7 erreurs préexistantes) |

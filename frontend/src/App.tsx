@@ -112,7 +112,7 @@ export default function App() {
             <Route
               path="/bilan"
               element={
-                <ProtectedRoute anyOf={['bilan:read']}>
+                <ProtectedRoute anyOf={['bilan:read', 'bilan:read:own']}>
                   <BilanPage />
                 </ProtectedRoute>
               }

@@ -13,6 +13,7 @@ export interface ParametresExport {
   semestre?: number;
   bailleur?: string;
   province?: string;
+  entite?: string;         // bilan d'une entité
   filtres?: string;        // description lisible des filtres (feuille « Informations »)
 }
 
