@@ -61,7 +61,7 @@ function Gabarit() {
             <LogoAgadev className="g-logo" />
             {!replie && (
               <div className="g-marque-texte">
-                <div className="g-marque-nom">AND</div>
+                <div className="g-marque-nom">AND <span className="g-marque-sep">/</span> AGADEV</div>
                 <div className="g-marque-sous">Registre Climat · Gabon</div>
               </div>
             )}

@@ -12,7 +12,7 @@ import { Icone } from '../components/Icones';
 import { C, ui } from '../styles/theme';
 
 type Entite = DonneesReference['institutions'][number];
-type Vue = 'projets' | 'membres' | 'accreditees' | 'entites';
+type Vue = 'projets' | 'entites';
 
 interface FiltresRegistre {
   recherche: string; secteur: string; province: string; bailleur: string;
@@ -174,19 +174,14 @@ export function RegistrePage() {
   // La colonne « Actions » (icônes 👁️/✏️) est toujours présente : 👁️ ouvre la fiche.
   const colonneActions = true;
 
-  const membres = entites.filter((e) => e.statut_membre_and);
-  const accreditees = entites.filter((e) => e.statut_accreditee);
-
   const onglets: { cle: Vue; label: string; n: number }[] = [
     { cle: 'projets', label: 'Projets', n: projets.length },
-    { cle: 'membres', label: 'Membres permanents AND', n: membres.length },
-    { cle: 'accreditees', label: 'Entités accréditées', n: accreditees.length },
     { cle: 'entites', label: 'Entités', n: entites.length },
   ];
 
   return (
     <div className="page">
-    <EnTetePage icone="registre" surtitre="Registre national" titre="Registre climat du Gabon"
+    <EnTetePage icone="registre" surtitre="Registre national" titre="Registre climat du Gabon / AND"
       sous={`${projets.length} projet(s) visibles · ${entites.length} entité(s) référencée(s)`}
       actions={vue === 'projets' && peutExporter ? (
         <button onClick={exporterCsv}><Icone nom="telecharger" taille={15} /> Exporter CSV / Excel</button>
@@ -300,17 +295,6 @@ export function RegistrePage() {
         </>
       )}
 
-      {(vue === 'membres' || vue === 'accreditees') && (
-        <EntitesTable
-          entites={vue === 'membres' ? membres : accreditees}
-          vide={
-            vue === 'membres'
-              ? 'Aucune entité validée comme membre permanent AND.'
-              : "Aucune entité accréditée (agence d'exécution / partenaire reconnu)."
-          }
-        />
-      )}
-
       {vue === 'entites' && <RegistreEntites entites={entites} />}
     </div>
     </div>
@@ -318,27 +302,32 @@ export function RegistrePage() {
 }
 
 // Onglet « Entités » du Registre — lecture seule pour tous les profils (aucune action).
-// Alimenté par les entités validées (données de référence). Filtres : catégorie / membre / accréditée.
+// Alimenté par les entités validées (données de référence). Filtres : catégorie / type / membre / accréditée.
+// Remplace les anciens onglets « Membres permanents AND » et « Entités accréditées » (filtres membre / accréditée).
 function RegistreEntites({ entites }: { entites: Entite[] }) {
   const [fCat, setFCat] = useState('');
+  const [fType, setFType] = useState('');
   const [fMembre, setFMembre] = useState(''); // '', 'oui', 'non'
   const [fAccred, setFAccred] = useState(''); // '', 'oui', 'non'
 
   const categories = [...new Set(entites.map((e) => e.categorie).filter(Boolean))].sort() as string[];
+  const types = [...new Set(entites.map((e) => e.type).filter(Boolean))].sort() as string[];
   const filtres = entites.filter((e) => {
     if (fCat && e.categorie !== fCat) return false;
+    if (fType && e.type !== fType) return false;
     if (fMembre === 'oui' && !e.statut_membre_and) return false;
     if (fMembre === 'non' && e.statut_membre_and) return false;
     if (fAccred === 'oui' && !e.statut_accreditee) return false;
     if (fAccred === 'non' && e.statut_accreditee) return false;
     return true;
   });
-  const filtreActif = !!(fCat || fMembre || fAccred);
+  const filtreActif = !!(fCat || fType || fMembre || fAccred);
 
   return (
     <>
       <div style={S.filtres}>
         <FSelect val={fCat} onCh={setFCat} ph="Catégorie" options={categories} />
+        <FSelect val={fType} onCh={setFType} ph="Type" options={types} />
         <select style={S.fSelect} value={fMembre} onChange={(e) => setFMembre(e.target.value)}>
           <option value="">Membre AND (tous)</option>
           <option value="oui">Membre</option>
@@ -349,14 +338,14 @@ function RegistreEntites({ entites }: { entites: Entite[] }) {
           <option value="oui">Accréditée</option>
           <option value="non">Non accréditée</option>
         </select>
-        {filtreActif && <button style={S.resetBtn} onClick={() => { setFCat(''); setFMembre(''); setFAccred(''); }}><Icone nom="croix" taille={12} /> Réinitialiser</button>}
+        {filtreActif && <button style={S.resetBtn} onClick={() => { setFCat(''); setFType(''); setFMembre(''); setFAccred(''); }}><Icone nom="croix" taille={12} /> Réinitialiser</button>}
       </div>
       <div style={S.compteur}>{filtres.length} entité(s){filtreActif ? ` / ${entites.length}` : ''}</div>
 
       <table style={S.table}>
         <thead>
           <tr>
-            {['Nom de l’entité', 'Catégorie', 'Ministère de tutelle', 'Membre AND', 'Accréditée'].map((h) => (
+            {['Nom de l’entité', 'Catégorie', 'Type', 'Membre AND', 'Accréditée'].map((h) => (
               <th key={h} style={S.th}>{h}</th>
             ))}
           </tr>
@@ -365,8 +354,8 @@ function RegistreEntites({ entites }: { entites: Entite[] }) {
           {filtres.map((e) => (
             <tr key={e.id}>
               <td style={{ ...S.td, fontWeight: 600 }}>{e.nom}</td>
-              <td style={S.td}>{e.categorie ?? e.type}</td>
-              <td style={S.td}>{e.ministere_tutelle ?? '—'}</td>
+              <td style={S.td}>{e.categorie ?? '—'}</td>
+              <td style={S.td}>{e.type ?? '—'}</td>
               <td style={S.td}><OuiNon on={e.statut_membre_and} /></td>
               <td style={S.td}><OuiNon on={e.statut_accreditee} /></td>
             </tr>
@@ -389,34 +378,6 @@ function OuiNon({ on }: { on: boolean }) {
     <span style={{ ...ui.pastille, background: on ? '#DCFAE6' : '#F2F4F7', color: on ? '#067647' : '#98A2B3' }}>
       {on ? 'Oui' : 'Non'}
     </span>
-  );
-}
-
-function EntitesTable({ entites, vide }: { entites: Entite[]; vide: string }) {
-  return (
-    <table style={S.table}>
-      <thead>
-        <tr>
-          {['Entité', 'Catégorie', 'Type'].map((h) => (
-            <th key={h} style={S.th}>{h}</th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {entites.map((e) => (
-          <tr key={e.id}>
-            <td style={S.td}>{e.nom}</td>
-            <td style={S.td}>{e.categorie ?? '—'}</td>
-            <td style={S.td}>{e.type}</td>
-          </tr>
-        ))}
-        {entites.length === 0 && (
-          <tr>
-            <td style={S.td} colSpan={3}>{vide}</td>
-          </tr>
-        )}
-      </tbody>
-    </table>
   );
 }
 

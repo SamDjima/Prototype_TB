@@ -35,7 +35,8 @@
 .g-marque { display: flex; align-items: center; gap: 11px; padding: 0 4px 10px; position: relative; }
 .g-logo { flex-shrink: 0; }
 .g-marque-texte { min-width: 0; flex: 1; }
-.g-marque-nom { font-size: 16px; font-weight: 800; letter-spacing: .8px; color: #fff; }
+.g-marque-nom { font-size: 15px; font-weight: 800; letter-spacing: .6px; color: #fff; white-space: nowrap; }
+.g-marque-sep { color: #6EE7B7; font-weight: 600; }
 .g-marque-sous { font-size: 11px; color: rgba(230, 242, 239, .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .g-replier {
   width: 24px; height: 24px; border-radius: 8px; flex-shrink: 0;

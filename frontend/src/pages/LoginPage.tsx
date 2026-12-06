@@ -8,8 +8,8 @@ import '../styles/connexion.css';
 
 // Un compte de démonstration par profil conservé (rbac.ts : 7 rôles).
 const COMPTES_DEMO = [
-  { email: 'admin@and.ga', libelle: 'Super Admin', detail: 'Service informatique AND' },
-  { email: 'dg@and.ga', libelle: 'Directeur Général', detail: 'Direction AND' },
+  { email: 'admin@and.ga', libelle: 'Administrateur', detail: 'Service informatique AND' },
+  { email: 'dg@and.ga', libelle: 'DG AND', detail: 'Direction générale' },
   { email: 'dso@and.ga', libelle: 'DSO', detail: 'Cellule AND' },
   { email: 'declarant@environnement.ga', libelle: 'Déclarant', detail: 'Min. Environnement' },
   { email: 'pointfocal@environnement.ga', libelle: 'Validateur', detail: 'Min. Environnement' },
