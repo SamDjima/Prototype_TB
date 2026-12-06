@@ -15,6 +15,7 @@ import { usersRouter } from './routes/users.js';
 import { referentielsRouter } from './routes/referentiels.js';
 import { nnoRouter } from './routes/nno.js';
 import { reddRouter } from './routes/redd.js';
+import { exportsRouter } from './routes/exports.js';
 import { executerMoteurNotifications } from './notifications.js';
 import { rattraperArretes } from './semestre.js';
 import { DOSSIER_LOGOS } from './upload.js';
@@ -48,6 +49,7 @@ app.use('/api/users', usersRouter);
 app.use('/api/referentiels', referentielsRouter);
 app.use('/api/nno', nnoRouter);
 app.use('/api/redd', reddRouter);
+app.use('/api/exports', exportsRouter);
 
 // Service du frontend SPA compilé en production (si STATIC_DIR est présent).
 const staticDir = process.env.STATIC_DIR

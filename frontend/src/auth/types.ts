@@ -37,12 +37,13 @@ export type Permission =
   | 'registre:read:bailleur'
   | 'registre:read:public'
   | 'registre:export'          // exports CSV / Excel / PDF — Admin, DG et DSO uniquement (rbac.ts)
-  | 'bilan:read'
+  | 'bilan:read'               // bilan semestriel — Admin, DG et DSO uniquement (rbac.ts)
   | 'entite:create'
   | 'entite:manage'
   | 'entite:edit:own'
   | 'entite:validate'
   | 'projet:create'
+  | 'projet:import'            // import Excel — entité (brouillons) et Admin (reprise « Actif »)
   | 'projet:validate:tech'
   | 'projet:validate:nat'
   | 'projet:edit:all'

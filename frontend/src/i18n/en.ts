@@ -868,7 +868,7 @@ export const EN: Record<string, string> = {
   "NNO, validation nationale obligatoire, intégration au registre. Ne déclare pas de projet.": "NNO, mandatory national validation, inclusion in the registry. Does not declare projects.",
   "Point focal ou référent projet de l’entité : déclare et met à jour les projets de son entité.": "Entity focal point or project contact: declares and updates the entity's projects.",
   "Double contrôle interne de l’entité ; peut aussi déclarer et mettre à jour (envoi direct au DSO).": "Entity's internal double check; can also declare and update (sent directly to the DSO).",
-  "Lecture des projets qu’il finance : registre, KPI, bilans.": "Reads the projects it funds: registry, KPIs, reports.",
+  "Lecture des projets qu’il finance : registre et KPI.": "Reads the projects it funds: registry and KPIs.",
   "Partenaires et observateurs : registre en lecture seule.": "Partners and observers: read-only registry.",
 
   // Libellés des titres de notifications (« Libellé — CODE », voir i18n/notifications.ts).

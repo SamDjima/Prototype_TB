@@ -122,7 +122,8 @@ CREATE TYPE etat_suivi AS ENUM ('a_jour', 'a_actualiser', 'dormant');
 
 CREATE TYPE action_historique AS ENUM (
   'CREATION', 'MODIFICATION', 'CHANGEMENT_STATUT', 'VALIDATION', 'REJET',
-  'SUPPRESSION', 'CONNEXION', 'PUBLICATION', 'CORRECTION', 'ARRETE'
+  'SUPPRESSION', 'CONNEXION', 'PUBLICATION', 'CORRECTION', 'ARRETE',
+  'EXPORT', 'IMPORT'   -- lot E : exports (registre, bilan…) et imports Excel journalisés
 );
 
 CREATE TYPE type_notification AS ENUM (

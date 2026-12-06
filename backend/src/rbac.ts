@@ -40,7 +40,7 @@ export type Permission =
   | 'registre:read:bailleur'   // projets actifs qu'il finance
   | 'registre:read:public'     // projets actifs, lecture seule (Consultation)
   | 'registre:export'          // exports CSV / Excel / PDF
-  | 'bilan:read'               // bilans semestriels, projets dormants
+  | 'bilan:read'               // bilan semestriel (Admin, DG, DSO — décision MOA du 06/12/2026)
   // Entités
   | 'entite:create'
   | 'entite:manage'            // modifier / supprimer toute entité
@@ -48,6 +48,7 @@ export type Permission =
   | 'entite:validate'          // valider une entité, statuts membre / candidate / accréditée
   // Projets — nouveau
   | 'projet:create'            // déclarer un projet (son entité)
+  | 'projet:import'            // import Excel : entité → brouillons ; Admin → reprise « Actif » (lot E)
   | 'projet:validate:tech'     // validation au niveau de l'entité (validateurs)
   | 'projet:validate:nat'      // validation nationale et intégration au registre (DSO seul)
   | 'projet:edit:all'          // correction exceptionnelle documentée (Administrateur)
@@ -85,9 +86,9 @@ const LECTURE_GLOBALE: Permission[] = [
 // Exports (CSV / Excel / PDF) : réservés à l'Administrateur, au DG et au DSO pour le moment
 // (décision MOA, déc. 2026). Membres d'entité et Bailleur pourront être rouverts plus tard.
 const MEMBRE_ENTITE: Permission[] = [
-  'dashboard:read', 'registre:read', 'registre:read:own', 'bilan:read',
+  'dashboard:read', 'registre:read', 'registre:read:own',
   'entite:edit:own', 'admin:entites',
-  'projet:create', 'projet:edit:dates', 'suivi:create', 'nno:request',
+  'projet:create', 'projet:import', 'projet:edit:dates', 'suivi:create', 'nno:request',
 ];
 
 export const RBAC: Record<Role, RoleDefinition> = {
@@ -98,7 +99,7 @@ export const RBAC: Record<Role, RoleDefinition> = {
     permissions: [
       ...LECTURE_GLOBALE, 'registre:export',
       'entite:create', 'entite:manage', 'entite:validate',
-      'projet:edit:all', 'projet:edit:dates', 'projet:delete',
+      'projet:edit:all', 'projet:edit:dates', 'projet:delete', 'projet:import',
       'instantane:correct', 'nno:manage', 'redd:manage',
       'admin:users', 'admin:system', 'admin:dashboard', 'admin:entites',
       'referentiel:manage', 'correspondance:manage',
@@ -136,9 +137,9 @@ export const RBAC: Record<Role, RoleDefinition> = {
   },
   bailleur: {
     libelle: 'Bailleur',
-    description: 'Lecture des projets qu’il finance : registre, KPI, bilans.',
+    description: 'Lecture des projets qu’il finance : registre et KPI.',
     badge: 'Lecture',
-    permissions: ['dashboard:read', 'registre:read', 'registre:read:bailleur', 'bilan:read'],
+    permissions: ['dashboard:read', 'registre:read', 'registre:read:bailleur'],
   },
   consultation: {
     libelle: 'Consultation',

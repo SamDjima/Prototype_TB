@@ -11,4 +11,6 @@ export type action_historique =
   | 'CONNEXION'
   | 'PUBLICATION'
   | 'CORRECTION'
-  | 'ARRETE';
+  | 'ARRETE'
+  | 'EXPORT'
+  | 'IMPORT';
