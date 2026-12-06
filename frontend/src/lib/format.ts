@@ -4,7 +4,7 @@
 // Séparateurs selon la langue de l'interface (lot D) : « 57 300 000 » en français,
 // « 57,300,000 » en anglais. Les dates restent au format JJ/MM/AAAA dans les deux langues.
 // =============================================================================
-import { langueCourante, locale, t } from '../i18n';
+import { langueCourante, locale } from '../i18n';
 
 // formatMontant(57300000)       → "57 300 000 USD"
 // formatMontant(57300000, true) → "57,3 M USD"
@@ -27,15 +27,14 @@ export function formatDate(iso: string | null | undefined): string {
   return `${j}/${m}/${a}`;
 }
 
-// Messages d'erreur compréhensibles (briefing §7, Bug #4).
-export const ERROR_MESSAGES: Record<string, string> = {
-  permission_denied: t("Vous n'avez pas les droits nécessaires pour cette action."),
-  referential_used:
-    t('Ce référentiel est utilisé par des projets actifs. Désactivez-le plutôt que de le supprimer.'),
-  workflow_invalid: t("Cette action n'est pas autorisée à ce stade du workflow."),
-};
-
 // Libellé d'un semestre : « S1 2026 » en français, « H1 2026 » en anglais (half-year, lot D).
 export function libSemestre(semestre: number, annee?: number): string {
   return `${langueCourante() === 'en' ? 'H' : 'S'}${semestre}${annee !== undefined ? ` ${annee}` : ''}`;
+}
+
+// Taux de décaissement (décaissé / approuvé). Renvoie 0 si l'approuvé est nul.
+export function tauxDecaissement(decaisse: number | string, approuve: number | string): number {
+  const d = Number(decaisse) || 0;
+  const a = Number(approuve) || 0;
+  return a > 0 ? (d / a) * 100 : 0;
 }

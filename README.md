@@ -20,7 +20,7 @@ d'administration et tableau de bord.
 ```
 agadev-dashboard/
 ├── backend/                  API REST — Express + TypeScript + PostgreSQL (pg) + JWT
-│   ├── db/schema.sql         Schéma des 22 tables (types, contraintes, index, vues)
+│   ├── db/schema.sql         Schéma des 23 tables (types, contraintes, index, vues)
 │   └── src/
 │       ├── config.ts         Configuration via variables d'environnement
 │       ├── db.ts             Pool de connexions PostgreSQL
@@ -33,7 +33,7 @@ agadev-dashboard/
 │       ├── transaction.ts    Transaction + relecture du compte (rôle, entité, actif) à chaque action
 │       ├── upload.ts         Upload disque (multer) : logos (PNG/JPG ≤ 2 Mo), PDF NNO
 │       ├── audit.ts          Journalisation dans l'historique
-│       ├── middleware/auth.ts  JWT + gardes (requireRole / requirePermission)
+│       ├── middleware/auth.ts  JWT + garde requirePermission
 │       ├── bilan.ts          Bilan semestriel calculé sur les instantanés (lot E)
 │       ├── exports/          Exports Excel / CSV côté serveur : jeux de données, libellés FR/EN (lot E)
 │       ├── import/           Import Excel : modèle, analyse ligne par ligne (lot E)

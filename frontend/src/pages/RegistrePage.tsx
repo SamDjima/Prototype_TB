@@ -4,7 +4,8 @@ import { projetsApi, type ProjetListe, type DonneesReference } from '../api/proj
 import { useAuth } from '../auth/AuthContext';
 import { StatutBadge } from '../components/WorkflowSteps';
 import { ActionsIcones } from '../components/ActionsIcones';
-import { Jauge, tauxDecaissement } from '../components/Jauge';
+import { Jauge } from '../components/Jauge';
+import { tauxDecaissement } from '../lib/format';
 import { formatMontant, formatDate } from '../lib/format';
 import { evaluerDateFin } from '../lib/dateFin';
 import { EnTetePage } from '../components/EnTetePage';

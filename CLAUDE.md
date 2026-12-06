@@ -48,13 +48,13 @@ Environnement de développement principal : **Windows + PowerShell**.
 ### 3.1 Backend — chemin d'une requête
 `index.ts` démarre Express (ESM, Express 5), monte quatorze routeurs sous `/api/*` (`auth`, `reference`, `projets`, `suivi`, `notifications`, `entites`, `admin`, `users`, `referentiels`, `nno`, `redd`, `exports`, `bilan`, `import`), sert les logos d'entités statiquement depuis `/uploads/logos`, et lance l'ordonnanceur de notifications.
 
-L'authentification est **JWT sans état (Bearer)**. Deux middlewares de garde dans `middleware/auth.ts` protègent les routes : `requireRole(...roles)` et le plus fin `requirePermission(permission)`.
+L'authentification est **JWT sans état (Bearer)**. Le middleware `authenticate` puis la garde `requirePermission(permission)` (`middleware/auth.ts`) protègent les routes.
 
 **Le RBAC est la colonne vertébrale.** `src/rbac.ts` est la **source unique de vérité** : il définit les rôles, l'union atomique `Permission`, et la matrice `RBAC` rôle→permissions. Les routes filtrent sur les **permissions**, pas sur les rôles, autant que possible.
 
 > ⚠️ **Fragilité connue.** Cette matrice est **dupliquée manuellement** dans le frontend (`frontend/src/auth/types.ts`). Les deux doivent être maintenues en cohérence à la main. **Une permission ajoutée d'un seul côté est inerte.** Toute modification de la matrice doit être appliquée des deux côtés dans le même commit.
 
-**Accès aux données** : SQL brut via un `Pool` `pg` partagé (`db.ts`), **toujours paramétré**. Le schéma (22 tables + vues) vit dans `backend/db/schema.sql`, pas dans des fichiers de migration ni un ORM. `seed.ts` est idempotent (il fait un `TRUNCATE ... RESTART IDENTITY CASCADE` au préalable) et contient les données de démonstration à valeurs fixes.
+**Accès aux données** : SQL brut via un `Pool` `pg` partagé (`db.ts`), **toujours paramétré**. Le schéma (23 tables + vues) vit dans `backend/db/schema.sql`, pas dans des fichiers de migration ni un ORM. `seed.ts` est idempotent (il fait un `TRUNCATE ... RESTART IDENTITY CASCADE` au préalable) et contient les données de démonstration à valeurs fixes.
 
 **Piège ESM/NodeNext** : les imports locaux doivent porter l'extension `.js` alors même que la source est en `.ts` (ex. `import { pool } from './db.js'`). `tsx` exécute directement le TS en développement.
 

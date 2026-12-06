@@ -21,16 +21,6 @@ export const ROLES: Role[] = ['admin', 'dg', 'dso', 'declarant', 'validateur', '
 // Rôles membres d'une entité (circuit de validation).
 export const ROLES_ENTITE: Role[] = ['declarant', 'validateur'];
 
-export const ROLE_LABELS: Record<Role, string> = {
-  admin: 'Administrateur',
-  dg: 'DG AND',
-  dso: 'DSO · AND',
-  declarant: 'Déclarant',
-  validateur: 'Validateur',
-  bailleur: 'Bailleur',
-  consultation: 'Consultation',
-};
-
 export type Permission =
   // Lecture et restitution
   | 'dashboard:read'           // tableau de bord, KPI, filtres

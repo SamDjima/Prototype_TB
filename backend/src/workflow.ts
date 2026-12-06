@@ -159,8 +159,6 @@ export const CHAMPS_VALIDES = [
 ] as const;
 export const CHAMPS_MRV = ['co2_evite_tco2', 'superficie_ha', 'beneficiaires_directs', 'beneficiaires_femmes'] as const;
 
-export type ChampLibre = (typeof CHAMPS_LIBRES)[number];
-export type ChampValide = (typeof CHAMPS_VALIDES)[number];
 export type ChampMrv = (typeof CHAMPS_MRV)[number];
 
 const egal = (a: unknown, b: unknown): boolean => {

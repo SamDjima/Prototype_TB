@@ -10,7 +10,7 @@ import {
   type Province,
 } from '../api/admin';
 import { useAuth } from '../auth/AuthContext';
-import { useToast } from '../components/Toast';
+import { useToast } from '../components/toastContexte';
 import { ROLES, ROLES_ENTITE, ROLE_LABELS, QUALITES, type Role } from '../auth/types';
 import { entitesApi, type EntiteListe } from '../api/entites';
 import { EntitesPage } from './EntitesPage';

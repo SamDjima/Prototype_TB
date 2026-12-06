@@ -13,7 +13,7 @@ import { EditeurFinancements, EditeurLocalisations } from './EditeursFinancement
 import {
   contientBailleurNno, cumulsParBailleur, erreurFinancements, erreurLocalisations, versLignesMaj, type LigneSaisie,
 } from '../lib/financement';
-import { useToast } from './Toast';
+import { useToast } from './toastContexte';
 import { PASTILLE_LIBRE, PASTILLE_VALIDATION, S, fmtDate, fmtNombre } from './stylesSuivi';
 import { t } from '../i18n';
 

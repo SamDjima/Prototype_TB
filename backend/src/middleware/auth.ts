@@ -59,21 +59,6 @@ export function authenticate(req: Request, res: Response, next: NextFunction): v
   }
 }
 
-// Garde par rôle : seul(s) le(s) rôle(s) listé(s) peuvent passer.
-export function requireRole(...roles: Role[]) {
-  return (req: Request, res: Response, next: NextFunction): void => {
-    if (!req.user) {
-      res.status(401).json({ error: 'Non authentifié.' });
-      return;
-    }
-    if (!roles.includes(req.user.role)) {
-      res.status(403).json({ error: 'Accès refusé pour ce profil.' });
-      return;
-    }
-    next();
-  };
-}
-
 // Garde par permission RBAC fine.
 export function requirePermission(permission: Permission) {
   return (req: Request, res: Response, next: NextFunction): void => {

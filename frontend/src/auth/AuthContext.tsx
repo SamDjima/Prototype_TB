@@ -14,15 +14,12 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthenticatedUser | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Chargement initial seulement si un jeton est présent (session à restaurer).
+  const [loading, setLoading] = useState(() => Boolean(tokenStore.get()));
 
   // Restaure la session au chargement si un jeton est présent.
   useEffect(() => {
-    const token = tokenStore.get();
-    if (!token) {
-      setLoading(false);
-      return;
-    }
+    if (!tokenStore.get()) return;
     api
       .get<{ user: AuthenticatedUser }>('/auth/me')
       .then((res) => setUser(res.data.user))

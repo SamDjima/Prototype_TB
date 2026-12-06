@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
+import { Ctx, type ConfirmResultat, type ConfirmState, type ToastApi, type ToastItem, type ToastType } from './toastContexte';
 import { Icone, type NomIcone } from './Icones';
 import { t } from '../i18n';
 
@@ -6,35 +7,6 @@ import { t } from '../i18n';
 // Feedback visuel (briefing §P3) : toasts succès/erreur (auto-dismiss 3 s) et
 // modale de confirmation pour toute action destructive (avec motif facultatif).
 // =============================================================================
-
-type ToastType = 'succes' | 'erreur' | 'info';
-interface ToastItem { id: number; type: ToastType; message: string; }
-
-interface ConfirmOptions {
-  titre?: string;
-  message: string;
-  labelConfirmer?: string;
-  danger?: boolean;
-  champMotif?: boolean;      // affiche un champ « motif » obligatoire
-  motifLabel?: string;
-}
-interface ConfirmResultat { ok: boolean; motif?: string; }
-interface ConfirmState extends ConfirmOptions { resolve: (r: ConfirmResultat) => void; }
-
-interface ToastApi {
-  succes: (message: string) => void;
-  erreur: (message: string) => void;
-  info: (message: string) => void;
-  confirmer: (opts: ConfirmOptions) => Promise<ConfirmResultat>;
-}
-
-const Ctx = createContext<ToastApi | null>(null);
-
-export function useToast(): ToastApi {
-  const api = useContext(Ctx);
-  if (!api) throw new Error('useToast doit être utilisé dans <ToastProvider>.');
-  return api;
-}
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);

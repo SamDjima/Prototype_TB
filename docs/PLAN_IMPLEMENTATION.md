@@ -358,3 +358,16 @@ Recette (06/12/2026) :
 | Non-régression : circuit NNO/DG (API, écrans), dépôt direct et bilan par entité, parcours complet, import ; `i18n:verifier` ; `npm run build` ; `npm run lint` | ✅ (lint : 7 erreurs préexistantes) |
 
 À la publication sur le VPS de test : renseigner `APP_URL=https://tb.eclat-laverie.com` dans le `.env` du serveur, laisser `SMTP_HOST` vide (pas d'envoi réel).
+
+## 13. Nettoyage du code avant publication (7 décembre 2026)
+
+Avant la fusion sur `main` et la publication sur le VPS de test :
+- **ESLint à zéro** (les 7 erreurs préexistantes sont corrigées) : contexte des toasts et constantes du circuit sortis des fichiers de composants (`components/toastContexte.ts`, `lib/etapes.ts`), `tauxDecaissement` déplacé dans `lib/format.ts`, état de chargement initial de `AuthContext` calculé sans effet.
+- **Code mort retiré** : `ERROR_MESSAGES` (frontend) et ses traductions orphelines, `ROLE_LABELS` (backend), types `ChampLibre` / `ChampValide`, garde `requireRole` (inutilisée).
+- **Fichiers inutilisés retirés** : restes du gabarit Vite (`hero.png`, `react.svg`, `vite.svg`, `public/icons.svg`, `frontend/README.md`) et copie racine du prototype (l'original reste dans `recueil/and-dashboard/`).
+- Libellé d'accessibilité des étapes du circuit traduit.
+
+| Contrôle | Résultat |
+| --- | --- |
+| `tsc` (aussi avec `--noUnusedLocals`), `npm run lint`, `i18n:verifier`, `npm run build` | ✅ 0 erreur |
+| Non-régression : QR (18/18), circuit NNO/DG, dépôt direct et bilan par entité, lot F (API et écrans), parcours complet, import | ✅ sans erreur JavaScript |

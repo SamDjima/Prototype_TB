@@ -11,7 +11,7 @@ import { useAuth } from '../auth/AuthContext';
 import { importApi, type ResultatAnalyse, type ResultatImport } from '../api/import';
 import { EnTetePage } from '../components/EnTetePage';
 import { Icone } from '../components/Icones';
-import { useToast } from '../components/Toast';
+import { useToast } from '../components/toastContexte';
 import { formatMontant } from '../lib/format';
 import { C, ui } from '../styles/theme';
 import { t } from '../i18n';

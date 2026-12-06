@@ -7,8 +7,9 @@ import {
 } from '../api/suivi';
 import { projetsApi, type DonneesReference, type LigneFinancement, type Localisations } from '../api/projets';
 import { useAuth } from '../auth/AuthContext';
-import { useToast } from '../components/Toast';
-import { ETAPES_MAJ, StatutBadge, STATUT_LABELS, WorkflowSteps } from '../components/WorkflowSteps';
+import { useToast } from '../components/toastContexte';
+import { StatutBadge, WorkflowSteps } from '../components/WorkflowSteps';
+import { ETAPES_MAJ, STATUT_LABELS } from '../lib/etapes';
 import { FormulaireMaj } from '../components/FormulaireMaj';
 import { libSemestre } from '../lib/format';
 import { EnTetePage } from '../components/EnTetePage';

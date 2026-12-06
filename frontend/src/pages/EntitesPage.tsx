@@ -6,7 +6,7 @@ import {
   type NouvelleEntite,
 } from '../api/entites';
 import { useAuth } from '../auth/AuthContext';
-import { useToast } from '../components/Toast';
+import { useToast } from '../components/toastContexte';
 import { ActionsIcones } from '../components/ActionsIcones';
 import { LogoEntite } from '../components/LogoEntite';
 import { Icone } from '../components/Icones';

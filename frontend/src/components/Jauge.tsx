@@ -31,10 +31,3 @@ export function Jauge({ pct, large }: { pct: number; large?: boolean }) {
     </div>
   );
 }
-
-// Taux de décaissement (décaissé / approuvé). Renvoie 0 si l'approuvé est nul.
-export function tauxDecaissement(decaisse: number | string, approuve: number | string): number {
-  const d = Number(decaisse) || 0;
-  const a = Number(approuve) || 0;
-  return a > 0 ? (d / a) * 100 : 0;
-}

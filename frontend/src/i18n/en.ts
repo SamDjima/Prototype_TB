@@ -175,10 +175,8 @@ export const EN: Record<string, string> = {
   "Catégorie (toutes)": "Category (all)",
   "Catégorie / appartenance": "Category / membership",
   "Ce projet n'est pas modifiable ici : seul son auteur peut modifier un brouillon non soumis (ou renvoyé après rejet). Un projet actif se met à jour depuis « Mises à jour ».": "This project cannot be edited here: only its author can edit an unsubmitted draft (or one returned after rejection). An active project is updated from “Updates”.",
-  "Ce référentiel est utilisé par des projets actifs. Désactivez-le plutôt que de le supprimer.": "This reference item is used by active projects. Disable it rather than delete it.",
   "Cellule AND": "AND unit",
   "Ces champs ne changent pas les indicateurs nationaux : ils sont publiés dès l'envoi, sans validation.": "These fields do not change the national indicators: they are published on sending, without validation.",
-  "Cette action n'est pas autorisée à ce stade du workflow.": "This action is not allowed at this stage of the workflow.",
   "Champ": "Field",
   "Champs libres": "Free fields",
   "Champs libres publiés le": "Free fields published on",
@@ -1230,4 +1228,5 @@ export const EN: Record<string, string> = {
   "Validation en retard": "Validation overdue",
   "Escalade : validation en retard": "Escalation: validation overdue",
   "Escalade : demande de NNO en retard": "Escalation: NNO request overdue",
+  "Étape {n} sur {total}": "Step {n} of {total}",
 };

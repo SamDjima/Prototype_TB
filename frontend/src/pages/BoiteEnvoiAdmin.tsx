@@ -2,7 +2,7 @@
 // Sans SMTP configuré, rien ne part : les e-mails sont conservés ici (décision MOA du 06/12/2026).
 import { useCallback, useEffect, useState } from 'react';
 import { adminApi, type BoiteEnvoi, type EmailSortant, type StatutEmail } from '../api/admin';
-import { useToast } from '../components/Toast';
+import { useToast } from '../components/toastContexte';
 import { Icone } from '../components/Icones';
 import { Pagination } from '../components/Pagination';
 import { usePagination } from '../lib/pagination';

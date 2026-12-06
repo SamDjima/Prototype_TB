@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { projetsApi, type DonneesReference, type NouveauProjet, type ProjetDetail } from '../api/projets';
 import { useAuth } from '../auth/AuthContext';
-import { useToast } from '../components/Toast';
+import { useToast } from '../components/toastContexte';
 import { formatMontant } from '../lib/format';
 import { EnTetePage } from '../components/EnTetePage';
 import { Icone } from '../components/Icones';
