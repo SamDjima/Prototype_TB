@@ -18,6 +18,7 @@ import { Jauge, tauxDecaissement } from '../components/Jauge';
 import { formatMontant, formatNombre, formatDate } from '../lib/format';
 import { DateFin } from '../components/DateFin';
 import { EnTetePage } from '../components/EnTetePage';
+import { BoutonExporter } from '../components/BoutonExporter';
 import { Icone } from '../components/Icones';
 import { Pagination } from '../components/Pagination';
 import { usePagination } from '../lib/pagination';
@@ -188,11 +189,17 @@ export function FicheProjetPage() {
     <div className="page">
       <EnTetePage icone="dossier" retour={{ vers: '/registre', libelle: t('Retour au registre') }}
         surtitre={`${projet.code_projet} · ${projet.institution_nom}`} titre={projet.nom}
-        actions={aDesActions ? (
-          <button className="ep-principal" onClick={() => actionsRef.current?.scrollIntoView({ behavior: 'smooth' })}>
-            <Icone nom="eclair" taille={15} /> {t('Actions disponibles')}
-          </button>
-        ) : undefined}>
+        actions={(
+          <>
+            <BoutonExporter jeu="projet" classe="" titre={`${t('Fiche projet')} — ${projet.code_projet}`}
+              parametres={() => ({ projet_id: projet.id })} />
+            {aDesActions && (
+              <button className="ep-principal" onClick={() => actionsRef.current?.scrollIntoView({ behavior: 'smooth' })}>
+                <Icone nom="eclair" taille={15} /> {t('Actions disponibles')}
+              </button>
+            )}
+          </>
+        )}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <StatutBadge statut={libelleRegistre ? 'soumis_entite' : projet.statut_registre} libelle={libelleRegistre} />

@@ -16,6 +16,7 @@ import { entitesApi, type EntiteListe } from '../api/entites';
 import { EntitesPage } from './EntitesPage';
 import { ParametresAdmin, ReddAdmin } from './AdminLotC';
 import { EnTetePage } from '../components/EnTetePage';
+import { BoutonExporter } from '../components/BoutonExporter';
 import { Icone, type NomIcone } from '../components/Icones';
 import { StatutBadge } from '../components/WorkflowSteps';
 import { Pagination } from '../components/Pagination';
@@ -47,7 +48,14 @@ export function AdminPage() {
   return (
     <div className="page">
       <EnTetePage icone="admin" surtitre={t('Administration')} titre={t('Pilotage de la plateforme')}
-        sous={t('Journal d’audit, comptes, entités, référentiels et paramètres. Chaque modification est journalisée.')} />
+        sous={t('Journal d’audit, comptes, entités, référentiels et paramètres. Chaque modification est journalisée.')}
+        actions={actif === 'audit' ? (
+          <BoutonExporter jeu="audit" titre={t("Journal d'audit")} pdf={false}
+            parametres={() => ({ filtres: t('Journal complet (50 000 dernières entrées au plus)') })} />
+        ) : actif === 'entites' && can('entite:manage') ? (
+          <BoutonExporter jeu="entites" titre={t('Registre des entités')} pdf={false}
+            parametres={() => ({ filtres: t('Toutes les entités (administration)') })} />
+        ) : undefined} />
       {/* Onglets dans une barre blanche dédiée, sous le bandeau : plus lisibles que sur fond sombre. */}
       <nav style={S.barreOnglets} role="tablist" aria-label={t("Sections de l'administration")}>
         {visibles.map((o) => {

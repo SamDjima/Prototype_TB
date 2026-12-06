@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { projetsApi, type ProjetListe, type DonneesReference } from '../api/projets';
 import { useAuth } from '../auth/AuthContext';
@@ -8,6 +8,8 @@ import { Jauge, tauxDecaissement } from '../components/Jauge';
 import { formatMontant, formatDate } from '../lib/format';
 import { evaluerDateFin } from '../lib/dateFin';
 import { EnTetePage } from '../components/EnTetePage';
+import { BoutonExporter } from '../components/BoutonExporter';
+import { decrireFiltres, type ParametresExport } from '../api/exports';
 import { Icone } from '../components/Icones';
 import { LogoEntite } from '../components/LogoEntite';
 import { C, ui } from '../styles/theme';
@@ -174,25 +176,18 @@ export function RegistrePage() {
     setTri((tx) => ({ col, dir: tx.col === col && tx.dir === 1 ? -1 : 1 }));
 
   const filtreActif = Object.values(filtres).some((v) => v !== '');
-  const peutExporter = can('registre:export'); // DG, DSO et Administrateur (décision MOA, déc. 2026)
-
-  function exporterCsv() {
-    const cols: [string, keyof ProjetListe | ((p: ProjetListe) => string)][] = [
-      [t('Code projet'), 'code_projet'], [t('Projet'), 'nom'], [t('Secteur'), 'secteur'], [t('Provinces'), texteProvinces],
-      [t('Bailleurs'), texteBailleurs], [t('Pipeline'), 'pipeline'], [t('Type action'), 'type_action'],
-      [t('Statut registre'), 'statut_registre'], [t('Date début'), 'date_debut'],
-      [t('Date fin prévisionnelle'), 'date_fin_prevue'], [t('Engagé'), 'montant_engage'],
-      [t('Approuvé'), 'montant_approuve'], [t('Décaissé'), 'montant_decaisse'],
-    ];
-    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const lignes = [cols.map((c) => c[0]).join(';'), ...projetsTries.map((p) => cols.map(([, c]) => esc(typeof c === 'function' ? c(p) : p[c])).join(';'))];
-    const blob = new Blob(['﻿' + lignes.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'and-registre.csv';
-    a.click();
-    URL.revokeObjectURL(a.href);
-  }
+  // Exports (lot E) : liste filtrée et triée de l'écran ; l'onglet Entités transmet la sienne.
+  const selEntites = useRef<{ ids: string[]; filtres?: string }>({ ids: [] });
+  const parametresExport = (): ParametresExport => (vue === 'projets'
+    ? {
+        ids: projetsTries.map((p) => p.id),
+        filtres: decrireFiltres([
+          [t('Recherche'), filtres.recherche], [t('Secteur'), filtres.secteur], [t('Province'), filtres.province],
+          [t('Bailleur'), filtres.bailleur], [t("Type d'action"), filtres.typeAction], [t('Année'), filtres.annee],
+          [t('Statut'), filtres.statut], [t('Suivi'), filtres.suivi], [t('Pipeline'), filtres.pipeline],
+        ]),
+      }
+    : { ids: selEntites.current.ids, filtres: selEntites.current.filtres });
 
   // La colonne « Actions » (icônes 👁️/✏️) est toujours présente : 👁️ ouvre la fiche.
   const colonneActions = true;
@@ -206,9 +201,10 @@ export function RegistrePage() {
     <div className="page">
     <EnTetePage icone="registre" surtitre={t('Registre national')} titre={t('Registre climat du Gabon / AND')}
       sous={t('{p} projet(s) visibles · {e} entité(s) référencée(s)', { p: projets.length, e: entites.length })}
-      actions={vue === 'projets' && peutExporter ? (
-        <button onClick={exporterCsv}><Icone nom="telecharger" taille={15} /> {t('Exporter CSV / Excel')}</button>
-      ) : undefined} />
+      actions={(
+        <BoutonExporter jeu={vue === 'projets' ? 'projets' : 'entites'}
+          titre={vue === 'projets' ? t('Registre des projets') : t('Registre des entités')} parametres={parametresExport} />
+      )} />
     <div style={S.card}>
       {/* Sélecteur de vue */}
       <div style={S.tabs}>
@@ -328,7 +324,7 @@ export function RegistrePage() {
         </>
       )}
 
-      {vue === 'entites' && <RegistreEntites entites={entites} />}
+      {vue === 'entites' && <RegistreEntites entites={entites} selectionRef={selEntites} />}
     </div>
     </div>
   );
@@ -337,7 +333,10 @@ export function RegistrePage() {
 // Onglet « Entités » du Registre — lecture seule pour tous les profils (aucune action).
 // Alimenté par les entités validées (données de référence). Filtres : catégorie / type / membre / accréditée.
 // Remplace les anciens onglets « Membres permanents AND » et « Entités accréditées » (filtres membre / accréditée).
-function RegistreEntites({ entites }: { entites: Entite[] }) {
+function RegistreEntites({ entites, selectionRef }: {
+  entites: Entite[];
+  selectionRef: React.MutableRefObject<{ ids: string[]; filtres?: string }>;
+}) {
   const [fCat, setFCat] = useState('');
   const [fType, setFType] = useState('');
   const [fMembre, setFMembre] = useState(''); // '', 'oui', 'non'
@@ -355,6 +354,17 @@ function RegistreEntites({ entites }: { entites: Entite[] }) {
     return true;
   });
   const filtreActif = !!(fCat || fType || fMembre || fAccred);
+  // Liste filtrée transmise au bouton « Exporter » de l'en-tête.
+  useEffect(() => {
+    selectionRef.current = {
+      ids: filtres.map((e) => e.id),
+      filtres: decrireFiltres([
+        [t('Catégorie'), fCat], [t('Type'), fType],
+        [t('Membre AND'), fMembre && (fMembre === 'oui' ? t('Oui') : t('Non'))],
+        [t('Accréditée'), fAccred && (fAccred === 'oui' ? t('Oui') : t('Non'))],
+      ]),
+    };
+  });
 
   return (
     <>

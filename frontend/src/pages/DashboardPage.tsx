@@ -24,6 +24,7 @@ import { StatutBadge } from '../components/WorkflowSteps';
 import { Jauge, tauxDecaissement } from '../components/Jauge';
 import { Icone, type NomIcone } from '../components/Icones';
 import { useTaches } from '../components/tachesContexte';
+import { BoutonExporter } from '../components/BoutonExporter';
 import { formatNombre } from '../lib/format';
 import '../styles/accueil.css';
 import { t, locale } from '../i18n';
@@ -94,9 +95,6 @@ function provsDe(national: boolean, provinces: ProvincePart[] | null | undefined
 const provincesProjet = (p: DatasetProjet) => (p.est_national ? [NATIONAL] : (p.localisations?.provinces ?? []).map((x) => x.province ?? '').filter(Boolean));
 const bailleursProjet = (p: DatasetProjet) => (p.financements ?? []).map((l) => l.bailleur_code ?? '').filter(Boolean);
 const texteBailleurs = (p: DatasetProjet) => bailleursProjet(p).join(', ') || '—';
-const texteProvinces = (p: DatasetProjet) => (p.est_national
-  ? NATIONAL
-  : (p.localisations?.provinces ?? []).map((x) => (p.localisations.provinces.length > 1 ? `${x.province} (${Number(x.part_pct)} %)` : x.province)).join(', ') || '—');
 const estGcfProjet = (p: DatasetProjet) => p.est_gcf || bailleursProjet(p).some((c) => CODES_GCF.includes(c));
 
 // Ligne de calcul : un projet et ses valeurs pour la période retenue.
@@ -773,27 +771,20 @@ function Sel({ label, value, onChange, options }: { label: string; value: string
   );
 }
 
+// Export du tableau de bord (lot E) : le serveur refait le calcul de l'écran (valeurs figées
+// à l'arrêté, part du bailleur filtré, pondération province) sur la liste retenue.
 function ExportBoutons({ ctx }: { ctx: Ctx }) {
-  const exporterCsv = () => {
-    // Montants = valeurs du périmètre filtré (part du bailleur, pondération province).
-    const cols: [string, (l: Ligne) => unknown][] = [
-      ['code_projet', (l) => l.p.code_projet], ['nom', (l) => l.p.nom], ['secteur', (l) => l.p.secteur],
-      ['bailleurs', (l) => texteBailleurs(l.p)], ['provinces', (l) => texteProvinces(l.p)], ['pipeline', (l) => l.p.pipeline],
-      ['statut_registre', (l) => l.p.statut_registre], ['montant_engage_usd', (l) => l.engage],
-      ['montant_approuve_usd', (l) => l.approuve], ['montant_decaisse_usd', (l) => l.decaisse],
-    ];
-    const lignes = [cols.map(([c]) => c).join(';'), ...ctx.k.lignes.map((l) => cols.map(([, v]) => `"${String(v(l) ?? '').replace(/"/g, '""')}"`).join(';'))];
-    const blob = new Blob(['﻿' + lignes.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'and-projets.csv';
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
+  const { k, f } = ctx;
   return (
     <div className="tb-actions no-print">
-      <button className="tb-bouton" onClick={exporterCsv}><Icone nom="telecharger" taille={14} /> {t('Excel / CSV')}</button>
-      <button className="tb-bouton" onClick={() => window.print()}><Icone nom="imprimer" taille={14} /> {t('PDF')}</button>
+      <BoutonExporter jeu="tableau_de_bord" classe="tb-bouton" titre={t('Tableau de bord')} parametres={() => ({
+        ids: k.lignes.map((l) => l.p.id),
+        ...(k.fige && k.cible ? { annee: k.cible.annee, semestre: k.cible.semestre } : {}),
+        bailleur: f.bailleur ?? undefined,
+        province: f.province ?? undefined,
+        filtres: [k.periode, resumePerimetre(ctx), f.recherche && `${t('Recherche')} : ${f.recherche}`, f.pipeline && (PIPELINE_LABEL[f.pipeline] ?? f.pipeline)]
+          .filter(Boolean).join(' · '),
+      })} />
     </div>
   );
 }

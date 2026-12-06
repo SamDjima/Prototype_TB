@@ -19,6 +19,8 @@ export interface DemandeExport {
   projet_id?: string;
   annee?: number;
   semestre?: number;
+  bailleur?: string;  // code du bailleur filtré (tableau de bord)
+  province?: string;  // province filtrée, ou « National » (tableau de bord)
 }
 
 export interface JeuExport {
@@ -184,28 +186,165 @@ async function jeuProjets(c: Ctx): Promise<JeuExport> {
   };
 }
 
-// --- Tableau de bord (agrégats du périmètre filtré) --------------------------------
+// --- Tableau de bord (mêmes règles de calcul que l'écran) ---------------------------
+// Reprend calculerKPIs (frontend/src/pages/DashboardPage.tsx) :
+//  • semestre arrêté (annee + semestre) → valeurs figées des instantanés ; sinon valeurs
+//    courantes des projets actifs ;
+//  • filtre bailleur → seule la part de ce bailleur est comptée ;
+//  • filtre province → montants pondérés par la part de la province ; « National » à part.
+// Les indicateurs physiques (CO₂, superficie, bénéficiaires) ne sont pas répartis.
+interface Part { code: string; nom: string; engage: number; approuve: number; decaisse: number }
+interface Prov { nom: string; part: number }
+interface LigneTdb {
+  p: Ligne;
+  fin: Part[];
+  prov: Prov[];
+  poids: number;
+  engage: number;
+  approuve: number;
+  decaisse: number;
+}
+type JsonFin = { bailleur_id: number; montant_engage: number; montant_approuve: number; montant_decaisse: number };
+type JsonProv = { localisation_id: number; part_pct: number };
+
 async function jeuTableauDeBord(c: Ctx): Promise<JeuExport> {
-  const projets = await chargerProjets(c, c.d.ids);
-  const ids = projets.map((p) => String(p.id));
-  const somme = (k: string) => projets.reduce((s, p) => s + (Number(p[k]) || 0), 0);
-  const compte = (f: (p: Ligne) => boolean) => projets.filter(f).length;
-  const synthese: [string, number][] = [
-    ['Projets (périmètre exporté)', projets.length],
-    ['Dont projets financés', compte((p) => p.pipeline === 'Actif (financé)')],
-    ['Montant total engagé (USD)', somme('montant_engage')],
-    ['Montant total approuvé (USD)', somme('montant_approuve')],
-    ['Montant total décaissé (USD)', somme('montant_decaisse')],
-    ['Avancement moyen (%)', projets.length ? Math.round((somme('avancement_pct') / projets.length) * 10) / 10 : 0],
-    ['Projets à jour', compte((p) => p.etat_suivi === 'À jour')],
-    ['Projets à actualiser', compte((p) => p.etat_suivi === 'À actualiser')],
-    ['Projets dormants', compte((p) => p.etat_suivi === 'Dormant')],
-    ['Projets nationaux', compte((p) => p.est_national === true)],
-    ['CO₂ évité (tCO₂)', somme('co2_evite_tco2')],
-    ['Superficie (ha)', somme('superficie_ha')],
-    ['Bénéficiaires directs', somme('beneficiaires_directs')],
-    ['Bénéficiaires femmes', somme('beneficiaires_femmes')],
+  const { annee, semestre, bailleur, province } = c.d;
+  const fige = !!(annee && semestre);
+  const base = (await chargerProjets(c, c.d.ids)).filter((p) => fige || p.statut_registre === 'Actif');
+  const ids = base.map((p) => String(p.id));
+  const parId = new Map(base.map((p) => [String(p.id), p]));
+
+  const bailleurs = new Map(
+    (await c.db.query(`SELECT id, code, nom FROM bailleurs`)).rows.map((b) => [Number(b.id), { code: b.code, nom: b.nom }]),
+  );
+  const nomsProv = new Map(
+    (await c.db.query(`SELECT id, province FROM localisation`)).rows.map((l) => [Number(l.id), String(l.province)]),
+  );
+  const parts = (fin: JsonFin[]): Part[] =>
+    (fin ?? []).map((l) => ({
+      code: bailleurs.get(Number(l.bailleur_id))?.code ?? '?',
+      nom: bailleurs.get(Number(l.bailleur_id))?.nom ?? '?',
+      engage: Number(l.montant_engage), approuve: Number(l.montant_approuve), decaisse: Number(l.montant_decaisse),
+    }));
+  const provs = (national: boolean, liste: JsonProv[]): Prov[] =>
+    national
+      ? [{ nom: 'National', part: 1 }]
+      : (liste ?? []).map((x) => ({ nom: nomsProv.get(Number(x.localisation_id)) ?? '?', part: Number(x.part_pct) / 100 }));
+
+  // Valeurs de la période : instantanés de l'arrêté, ou valeurs courantes.
+  const sources: { p: Ligne; fin: Part[]; prov: Prov[] }[] = [];
+  if (fige) {
+    const { rows } = await c.db.query(
+      `SELECT projet_id, statut_projet, pipeline, montant_engage::float8 AS montant_engage,
+              montant_approuve::float8 AS montant_approuve, montant_decaisse::float8 AS montant_decaisse,
+              avancement_pct::float8 AS avancement_pct, co2_evite_tco2::float8 AS co2_evite_tco2,
+              superficie_ha::float8 AS superficie_ha, beneficiaires_directs, beneficiaires_femmes,
+              financements, localisations, est_national, etat
+         FROM instantanes_semestriels
+        WHERE projet_id = ANY($1::uuid[]) AND annee = $2 AND semestre = $3`,
+      [ids, annee, semestre],
+    );
+    for (const i of rows) {
+      const p = parId.get(String(i.projet_id));
+      if (!p) continue;
+      sources.push({
+        p: {
+          ...p,
+          statut_projet: i.statut_projet, pipeline: libelleCode(i.pipeline), etat_suivi: libelleCode(i.etat),
+          montant_engage: i.montant_engage, montant_approuve: i.montant_approuve, montant_decaisse: i.montant_decaisse,
+          avancement_pct: i.avancement_pct, co2_evite_tco2: i.co2_evite_tco2, superficie_ha: i.superficie_ha,
+          beneficiaires_directs: i.beneficiaires_directs, beneficiaires_femmes: i.beneficiaires_femmes,
+          est_national: i.est_national,
+        },
+        fin: parts(i.financements),
+        prov: provs(i.est_national, i.localisations),
+      });
+    }
+  } else {
+    const fin = await c.db.query(
+      `SELECT projet_id, bailleur_id, montant_engage::float8 AS montant_engage,
+              montant_approuve::float8 AS montant_approuve, montant_decaisse::float8 AS montant_decaisse
+         FROM projet_financements WHERE projet_id = ANY($1::uuid[]) ORDER BY principal DESC`,
+      [ids],
+    );
+    const loc = await c.db.query(
+      `SELECT projet_id, localisation_id, part_pct::float8 AS part_pct
+         FROM projet_localisations WHERE projet_id = ANY($1::uuid[])`,
+      [ids],
+    );
+    for (const p of base) {
+      const id = String(p.id);
+      sources.push({
+        p,
+        fin: parts(fin.rows.filter((r) => String(r.projet_id) === id)),
+        prov: provs(p.est_national === true, loc.rows.filter((r) => String(r.projet_id) === id)),
+      });
+    }
+  }
+
+  const lignes: LigneTdb[] = [];
+  for (const s of sources) {
+    const fin = bailleur ? s.fin.filter((x) => x.code === bailleur) : s.fin;
+    if (bailleur && !fin.length) continue;
+    const poids = province ? (s.prov.find((x) => x.nom === province)?.part ?? 0) : 1;
+    if (province && poids <= 0) continue;
+    const montant = (k: 'engage' | 'approuve' | 'decaisse') =>
+      (bailleur ? fin.reduce((t, x) => t + x[k], 0) : Number(s.p[`montant_${k}`]) || 0) * poids;
+    lignes.push({ ...s, fin, poids, engage: montant('engage'), approuve: montant('approuve'), decaisse: montant('decaisse') });
+  }
+  lignes.sort((a, b) => String(a.p.code_projet).localeCompare(String(b.p.code_projet)));
+
+  const somme = (f: (l: LigneTdb) => number) => lignes.reduce((t, l) => t + (f(l) || 0), 0);
+  const compte = (f: (l: LigneTdb) => boolean) => lignes.filter(f).length;
+  const totalApprouve = somme((l) => l.approuve);
+  const totalDecaisse = somme((l) => l.decaisse);
+  const synthese: [string, number | null][] = [
+    ['Projets (périmètre exporté)', lignes.length],
+    ['Dont projets financés', compte((l) => l.p.pipeline === 'Actif (financé)')],
+    ['Montant total engagé (USD)', somme((l) => l.engage)],
+    ['Montant total approuvé (USD)', totalApprouve],
+    ['Montant total décaissé (USD)', totalDecaisse],
+    ['Taux de décaissement (%)', totalApprouve > 0 ? Math.round((totalDecaisse / totalApprouve) * 1000) / 10 : null],
+    ['Avancement moyen (%)', lignes.length ? Math.round((somme((l) => Number(l.p.avancement_pct)) / lignes.length) * 10) / 10 : null],
+    ['Projets à jour', compte((l) => (l.p.etat_suivi ?? 'À jour') === 'À jour')],
+    ['Projets à actualiser', compte((l) => l.p.etat_suivi === 'À actualiser')],
+    ['Projets dormants', compte((l) => l.p.etat_suivi === 'Dormant')],
+    ['Projets nationaux', compte((l) => l.prov.some((x) => x.nom === 'National'))],
+    ['CO₂ évité (tCO₂)', somme((l) => Number(l.p.co2_evite_tco2))],
+    ['Superficie (ha)', somme((l) => Number(l.p.superficie_ha))],
+    ['Bénéficiaires directs', somme((l) => Number(l.p.beneficiaires_directs))],
+    ['Bénéficiaires femmes', somme((l) => Number(l.p.beneficiaires_femmes))],
   ];
+
+  // Regroupement : nombre de projets distincts et montants cumulés par clé.
+  type Agregat = { cle: string; projets: Set<string>; montant_engage: number; montant_approuve: number; montant_decaisse: number };
+  const regrouper = (entrees: { cle: string; id: string; e: number; a: number; d: number }[]) => {
+    const m = new Map<string, Agregat>();
+    for (const x of entrees) {
+      const g = m.get(x.cle) ?? { cle: x.cle, projets: new Set<string>(), montant_engage: 0, montant_approuve: 0, montant_decaisse: 0 };
+      g.projets.add(x.id);
+      g.montant_engage += x.e;
+      g.montant_approuve += x.a;
+      g.montant_decaisse += x.d;
+      m.set(x.cle, g);
+    }
+    return [...m.values()]
+      .map(({ projets: ps, ...g }) => ({ ...g, nb: ps.size }))
+      .sort((a, b) => b.montant_engage - a.montant_engage || a.cle.localeCompare(b.cle));
+  };
+  const id = (l: LigneTdb) => String(l.p.id);
+  const parSecteur = regrouper(lignes.map((l) => ({ cle: String(l.p.secteur), id: id(l), e: l.engage, a: l.approuve, d: l.decaisse })));
+  // Province : part de chaque province (le filtre province ne garde que la sienne, déjà pondérée).
+  const parProvince = regrouper(lignes.flatMap((l) =>
+    l.prov
+      .filter((x) => !province || x.nom === province)
+      .map((x) => {
+        const r = province ? 1 : x.part;
+        return { cle: x.nom, id: id(l), e: l.engage * r, a: l.approuve * r, d: l.decaisse * r };
+      })));
+  // Bailleur : chaque part compte pour son bailleur (pondérée par la province filtrée).
+  const parBailleur = regrouper(lignes.flatMap((l) =>
+    l.fin.map((x) => ({ cle: `${x.code} — ${x.nom}`, id: id(l), e: x.engage * l.poids, a: x.approuve * l.poids, d: x.decaisse * l.poids }))));
 
   const montants: Colonne[] = [
     { cle: 'nb', libelle: 'Nombre de projets', type: 'entier' },
@@ -213,38 +352,14 @@ async function jeuTableauDeBord(c: Ctx): Promise<JeuExport> {
     { cle: 'montant_approuve', libelle: 'Montant approuvé (USD)', type: 'montant', largeur: 18 },
     { cle: 'montant_decaisse', libelle: 'Montant décaissé (USD)', type: 'montant', largeur: 18 },
   ];
-  const agreger = async (sql: string) => (await c.db.query(sql, [ids])).rows;
-
-  const parSecteur = await agreger(
-    `SELECT s.nom AS cle, count(*)::int AS nb, sum(p.montant_engage)::float8 AS montant_engage,
-            sum(p.montant_approuve)::float8 AS montant_approuve, sum(p.montant_decaisse)::float8 AS montant_decaisse
-       FROM projets p JOIN secteurs s ON s.id = p.secteur_id
-      WHERE p.id = ANY($1::uuid[]) GROUP BY s.nom ORDER BY 3 DESC, 1`,
-  );
-  // Provinces : montants répartis selon la part saisie ; « National » à part (lot B).
-  const parProvince = await agreger(
-    `SELECT cle, count(DISTINCT projet_id)::int AS nb, sum(e)::float8 AS montant_engage,
-            sum(a)::float8 AS montant_approuve, sum(d)::float8 AS montant_decaisse
-       FROM (SELECT lo.province AS cle, p.id AS projet_id,
-                    p.montant_engage * pl.part_pct / 100 AS e, p.montant_approuve * pl.part_pct / 100 AS a,
-                    p.montant_decaisse * pl.part_pct / 100 AS d
-               FROM projets p
-               JOIN projet_localisations pl ON pl.projet_id = p.id
-               JOIN localisation lo ON lo.id = pl.localisation_id
-              WHERE p.id = ANY($1::uuid[]) AND NOT p.est_national
-             UNION ALL
-             SELECT 'National', p.id, p.montant_engage, p.montant_approuve, p.montant_decaisse
-               FROM projets p WHERE p.id = ANY($1::uuid[]) AND p.est_national) x
-      GROUP BY cle ORDER BY 3 DESC, 1`,
-  );
-  // Bailleurs : la part de chacun (lignes de financement).
-  const parBailleur = await agreger(
-    `SELECT fb.code || ' — ' || fb.nom AS cle, count(DISTINCT f.projet_id)::int AS nb,
-            sum(f.montant_engage)::float8 AS montant_engage, sum(f.montant_approuve)::float8 AS montant_approuve,
-            sum(f.montant_decaisse)::float8 AS montant_decaisse
-       FROM projet_financements f JOIN bailleurs fb ON fb.id = f.bailleur_id
-      WHERE f.projet_id = ANY($1::uuid[]) GROUP BY fb.code, fb.nom ORDER BY 3 DESC, 1`,
-  );
+  const projets = lignes.map((l) => ({
+    ...l.p,
+    bailleurs: l.fin.map((x) => x.code).join(', '),
+    montant_engage: l.engage,
+    montant_approuve: l.approuve,
+    montant_decaisse: l.decaisse,
+    taux_decaissement: l.approuve > 0 ? Math.round((l.decaisse / l.approuve) * 1000) / 10 : null,
+  }));
 
   return {
     titre: 'Tableau de bord',
@@ -252,7 +367,7 @@ async function jeuTableauDeBord(c: Ctx): Promise<JeuExport> {
       {
         nom: 'Synthèse',
         colonnes: [
-          { cle: 'indicateur', libelle: 'Indicateur', traduire: true, largeur: 40 },
+          { cle: 'indicateur', libelle: 'Indicateur', traduire: true, largeur: 44 },
           { cle: 'valeur', libelle: 'Valeur', type: 'nombre', largeur: 20 },
         ],
         lignes: [

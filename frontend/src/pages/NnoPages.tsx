@@ -11,6 +11,8 @@ import {
 import { projetsApi, type ProjetDetail } from '../api/projets';
 import { useAuth } from '../auth/AuthContext';
 import { EnTetePage } from '../components/EnTetePage';
+import { BoutonExporter } from '../components/BoutonExporter';
+import { decrireFiltres } from '../api/exports';
 import { Icone, type NomIcone } from '../components/Icones';
 import { C, ui } from '../styles/theme';
 import { useToast } from '../components/Toast';
@@ -62,7 +64,13 @@ export function NnoListePage() {
       <EnTetePage icone="nno" surtitre={t('Lettres de non-objection')} titre={t('Demandes de NNO')}
         sous={gere
           ? t('Instruction des demandes de lettre de non-objection déposées par les entités.')
-          : t('Demandes de votre entité. Pour en déposer une, ouvrez la fiche du projet concerné.')} />
+          : t('Demandes de votre entité. Pour en déposer une, ouvrez la fiche du projet concerné.')}
+        actions={gere ? (
+          <BoutonExporter jeu="demandes_nno" titre={t('Demandes de NNO')} parametres={() => ({
+            ids: visibles.map((d) => d.id),
+            filtres: decrireFiltres([[t('Statut'), filtre === 'ouvertes' ? t('En cours') : t('Toutes')]]),
+          })} />
+        ) : undefined} />
       <div style={S.kpis}>
         <Kpi label={gere ? t('À instruire') : t('En cours au DSO')} valeur={compte((d) => d.statut === 'soumise' || d.statut === 'en_instruction')} />
         <Kpi label={t('Complément demandé')} valeur={compte((d) => d.statut === 'complement_demande')} couleur="#B54708" fond="#FEF0C7" icone="declarer" />

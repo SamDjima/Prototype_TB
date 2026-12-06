@@ -29,6 +29,8 @@ const exportSchema = z.object({
   projet_id: z.string().uuid().optional(),
   annee: z.number().int().min(2015).max(2100).optional(),
   semestre: z.number().int().min(1).max(2).optional(),
+  bailleur: z.string().trim().min(1).max(20).optional(),
+  province: z.string().trim().min(1).max(60).optional(),
   // Description lisible des filtres, reprise dans la feuille « Informations ».
   filtres: z.string().trim().max(1000).optional(),
 });

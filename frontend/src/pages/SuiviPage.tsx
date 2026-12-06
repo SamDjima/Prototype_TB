@@ -6,6 +6,8 @@ import { useAuth } from '../auth/AuthContext';
 import { StatutBadge, STATUT_LABELS } from '../components/WorkflowSteps';
 import { FormulaireMaj } from '../components/FormulaireMaj';
 import { EnTetePage } from '../components/EnTetePage';
+import { BoutonExporter } from '../components/BoutonExporter';
+import { decrireFiltres } from '../api/exports';
 import { Icone } from '../components/Icones';
 import { Pagination } from '../components/Pagination';
 import { usePagination } from '../lib/pagination';
@@ -82,9 +84,23 @@ export function SuiviPage() {
     <div className="page">
       <EnTetePage icone="maj" surtitre={t('Suivi')} titre={t('Mises à jour des projets')}
         sous={t("Mises à jour datées, à tout moment de l'année. Arrêtés semestriels automatiques au 30/06 et au 31/12.")}
-        actions={peutSaisir && !formOuvert ? (
-          <button className="ep-principal" onClick={() => ouvrirFormulaire(true)}><Icone nom="plus" taille={15} /> {t('Nouvelle mise à jour')}</button>
-        ) : undefined} />
+        actions={(
+          <>
+            <BoutonExporter jeu="mises_a_jour" classe={peutSaisir && !formOuvert ? '' : 'ep-principal'}
+              titre={t('Mises à jour des projets')} parametres={() => ({
+                ids: listeAffichee.map((m) => m.id),
+                filtres: decrireFiltres([
+                  [t('Onglet'), onglet === 'a-traiter' ? t('À traiter') : t('Toutes les mises à jour')],
+                  [t('Statut'), statut && STATUT_LABELS[statut]],
+                  [t('Période'), onglet === 'toutes' && (periode === '12m' ? t('12 derniers mois') : periode === 'archives' ? t('Archives (plus de 12 mois)') : t("Tout l'historique"))],
+                  [t('Projet filtré'), projetFiltre],
+                ]),
+              })} />
+            {peutSaisir && !formOuvert && (
+              <button className="ep-principal" onClick={() => ouvrirFormulaire(true)}><Icone nom="plus" taille={15} /> {t('Nouvelle mise à jour')}</button>
+            )}
+          </>
+        )} />
 
       {formOuvert && peutSaisir && (
         <FormulaireMaj
