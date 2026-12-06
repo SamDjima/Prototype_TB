@@ -1,0 +1,58 @@
+/* ============================================================================
+   Bilan semestriel (lot E) : écran et impression A4 (PDF par le navigateur).
+   ============================================================================ */
+.bi-carte {
+  background: #fff; border: 1px solid #E6ECEA; border-radius: 18px; padding: 18px 20px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .04);
+}
+.bi-carte h2 { font-size: 15px; font-weight: 800; color: #101828; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+.bi-vide { color: #667085; display: flex; gap: 8px; align-items: center; }
+.bi-compte { font-size: 12px; font-weight: 700; color: #0E7490; background: #DFF6FB; border-radius: 999px; padding: 1px 9px; }
+.bi-grille { display: flex; flex-direction: column; gap: 18px; }
+.bi-carte { overflow-x: auto; }
+
+.bi-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.bi-table th {
+  text-align: left; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em;
+  color: #667085; padding: 8px 10px; border-bottom: 1px solid #E6ECEA; background: #F9FBFA;
+}
+.bi-table td { padding: 8px 10px; border-bottom: 1px solid #F0F3F2; color: #344054; vertical-align: middle; }
+.bi-table .n { text-align: right; white-space: nowrap; }
+.bi-table .fort { font-weight: 700; color: #101828; }
+.bi-table tfoot td { font-weight: 800; color: #101828; border-top: 2px solid #E6ECEA; border-bottom: 0; }
+.bi-table-dense td { padding: 6px 10px; }
+.bi-sous { font-size: 11.5px; color: #667085; }
+.bi-lien { color: #0E7490; font-weight: 700; text-decoration: none; }
+.bi-lien:hover { text-decoration: underline; }
+.bi-hausse { color: #067647; font-weight: 700; }
+.bi-baisse { color: #B42318; font-weight: 700; }
+.bi-neutre { color: #98A2B3; }
+.bi-corrige { color: #B54708; font-weight: 800; }
+.bi-note { font-size: 11.5px; color: #667085; margin-top: 10px; }
+
+.bi-choix {
+  display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 14px; border-radius: 999px;
+  background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .22); color: #fff; font-size: 12.5px; font-weight: 700;
+}
+.bi-choix select {
+  border: 0; border-radius: 999px; padding: 5px 10px; font-family: inherit; font-weight: 700; font-size: 12.5px;
+  color: #053B2E; background: #fff; cursor: pointer;
+}
+.bi-imprime { display: none; }
+
+@media print {
+  @page { size: A4 landscape; margin: 12mm; }
+  .bi-page { gap: 10px; max-width: none; }
+  .bi-choix { display: none !important; }
+  .bi-imprime { display: flex; justify-content: space-between; font-size: 10px; color: #475467; border-bottom: 1px solid #D0D5DD; padding-bottom: 6px; }
+  .bi-carte { box-shadow: none; border-color: #D0D5DD; padding: 10px 12px; border-radius: 8px; break-inside: avoid; }
+  .bi-carte:has(.bi-table-dense) { break-inside: auto; }
+  .bi-table { font-size: 10px; }
+  .bi-table th, .bi-table td { padding: 4px 6px; }
+  .bi-table thead { display: table-header-group; }
+  .bi-table tr { break-inside: avoid; }
+  .bi-lien { color: #101828; }
+  .bi-grille { gap: 10px; }
+  .bi-carte { overflow: visible; }
+  .g-pied { display: none; }
+}

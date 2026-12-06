@@ -11,6 +11,7 @@ import type { PoolClient } from 'pg';
 import type { AuthUser } from '../middleware/auth.js';
 import { perimetreProjets } from '../acces.js';
 import { hasPermission } from '../rbac.js';
+import { calculerBilan } from '../bilan.js';
 import type { Colonne, Feuille } from './classeur.js';
 import { libelleCode, tr, type LangueExport } from './libelles.js';
 
@@ -645,6 +646,71 @@ async function jeuAudit(c: Ctx): Promise<JeuExport> {
   };
 }
 
+// --- Bilan semestriel (lot E, L13) ---------------------------------------------------
+async function jeuBilan(c: Ctx): Promise<JeuExport | null> {
+  const { annee, semestre } = c.d;
+  const b = await calculerBilan(c.db, annee && semestre ? { annee, semestre: semestre as 1 | 2 } : null);
+  if (!b) return null;
+  const comp = b.precedent ? ` / ${b.precedent.libelle}` : ''; // « S1 2026 / S2 2025 », comme à l'écran
+  const montants: Colonne[] = [
+    { cle: 'nb', libelle: 'Nombre de projets', type: 'entier' },
+    { cle: 'engage', libelle: 'Montant engagé (USD)', type: 'montant', largeur: 18 },
+    { cle: 'approuve', libelle: 'Montant approuvé (USD)', type: 'montant', largeur: 18 },
+    { cle: 'decaisse', libelle: 'Montant décaissé (USD)', type: 'montant', largeur: 18 },
+    { cle: 'decaisse_precedent', libelle: 'Décaissé au semestre précédent (USD)', type: 'montant', largeur: 20 },
+    { cle: 'evolution_decaisse', libelle: 'Évolution du décaissé (USD)', type: 'montant', largeur: 18 },
+  ];
+  const projets: Colonne[] = [
+    { cle: 'code_projet', libelle: 'Code projet', largeur: 18 },
+    { cle: 'nom', libelle: 'Nom du projet', largeur: 44 },
+    { cle: 'entite', libelle: 'Entité', largeur: 32 },
+    { cle: 'secteur', libelle: 'Secteur', largeur: 24 },
+    { cle: 'statut_projet', libelle: 'Statut du projet', traduire: true },
+    { cle: 'pipeline', libelle: 'Pipeline', traduire: true, largeur: 20 },
+    { cle: 'bailleurs', libelle: 'Bailleurs', largeur: 20 },
+    { cle: 'provinces', libelle: 'Provinces', largeur: 30 },
+    { cle: 'engage', libelle: 'Montant engagé (USD)', type: 'montant', largeur: 18 },
+    { cle: 'approuve', libelle: 'Montant approuvé (USD)', type: 'montant', largeur: 18 },
+    { cle: 'decaisse', libelle: 'Montant décaissé (USD)', type: 'montant', largeur: 18 },
+    { cle: 'decaisse_precedent', libelle: 'Décaissé au semestre précédent (USD)', type: 'montant', largeur: 20 },
+    { cle: 'evolution_decaisse', libelle: 'Évolution du décaissé (USD)', type: 'montant', largeur: 18 },
+    { cle: 'avancement', libelle: 'Avancement (%)', type: 'pourcentage' },
+    { cle: 'avancement_precedent', libelle: 'Avancement précédent (%)', type: 'pourcentage' },
+    { cle: 'etat', libelle: 'État de suivi', traduire: true },
+    { cle: 'etat_precedent', libelle: 'État précédent', traduire: true },
+    { cle: 'nb_maj_validees', libelle: 'Mises à jour validées', type: 'entier' },
+    { cle: 'corrige', libelle: 'Instantané corrigé' },
+  ];
+  const lignesProjets = avecLibelles(b.projets as unknown as Ligne[], ['pipeline', 'etat', 'etat_precedent']);
+  return {
+    titre: `${tr('Bilan semestriel', c.L)} — ${b.semestre.libelle}${comp}`,
+    feuilles: [
+      {
+        nom: 'Synthèse',
+        colonnes: [
+          { cle: 'indicateur', libelle: 'Indicateur', traduire: true, largeur: 44 },
+          { cle: 'valeur', libelle: 'Valeur', type: 'nombre', largeur: 20 },
+          { cle: 'precedent', libelle: 'Semestre précédent', type: 'nombre', largeur: 20 },
+          { cle: 'evolution', libelle: 'Évolution', type: 'nombre', largeur: 16 },
+        ],
+        lignes: [
+          ...b.synthese.map((x) => ({ ...x })),
+          { indicateur: 'Montants répartis selon les parts saisies par province et par bailleur.' },
+        ],
+      },
+      { nom: 'Par secteur', colonnes: [{ cle: 'cle', libelle: 'Secteur', largeur: 30 }, ...montants], lignes: b.par_secteur as unknown as Ligne[] },
+      { nom: 'Par province', colonnes: [{ cle: 'cle', libelle: 'Province', traduire: true, largeur: 24 }, ...montants], lignes: b.par_province as unknown as Ligne[] },
+      { nom: 'Par bailleur', colonnes: [{ cle: 'cle', libelle: 'Bailleur', largeur: 40 }, ...montants], lignes: b.par_bailleur as unknown as Ligne[] },
+      { nom: 'Projets', colonnes: projets, lignes: lignesProjets },
+      {
+        nom: 'Dormants et à actualiser',
+        colonnes: projets.filter((col) => ['code_projet', 'nom', 'entite', 'secteur', 'etat', 'etat_precedent', 'avancement', 'decaisse'].includes(col.cle)),
+        lignes: lignesProjets.filter((l) => l.etat !== 'À jour'),
+      },
+    ],
+  };
+}
+
 // --- Registre des jeux ---------------------------------------------------------------
 // permission : droit supplémentaire exigé en plus de registre:export (même règle que l'écran).
 export const JEUX = {
@@ -655,6 +721,7 @@ export const JEUX = {
   entites: { charger: jeuEntites, permission: null },
   demandes_nno: { charger: jeuDemandesNno, permission: 'nno:manage' },
   audit: { charger: jeuAudit, permission: 'admin:dashboard' },
+  bilan: { charger: jeuBilan, permission: 'bilan:read' },
 } as const;
 
 export type NomJeu = keyof typeof JEUX;
