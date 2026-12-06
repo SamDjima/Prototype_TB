@@ -12,6 +12,7 @@ import { SuiviPage } from './pages/SuiviPage';
 import { SuiviDetailPage } from './pages/SuiviDetailPage';
 import { AdminPage } from './pages/AdminPage';
 import { BilanPage } from './pages/BilanPage';
+import { ImportPage } from './pages/ImportPage';
 import { NnoListePage, NnoDemandePage, NnoLettrePage } from './pages/NnoPages';
 
 // Accueil : tableau de bord si le profil y a droit ; sinon (Consultation) le registre.
@@ -97,6 +98,14 @@ export default function App() {
               element={
                 <ProtectedRoute anyOf={['nno:request', 'nno:manage']}>
                   <NnoDemandePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/import"
+              element={
+                <ProtectedRoute anyOf={['projet:import']}>
+                  <ImportPage />
                 </ProtectedRoute>
               }
             />

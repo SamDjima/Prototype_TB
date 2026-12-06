@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { projetsApi, type DonneesReference, type NouveauProjet, type ProjetDetail } from '../api/projets';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
@@ -90,7 +90,7 @@ function formulaireDepuisProjet(p: ProjetDetail, reference: DonneesReference, u:
 
 export function DeclarerProjetPage() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const toast = useToast();
   // Mode modification : /declarer?projet=<id> — brouillon non soumis de l'auteur (dont projet rejeté).
   const [params] = useSearchParams();
@@ -385,9 +385,14 @@ export function DeclarerProjetPage() {
       <EnTetePage icone="declarer" surtitre={t('Workflow 1 — Déclaration')} titre={t('Déclarer un nouveau projet')}
         sous={<>{t('Le projet est créé au statut')} <strong>{t('Brouillon')}</strong> {t('; sa validation (entité puis DSO) suit dans le registre.')}</>}
         actions={(
-          <button type="button" onClick={reinitialiserFormulaire} title={t('Réinitialiser tous les champs à neuf')}>
-            <Icone nom="maj" taille={15} /> {t('Nouveau formulaire vierge')}
-          </button>
+          <>
+            {can('projet:import') && (
+              <Link to="/import"><Icone nom="telecharger" taille={15} /> {t('Importer depuis Excel')}</Link>
+            )}
+            <button type="button" onClick={reinitialiserFormulaire} title={t('Réinitialiser tous les champs à neuf')}>
+              <Icone nom="maj" taille={15} /> {t('Nouveau formulaire vierge')}
+            </button>
+          </>
         )} />
     )}
     <div style={S.card}>

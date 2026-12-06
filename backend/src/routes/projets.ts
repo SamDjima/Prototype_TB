@@ -283,7 +283,7 @@ const champsProjet = {
   referent_email: z.string().max(160).optional(),
   validateur_designe_id: z.string().uuid().nullable().optional(),
 };
-const creationSchema = z.object({
+export const creationSchema = z.object({
   code_projet: z.string().trim().min(2).max(40),
   // Toléré pour compatibilité ; doit être l'entité du déclarant.
   institution_id: z.string().uuid().optional(),
@@ -296,7 +296,7 @@ type DonneesProjet = Partial<z.infer<typeof creationSchema>>;
 // Colonnes de `projets` saisies directement (financements et localisations ont leurs tables).
 const CHAMPS_TABLES_FILLES = new Set(['financements', 'localisations']);
 
-function controlerProjet(d: DonneesProjet): string | null {
+export function controlerProjet(d: DonneesProjet): string | null {
   if (d.financements) {
     const e = controlerFinancements(d.financements as LigneFinancement[], d.pipeline);
     if (e) return e;
@@ -320,7 +320,7 @@ async function controlerValidateurDesigne(client: PoolClient, id: string | null 
   return (r.rowCount ?? 0) > 0;
 }
 
-const nnoRequisePour = (client: PoolClient, lignes: LigneFinancement[]): Promise<boolean> =>
+export const nnoRequisePour = (client: PoolClient, lignes: LigneFinancement[]): Promise<boolean> =>
   nnoRequisePourBailleurs(client, lignes.map((l) => l.bailleur_id));
 
 // POST /api/projets — déclare un projet (Brouillon, dans l'entité du déclarant).

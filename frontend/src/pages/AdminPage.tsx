@@ -15,6 +15,7 @@ import { ROLES, ROLES_ENTITE, ROLE_LABELS, QUALITES, type Role } from '../auth/t
 import { entitesApi, type EntiteListe } from '../api/entites';
 import { EntitesPage } from './EntitesPage';
 import { ParametresAdmin, ReddAdmin } from './AdminLotC';
+import { Link } from 'react-router-dom';
 import { EnTetePage } from '../components/EnTetePage';
 import { BoutonExporter } from '../components/BoutonExporter';
 import { Icone, type NomIcone } from '../components/Icones';
@@ -49,13 +50,21 @@ export function AdminPage() {
     <div className="page">
       <EnTetePage icone="admin" surtitre={t('Administration')} titre={t('Pilotage de la plateforme')}
         sous={t('Journal d’audit, comptes, entités, référentiels et paramètres. Chaque modification est journalisée.')}
-        actions={actif === 'audit' ? (
-          <BoutonExporter jeu="audit" titre={t("Journal d'audit")} pdf={false}
-            parametres={() => ({ filtres: t('Journal complet (50 000 dernières entrées au plus)') })} />
-        ) : actif === 'entites' && can('entite:manage') ? (
-          <BoutonExporter jeu="entites" titre={t('Registre des entités')} pdf={false}
-            parametres={() => ({ filtres: t('Toutes les entités (administration)') })} />
-        ) : undefined} />
+        actions={(
+          <>
+            {can('projet:import') && (
+              <Link to="/import"><Icone nom="telecharger" taille={15} /> {t('Reprise Excel des projets')}</Link>
+            )}
+            {actif === 'audit' && (
+              <BoutonExporter jeu="audit" titre={t("Journal d'audit")} pdf={false}
+                parametres={() => ({ filtres: t('Journal complet (50 000 dernières entrées au plus)') })} />
+            )}
+            {actif === 'entites' && can('entite:manage') && (
+              <BoutonExporter jeu="entites" titre={t('Registre des entités')} pdf={false}
+                parametres={() => ({ filtres: t('Toutes les entités (administration)') })} />
+            )}
+          </>
+        )} />
       {/* Onglets dans une barre blanche dédiée, sous le bandeau : plus lisibles que sur fond sombre. */}
       <nav style={S.barreOnglets} role="tablist" aria-label={t("Sections de l'administration")}>
         {visibles.map((o) => {

@@ -17,6 +17,7 @@ import { nnoRouter } from './routes/nno.js';
 import { reddRouter } from './routes/redd.js';
 import { exportsRouter } from './routes/exports.js';
 import { bilanRouter } from './routes/bilan.js';
+import { importRouter } from './routes/import.js';
 import { executerMoteurNotifications } from './notifications.js';
 import { rattraperArretes } from './semestre.js';
 import { DOSSIER_LOGOS } from './upload.js';
@@ -52,6 +53,7 @@ app.use('/api/nno', nnoRouter);
 app.use('/api/redd', reddRouter);
 app.use('/api/exports', exportsRouter);
 app.use('/api/bilan', bilanRouter);
+app.use('/api/import', importRouter);
 
 // Service du frontend SPA compilé en production (si STATIC_DIR est présent).
 const staticDir = process.env.STATIC_DIR

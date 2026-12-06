@@ -152,6 +152,29 @@ const EN: Record<string, string> = {
   Référent: 'Contact person',
   'Date de publication': 'Publication date',
 
+  // --- Modèle d'import (lot E) --------------------------------------------------
+  Instructions: 'Instructions',
+  Listes: 'Lists',
+  Secteurs: 'Sectors',
+  'Oui/Non': 'Yes/No',
+  'Projet national (Oui/Non)': 'National project (Yes/No)',
+  'Projet GCF (Oui/Non)': 'GCF project (Yes/No)',
+  'Projet REDD+ (Oui/Non)': 'REDD+ project (Yes/No)',
+  'Bailleur principal (Oui/Non)': 'Main funder (Yes/No)',
+  'Code bailleur': 'Funder code',
+  'Nom du référent': 'Contact person name',
+  'Téléphone du référent': 'Contact person phone',
+  'E-mail du référent': 'Contact person email',
+  // Contrôles de cohérence (financement.ts, projets.ts)
+  'Un projet du pipeline actif (financé) doit avoir au moins un bailleur.': 'A project in the active (funded) pipeline must have at least one funder.',
+  'Un même bailleur ne peut figurer qu’une fois dans le financement.': 'A funder can only appear once in the funding.',
+  'Désignez un et un seul bailleur principal.': 'Designate one and only one main funder.',
+  'Pour chaque bailleur, les montants doivent vérifier : décaissé ≤ approuvé ≤ engagé.': 'For each funder, amounts must satisfy: disbursed ≤ approved ≤ committed.',
+  'Un projet « National » ne se rattache à aucune province.': 'A “National” project is not linked to any province.',
+  'Indiquez au moins une province, ou cochez « National ».': 'Enter at least one province, or mark it “National”.',
+  'Une même province ne peut figurer qu’une fois.': 'A province can only appear once.',
+  'La date de fin prévisionnelle doit être postérieure à la date de début.': 'The planned end date must be after the start date.',
+
   // --- Indicateurs de synthèse -------------------------------------------------
   'Projets (périmètre exporté)': 'Projects (exported scope)',
   'Dont projets financés': 'Of which funded projects',
