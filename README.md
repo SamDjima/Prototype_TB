@@ -108,7 +108,7 @@ Vues : `v_kpi_global`, `v_kpi_nno`, `v_portefeuille_bailleur`, `v_admin_stats`,
 | Rôle | Libellé | Périmètre |
 |------|---------|-----------|
 | `admin` | Administrateur | Service informatique — accès total, comptes, référentiels, corrections d'instantanés (motif obligatoire, journalisé) |
-| `dg` | DG AND | Lecture globale : tableau de bord, registre, KPI |
+| `dg` | DG AND | Lecture globale : tableau de bord, registre, KPI, bilan ; lit toutes les demandes de NNO et **signe les lettres de non-objection** (seul signataire) |
 | `dso` | DSO · AND | Validation nationale, instruction des demandes de NNO, REDD+, intégration au registre, entités, référentiels. **Ne déclare pas de projet** |
 | `declarant` | Déclarant | Membre d'une entité : déclare et met à jour les projets de son entité, demande la NNO |
 | `validateur` | Validateur | Membre d'une entité : double contrôle interne ; peut aussi déclarer (envoi direct au DSO) |
@@ -190,19 +190,29 @@ Chaque mise à jour porte une **date d'effet** ; un projet peut en recevoir **pl
 
 ### 4. Demandes de NNO (lot C)
 
-`soumise` → `en_instruction` → `accordee`, avec `complement_demande` (motif) → retour en
-`soumise`, et `refusee` (motif) depuis tout état ouvert.
+`soumise` → `en_instruction` → `a_signer` (signature du DG) → `signee` → `accordee`, avec
+`complement_demande` (motif) → retour en `soumise`, renvoi du DG au DSO (motif) → retour en
+`en_instruction`, et `refusee` (motif, par le DSO) depuis `soumise`, `en_instruction` ou
+`complement_demande`. Signature du DG : décision MOA du 6 décembre 2026.
 
 - L'entité (déclarant ou validateur du projet) **dépose la demande** depuis la fiche projet :
   objet, montant (USD), entité accréditée, justification, dossier PDF facultatif. Une seule
   demande ouverte par projet ; numérotation `NNO-AAAA-NNN`.
-- Le DSO **instruit**, demande un **complément** ou **refuse** (motif obligatoire), ou **accorde** :
-  il imprime la **lettre pré-remplie** (`/nno/:id/lettre`), la fait signer et **téléverse le PDF
-  signé**, qui devient la NNO validée du projet. L'entité ne téléverse plus la lettre.
-- **Échéance d'instruction** = date de (re)soumission + `nno_delai_instruction_jours` (15 par
-  défaut, réglable dans Administration → Paramètres). Une demande en retard est signalée au DSO.
-- PDF contrôlés (signature `%PDF-`, 10 Mo), jamais servis statiquement : DSO, administrateur et
-  membres de l'entité du projet uniquement.
+- Le DSO **instruit**, demande un **complément** ou **refuse** (motif obligatoire), prépare la
+  **lettre pré-remplie** (`/nno/:id/lettre`, bloc de signature au nom du DG) et la **soumet à la
+  signature du DG**.
+- Le **DG signe** d'un clic dans la plateforme (validation tracée au journal, à son nom) et signe
+  l'exemplaire papier ; ou il **renvoie** la lettre au DSO avec un motif (non visible de l'entité).
+- Après la signature, le DSO **téléverse la lettre signée et scannée** : la demande est accordée,
+  la NNO du projet validée, et la lettre devient visible de l'entité. Le DSO ne peut pas accorder
+  avant la signature du DG ; ni le DSO ni l'Administrateur ne peuvent signer.
+- **Deux échéances**, pour que chaque retard soit imputable : instruction = (re)soumission +
+  `nno_delai_instruction_jours` (15 j par défaut, DSO) ; signature = soumission au DG +
+  `nno_delai_signature_jours` (7 j par défaut, DG). Réglables dans Administration → Paramètres.
+  Retards signalés au DSO (instruction) et au DG et au DSO (signature).
+- « À traiter » et notifications : lettres à signer → DG ; lettres signées à intégrer → DSO.
+- PDF contrôlés (signature `%PDF-`, 10 Mo), jamais servis statiquement : DSO, administrateur, DG
+  et membres de l'entité du projet uniquement.
 
 ### 5. REDD+ (lot C)
 
@@ -264,9 +274,15 @@ DSO / à l'administrateur.
 - **Bouton « Exporter »** dans l'en-tête du registre (projets, entités), de la fiche projet, du
   tableau de bord, des mises à jour, des demandes de NNO, de l'administration (journal d'audit,
   entités) et du bilan : **Excel, CSV ou PDF** (impression), avec **les filtres affichés**.
-- Réservé à **Admin, DG et DSO** (`registre:export`). Les fichiers sont produits côté serveur
-  (`POST /api/exports`), qui réapplique le périmètre de chaque profil (journal d'audit : Admin ;
-  demandes de NNO : DSO / Admin ; entités sans coordonnées de contact hors gestionnaires).
+- Ouvert à **Admin, DG, DSO et aux membres d'entité** (déclarants, validateurs) ; ni Bailleur ni
+  Consultation (`registre:export`). Les fichiers sont produits côté serveur (`POST /api/exports`),
+  qui réapplique le périmètre de chaque profil :
+  - membres d'entité : **projets de leur seule entité** (lecture sectorielle exclue, rappelé dans
+    la feuille « Informations »), leurs mises à jour, leur tableau de bord, leurs demandes de NNO ;
+    pas de liste des entités ni de bilan ;
+  - **journal d'audit : Administrateur seul** (`audit:export`) ;
+  - demandes de NNO : toutes pour DSO, Admin et DG ; entités : lecture globale, sans coordonnées
+    de contact hors gestionnaires.
 - Chaque export, y compris l'impression PDF (`POST /api/exports/journal`), est **journalisé**
   (`EXPORT`). Feuille « Informations » (jeu, filtres, auteur, date) ; CSV protégé contre
   l'injection de formules.
@@ -287,7 +303,8 @@ Chaque sous-onglet est gardé par sa propre permission :
 - **Entités** : création, validation des statuts membre / accréditée / **candidate à
   l'accréditation** (exclusifs), lecture sectorielle, badge « Aucun membre ».
 - **Référentiels** (dont la case « soumis à NNO » des bailleurs, journalisée) et **Provinces**.
-- **Paramètres** : délai d'instruction des demandes de NNO (1 à 180 jours, journalisé).
+- **Paramètres** : délais d'instruction (DSO) et de signature (DG) des demandes de NNO (1 à 180
+  jours, journalisés).
 - **REDD+** : avancement des 4 éléments (journalisé).
 
 ## Moteur de notifications

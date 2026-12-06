@@ -289,9 +289,33 @@ Recette du 06/12/2026 :
 | Non-régression : parcours de bout en bout (lots A–D) après `npm run db:reset` ; `npm run i18n:verifier` | ✅ |
 | `npm run build` (backend, frontend) ; `npm run lint` | ✅ (lint : 7 erreurs préexistantes) |
 
-Dépendances : `exceljs` ajouté ; `npm audit fix` appliqué. Restent **7 alertes modérées**
-(`glob` via `archiver`, `uuid`) sans correctif compatible : elles concernent des usages
-(ligne de commande de `glob`, tampon fourni à `uuid` v3/v5/v6) que la plateforme n'emploie pas.
+Dépendances : `exceljs` ajouté ; `npm audit fix` appliqué ; `uuid` forcé en 11.1.1 (`overrides`,
+version corrigée, compatible avec `exceljs`). Restent **6 alertes modérées**, toutes issues de
+`glob` (via `archiver` et `unzipper`, dépendances d'`exceljs`) : aucune version corrigée n'est
+compatible, et le code concerné (archivage de dossiers, effacement de fichiers sur disque) n'est
+jamais exécuté par la plateforme, qui produit et lit les classeurs en mémoire. À lever avec une
+prochaine version d'`exceljs`.
 
-Limites connues : certains messages de validation de l'import restent génériques ; une seule
-erreur de cohérence est signalée par projet à la fois (la suivante apparaît après correction).
+### 11.1 Ajustements du 6 décembre 2026 (retours MOA sur le lot E)
+
+| Décision MOA | Réalisation |
+| --- | --- |
+| Journal d'audit exportable par l'**Administrateur seul** | Permission `audit:export` (Admin) ; bouton masqué pour le DSO ; 403 côté serveur. |
+| **DG en lecture** sur les demandes de NNO (liste, détail, export), sans action | Permission `nno:read` ; entrée « Demandes NNO » ; pièces et lettres lisibles. |
+| **Signature des lettres de NNO par le DG** (seul habilité), en commençant par une validation d'un clic tracée ; la signature électronique viendra plus tard | Permission `nno:sign` (DG seul, ni DSO ni Admin). Nouveaux états `a_signer` et `signee`. Le DSO prépare la lettre (bloc de signature au nom du DG) et la soumet ; le DG signe (journal : `VALIDATION`, à son nom) ou renvoie au DSO avec un motif ; le DSO téléverse ensuite la lettre signée et scannée (impossible avant la signature). L'entité suit l'étape, ne voit pas le motif d'un renvoi et ne lit la lettre qu'après l'intégration. Délai de signature paramétrable (`nno_delai_signature_jours`, 7 j par défaut), distinct du délai d'instruction ; retards signalés au DG et au DSO. « À traiter », notifications, tableau de bord (lettres à la signature / à intégrer) et export à jour. |
+| **Exports ouverts aux membres d'entité** (déclarants et validateurs), limités aux **projets de leur entité** | `registre:export` ajouté aux membres ; `perimetreExport` exclut la lecture sectorielle ; rappel « Périmètre : projets de votre entité uniquement » dans la feuille « Informations ». Pas d'export des entités ni du bilan ; bouton masqué en conséquence (onglet Entités, fiche d'un projet d'une autre entité). |
+| Messages de l'import précis ; toutes les erreurs en une analyse | Messages avec la limite en cause (« 3 caractère(s) au moins », « doit être supérieur ou égal à 0 »…), ligne et colonne exactes, FR/EN. Toutes les incohérences d'un projet (financements, provinces, dates) sont listées ensemble, même si un champ est aussi en erreur. |
+
+Recette des ajustements (06/12/2026) :
+
+| Contrôle | Résultat |
+| --- | --- |
+| Circuit complet par l'API : refus d'accorder avant signature (409), DSO et Admin ne signent pas (403), renvoi sans motif refusé (400), renvoi puis nouvelle soumission, signature, intégration ; lettre invisible de l'entité avant intégration (404) puis visible ; motif du renvoi masqué à l'entité ; signature tracée au journal | ✅ 20/20 |
+| Écrans : DSO (soumission, « À traiter », intégration), DG (bloc Signature, lettre à son nom, signature), entité (étape visible, pas de lettre), anglais | ✅ sans erreur JavaScript |
+| Exports : journal (Admin 200 ; DSO, DG, déclarant 403) ; NNO (DG 10 lignes, entité 2) ; déclarant 6 projets exportés pour 8 visibles (lecture sectorielle exclue) ; entités et bilan refusés aux membres ; fiche d'une autre entité 404 ; bailleur 403 | ✅ |
+| Import : 6 erreurs d'un même projet signalées ensemble (FR et EN) ; non-régression de l'import | ✅ |
+| Non-régression : parcours de bout en bout ; `i18n:verifier` ; `npm run build` ; `npm run lint` | ✅ (lint : 7 erreurs préexistantes) |
+
+Point ouvert : le **dépôt de secours** d'une lettre par le DSO directement sur la fiche projet
+(lot A) reste possible ; il ne passe pas par la signature dans la plateforme (lettres déjà signées
+hors plateforme, reprise d'historique). À confirmer ou à retirer par la MOA.
