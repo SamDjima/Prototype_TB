@@ -465,7 +465,8 @@ nnoRouter.post('/:id/accorder', authenticate, gererUpload(uploadNno.single('lett
       // La lettre signée devient la NNO validée du projet.
       await client.query(
         `UPDATE projets SET nno_fichier_pdf = $1, date_nno = CURRENT_DATE, nno_depose_par = $2, nno_depose_le = now(),
-                nno_validee = TRUE, nno_validee_par = $2, nno_validee_le = now()
+                nno_validee = TRUE, nno_validee_par = $2, nno_validee_le = now(),
+                nno_origine = 'circuit', nno_reference = NULL, nno_source_projet_id = NULL
           WHERE id = $3`,
         [fichier.filename, acteur.id, d.projet_id],
       );

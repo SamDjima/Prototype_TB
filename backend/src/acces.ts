@@ -117,6 +117,9 @@ export function masquerNnoInterne<T extends Record<string, unknown>>(
     delete out.nno_depose_le;
     delete out.nno_validee_par;
     delete out.nno_validee_le;
+    delete out.nno_reference;
+    delete out.nno_source_projet_id;
+    delete out.nno_source_code;
   }
   return out as T;
 }

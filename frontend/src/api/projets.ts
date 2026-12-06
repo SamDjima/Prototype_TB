@@ -91,6 +91,18 @@ export interface DonneesReference {
 export type ActionWorkflow = 'soumettre' | 'valider-tech' | 'valider-nat' | 'publier' | 'rejeter';
 
 // Fiche projet détaillée (§P1).
+// Origine de la NNO d'un projet : circuit (signature du DG) ou dépôt direct du DSO.
+export type OrigineNno = 'circuit' | 'anterieure' | 'meme_perimetre';
+export interface DepotNno {
+  origine: 'anterieure' | 'meme_perimetre';
+  motif: string;
+  fichier: File | null;
+  date_nno?: string;
+  reference?: string;
+  projet_source_id?: string;
+}
+export interface SourceNno { id: string; code_projet: string; nom: string; date_nno: string | null; institution: string }
+
 export interface ProjetDetail {
   id: string;
   code_projet: string;
@@ -128,6 +140,10 @@ export interface ProjetDetail {
   etat_suivi: 'a_jour' | 'a_actualiser' | 'dormant' | null;
   // NNO : nno_fournie visible de tous ; fichier et dates réservés à l'entité et au DSO.
   nno_fournie: boolean;
+  nno_origine?: OrigineNno | null;
+  nno_reference?: string | null;
+  nno_source_code?: string | null;
+  date_nno?: string | null;
   // Valeurs validées courantes (MRV)
   avancement_pct: string | null;
   co2_evite_tco2: string | null;
@@ -322,12 +338,19 @@ export const projetsApi = {
   // Modification d'un brouillon non soumis par son auteur (y compris après un rejet).
   modifierBrouillon: (id: string, p: Partial<NouveauProjet>) =>
     api.put<{ projet: { id: string } }>(`/projets/${id}/brouillon`, p).then((r) => r.data.projet),
-  // NNO : dépôt par l'entité (jusqu'à validation DSO) ou par le DSO ; PDF jamais public.
-  deposerNno: (id: string, file: File) => {
+  // NNO : dépôt direct par le DSO d'une NNO déjà obtenue (lettre antérieure ou projet du
+  // même périmètre), avec motif ; PDF jamais public.
+  deposerNno: (id: string, d: DepotNno) => {
     const fd = new FormData();
-    fd.append('nno', file);
+    fd.append('origine', d.origine);
+    fd.append('motif', d.motif);
+    if (d.date_nno) fd.append('date_nno', d.date_nno);
+    if (d.reference) fd.append('reference', d.reference);
+    if (d.projet_source_id) fd.append('projet_source_id', d.projet_source_id);
+    if (d.fichier) fd.append('nno', d.fichier);
     return api.post<{ nno_fichier: string }>(`/projets/${id}/nno`, fd).then((r) => r.data);
   },
+  sourcesNno: () => api.get<{ projets: SourceNno[] }>('/projets/nno-sources').then((r) => r.data.projets),
   supprimerNno: (id: string) => api.delete(`/projets/${id}/nno`).then((r) => r.data),
   telechargerNno: async (id: string, nomFichier: string) => {
     const r = await api.get<Blob>(`/projets/${id}/nno`, { responseType: 'blob' });

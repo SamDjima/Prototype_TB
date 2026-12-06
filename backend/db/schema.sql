@@ -412,6 +412,12 @@ CREATE TABLE projets (
   nno_validee        BOOLEAN NOT NULL DEFAULT FALSE,  -- validée par le DSO (dépôt verrouillé ensuite)
   nno_validee_par    UUID REFERENCES utilisateurs(id) ON DELETE SET NULL,
   nno_validee_le     TIMESTAMPTZ,
+  -- Origine de la lettre (décision MOA du 06/12/2026) : « circuit » = demande signée par le DG ;
+  -- dépôt direct par le DSO réservé aux NNO déjà obtenues : « anterieure » (lettre signée avant la
+  -- plateforme) ou « meme_perimetre » (NNO d'un autre projet du même périmètre, réutilisée).
+  nno_origine        VARCHAR(20) CHECK (nno_origine IN ('circuit', 'anterieure', 'meme_perimetre')),
+  nno_reference      VARCHAR(120),                    -- référence de la lettre antérieure
+  nno_source_projet_id UUID REFERENCES projets(id) ON DELETE SET NULL,  -- projet dont la NNO est reprise
 
   -- --- Montants en USD : TOTAUX CALCULÉS = somme des lignes de projet_financements -
   montant_engage     NUMERIC(16,2) NOT NULL DEFAULT 0 CHECK (montant_engage   >= 0),

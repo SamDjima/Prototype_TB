@@ -21,6 +21,7 @@ import { EnTetePage } from '../components/EnTetePage';
 import { BoutonExporter } from '../components/BoutonExporter';
 import { Icone } from '../components/Icones';
 import { Pagination } from '../components/Pagination';
+import { DepotNnoDirect } from '../components/DepotNnoDirect';
 import { usePagination } from '../lib/pagination';
 import { C, ui } from '../styles/theme';
 import { t } from '../i18n';
@@ -69,6 +70,7 @@ export function FicheProjetPage() {
   const actionsRef = useRef<HTMLDivElement>(null);
 
   const [demandesNno, setDemandesNno] = useState<DemandeNno[]>([]);
+  const [depotNno, setDepotNno] = useState(false);
   const lecteurNno = can('nno:manage') || can('nno:read');   // booléen stable (can() est recréée à chaque rendu)
   const charger = useCallback(() => {
     if (!id) return;
@@ -108,11 +110,7 @@ export function FicheProjetPage() {
       toast.erreur(msgErreur(e, t('Action refusée.')));
     } finally { setEnCours(false); }
   }
-  async function uploadNno(file?: File | null) {
-    if (!file || !id) return;
-    try { await projetsApi.deposerNno(id, file); toast.succes(t('Lettre NNO déposée.')); charger(); }
-    catch (e) { toast.erreur(msgErreur(e, t('Échec du dépôt de la NNO.'))); }
-  }
+
   async function supprimerNno() {
     if (!id) return;
     const r = await toast.confirmer({ titre: t('Retirer la NNO'), message: t('Retirer la lettre NNO déposée ?'), danger: true, labelConfirmer: t('Retirer') });
@@ -183,7 +181,7 @@ export function FicheProjetPage() {
 
   const aCircuit = !!(projet.auteur_nom || projet.valide_entite_nom || projet.valide_nat_nom);
   const aResultats = !!(projet.resultats_attendus || projet.recommandations || projet.sources_biblio);
-  const aNno = !!(projet.nno_requise && voitNno);
+  const aNno = !!((projet.nno_requise || projet.nno_fournie) && voitNno);  // une lettre déposée reste visible
 
   return (
     <div className="page">
@@ -323,7 +321,16 @@ export function FicheProjetPage() {
         {aNno && (
           <div style={{ ...S.card, height: '100%' }}>
             <div style={S.titre}>{t('Lettre de non-objection (NNO)')}</div>
-            <Ligne k={t('Statut')} v={projet.nno_validee ? t('Accordée — lettre signée du DSO') : demandeOuverte ? t('Demande {numero} : {statut}', { numero: demandeOuverte.numero, statut: LIBELLE_STATUT_NNO[demandeOuverte.statut].toLowerCase() }) : t('Aucune demande en cours')} />
+            <Ligne k={t('Statut')} v={projet.nno_validee ? t('Accordée') : projet.nno_fournie ? t('Lettre déposée — à valider par le DSO') : demandeOuverte ? t('Demande {numero} : {statut}', { numero: demandeOuverte.numero, statut: LIBELLE_STATUT_NNO[demandeOuverte.statut].toLowerCase() }) : t('Aucune demande en cours')} />
+            {projet.nno_fournie && projet.nno_origine && (
+              <Ligne k={t('Origine')} v={
+                projet.nno_origine === 'circuit' ? t('Circuit de demande — lettre signée par le DG')
+                  : projet.nno_origine === 'anterieure' ? t('Lettre antérieure à la plateforme (dépôt direct du DSO)')
+                  : t('Reprise de la NNO du projet {code} (même périmètre)', { code: projet.nno_source_code ?? '—' })
+              } />
+            )}
+            {projet.nno_fournie && projet.date_nno && <Ligne k={t('Date de la lettre')} v={formatDate(projet.date_nno)} />}
+            {projet.nno_reference && <Ligne k={t('Référence')} v={projet.nno_reference} />}
             {demandesNno.length > 0 && (
               <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {demandesNno.map((d) => (
@@ -342,11 +349,10 @@ export function FicheProjetPage() {
                 <button style={{ ...S.actionBtn, background: '#079455' }} onClick={() => nav(`/nno/nouvelle?projet=${projet.id}`)}>{t('Demander la NNO')}</button>
               )}
               {projet.nno_fournie && <button style={{ ...S.actionBtn, background: '#0E7490' }} onClick={telechargerNno}>{t('Télécharger la lettre (PDF)')}</button>}
-              {deposeNno && (
-                <label style={{ ...S.actionBtn, background: '#475467' }}>
-                  {projet.nno_fournie ? t('Remplacer la lettre (secours)') : t('Déposer la lettre (secours)')}
-                  <input type="file" accept="application/pdf" style={{ display: 'none' }} onChange={(e) => uploadNno(e.target.files?.[0])} />
-                </label>
+              {deposeNno && !demandeOuverte && !depotNno && (
+                <button style={{ ...S.actionBtn, background: '#475467' }} onClick={() => setDepotNno(true)}>
+                  {projet.nno_fournie ? t('Remplacer la lettre (NNO déjà obtenue)') : t('Dépôt direct (NNO déjà obtenue)')}
+                </button>
               )}
               {deposeNno && projet.nno_fournie && !projet.nno_validee && (
                 <button style={{ ...S.actionBtn, background: '#D92D20' }} onClick={supprimerNno}>{t('Retirer')}</button>
@@ -357,6 +363,10 @@ export function FicheProjetPage() {
                 </button>
               )}
             </div>
+            {deposeNno && depotNno && !demandeOuverte && (
+              <DepotNnoDirect projetId={projet.id} remplacement={projet.nno_fournie}
+                onFini={() => { setDepotNno(false); charger(); }} onAnnuler={() => setDepotNno(false)} />
+            )}
           </div>
         )}
         {/* Panneau d'actions contextuel — selon profil et statut */}

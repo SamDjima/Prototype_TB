@@ -128,6 +128,18 @@ projetsRouter.get('/kpi', authenticate, requirePermission('registre:read:all'), 
   res.json({ kpi, nno });
 });
 
+// GET /api/projets/nno-sources — projets dont la NNO est validée, réutilisables pour un
+// dépôt direct « même périmètre » (DSO / Admin).
+projetsRouter.get('/nno-sources', authenticate, requirePermission('nno:manage'), async (_req, res) => {
+  const projets = await query(
+    `SELECT p.id, p.code_projet, p.nom, to_char(p.date_nno, 'YYYY-MM-DD') AS date_nno, i.nom AS institution
+       FROM projets p JOIN institutions i ON i.id = p.institution_id
+      WHERE p.nno_validee AND p.nno_fichier_pdf IS NOT NULL
+      ORDER BY p.code_projet`,
+  );
+  res.json({ projets });
+});
+
 // GET /api/projets/dataset — données du tableau de bord (périmètre RBAC, projets actifs).
 projetsRouter.get('/dataset', authenticate, requirePermission('dashboard:read'), async (req, res) => {
   const params: unknown[] = [];
@@ -201,7 +213,8 @@ projetsRouter.get('/:id', authenticate, requirePermission('registre:read'), asyn
             es.etat AS etat_suivi,
             to_char(p.date_debut, 'YYYY-MM-DD')      AS date_debut,
             to_char(p.date_fin_prevue, 'YYYY-MM-DD') AS date_fin_prevue,
-            ${SQL_FINANCEMENTS_JSON} AS financements, ${SQL_LOCALISATIONS_JSON} AS localisations
+            ${SQL_FINANCEMENTS_JSON} AS financements, ${SQL_LOCALISATIONS_JSON} AS localisations,
+            (SELECT code_projet FROM projets src WHERE src.id = p.nno_source_projet_id) AS nno_source_code
        FROM projets p
        JOIN secteurs s      ON s.id = p.secteur_id
        LEFT JOIN localisation l  ON l.id = p.localisation_id
@@ -794,45 +807,122 @@ const supprimerFichierNno = (nom: unknown) => {
   fs.promises.unlink(chemin).catch(() => {});
 };
 
-// POST /api/projets/:id/nno — dépose / remplace la lettre NNO (PDF).
+// POST /api/projets/:id/nno — dépôt direct d'une lettre NNO par le DSO (« secours »).
+// Décision MOA du 06/12/2026 : réservé aux NNO DÉJÀ obtenues, avec motif obligatoire :
+//   • origine « anterieure »     : lettre signée avant la plateforme (PDF, date de signature,
+//                                  référence facultative) ;
+//   • origine « meme_perimetre » : NNO validée d'un autre projet du même périmètre, réutilisée
+//                                  (sa lettre est recopiée si aucun PDF n'est joint).
+// Tout nouveau projet sans NNO suit le circuit de demande avec signature du DG : le dépôt
+// direct est refusé tant qu'une demande de NNO est en cours sur le projet.
+const depotDirectSchema = z.object({
+  origine: z.enum(['anterieure', 'meme_perimetre']),
+  motif: z.string().trim().min(MOTIF_MIN).max(1000),
+  date_nno: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  reference: z.string().trim().max(120).optional(),
+  projet_source_id: z.string().uuid().optional(),
+});
+
 projetsRouter.post('/:id/nno', authenticate, gererUpload(uploadNno.single('nno')), async (req, res) => {
   const fichier = req.file;
-  if (!fichier) {
-    res.status(400).json({ error: 'Aucun fichier reçu (champ « nno »).' });
-    return;
-  }
-  // Contrôle du type réel (signature %PDF-), pas seulement de l'extension ou du type déclaré.
-  const entete = Buffer.alloc(5);
-  const fd = await fs.promises.open(fichier.path, 'r');
-  await fd.read(entete, 0, 5, 0);
-  await fd.close();
-  if (entete.toString('latin1') !== '%PDF-') {
-    supprimerFichierNno(fichier.filename);
-    res.status(400).json({ error: 'Le fichier transmis n’est pas un PDF valide.' });
-    return;
-  }
-  await avecTransaction(res, req.user, async (client, acteur) => {
-    const acces = await accesNno(client, acteur, String(req.params.id), true);
-    if ('code' in acces) {
-      supprimerFichierNno(fichier.filename);
-      res.status(acces.code).json({ error: acces.erreur });
+  let conserver = false;
+  try {
+    const parsed = depotDirectSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({
+        error: 'Dépôt direct : précisez l’origine de la NNO (lettre antérieure ou projet du même périmètre) et le motif.',
+        details: parsed.error.flatten(),
+      });
       return;
     }
-    const ancien = acces.projet.nno_fichier_pdf;
-    await client.query(
-      `UPDATE projets SET nno_fichier_pdf = $1, date_nno = CURRENT_DATE, nno_depose_par = $2, nno_depose_le = now(),
-              nno_validee = FALSE, nno_validee_par = NULL, nno_validee_le = NULL
-        WHERE id = $3`,
-      [fichier.filename, acteur.id, acces.projet.id],
-    );
-    await journaliser(client, {
-      table: 'projets', enregistrementId: String(acces.projet.id), action: 'MODIFICATION', utilisateurId: acteur.id,
-      details: { nno: ancien ? 'remplacement' : 'depot', code_projet: acces.projet.code_projet },
+    const d = parsed.data;
+    if (d.origine === 'anterieure') {
+      if (!fichier) {
+        res.status(400).json({ error: 'Joignez la lettre NNO signée (PDF, champ « nno »).' });
+        return;
+      }
+      if (!d.date_nno || Number.isNaN(Date.parse(d.date_nno)) || d.date_nno > new Date().toISOString().slice(0, 10)) {
+        res.status(400).json({ error: 'Indiquez la date de signature de la lettre (au plus tard aujourd’hui).' });
+        return;
+      }
+    }
+    if (d.origine === 'meme_perimetre' && !d.projet_source_id) {
+      res.status(400).json({ error: 'Choisissez le projet dont la NNO est reprise.' });
+      return;
+    }
+    if (fichier) {
+      // Contrôle du type réel (signature %PDF-), pas seulement de l'extension ou du type déclaré.
+      const entete = Buffer.alloc(5);
+      const fd = await fs.promises.open(fichier.path, 'r');
+      await fd.read(entete, 0, 5, 0);
+      await fd.close();
+      if (entete.toString('latin1') !== '%PDF-') {
+        res.status(400).json({ error: 'Le fichier transmis n’est pas un PDF valide.' });
+        return;
+      }
+    }
+    await avecTransaction(res, req.user, async (client, acteur) => {
+      const acces = await accesNno(client, acteur, String(req.params.id), true);
+      if ('code' in acces) {
+        res.status(acces.code).json({ error: acces.erreur });
+        return;
+      }
+      const projet = acces.projet;
+      const ouverte = await client.query(
+        `SELECT numero FROM demandes_nno
+          WHERE projet_id = $1 AND statut IN ('soumise', 'en_instruction', 'complement_demande', 'a_signer', 'signee')`,
+        [projet.id],
+      );
+      if (ouverte.rows[0]) {
+        res.status(409).json({ error: 'Une demande de NNO est en cours sur ce projet : elle suit le circuit avec signature du DG.' });
+        return;
+      }
+      let nomFichier = fichier?.filename ?? null;
+      let dateNno = d.date_nno ?? null;
+      let source: { id: string; code_projet: string } | null = null;
+      if (d.origine === 'meme_perimetre') {
+        const s = await client.query(
+          `SELECT id, code_projet, nno_fichier_pdf, to_char(date_nno, 'YYYY-MM-DD') AS date_nno
+             FROM projets WHERE id = $1 AND nno_validee AND nno_fichier_pdf IS NOT NULL`,
+          [d.projet_source_id],
+        );
+        const sp = s.rows[0];
+        if (!sp || sp.id === projet.id) {
+          res.status(400).json({ error: 'Le projet source doit être un autre projet dont la NNO est validée.' });
+          return;
+        }
+        source = { id: sp.id, code_projet: sp.code_projet };
+        dateNno = dateNno ?? sp.date_nno;
+        if (!nomFichier) {
+          // Copie de la lettre du projet source : chaque projet garde son propre fichier.
+          nomFichier = `nno-reprise-${sp.code_projet.replace(/[^A-Za-z0-9-]/g, '')}-${Date.now()}.pdf`;
+          await fs.promises.copyFile(path.join(DOSSIER_NNO, path.basename(sp.nno_fichier_pdf)), path.join(DOSSIER_NNO, nomFichier));
+        }
+      }
+      const ancien = projet.nno_fichier_pdf;
+      await client.query(
+        `UPDATE projets SET nno_fichier_pdf = $1, date_nno = COALESCE($2::date, CURRENT_DATE), nno_depose_par = $3,
+                nno_depose_le = now(), nno_validee = FALSE, nno_validee_par = NULL, nno_validee_le = NULL,
+                nno_origine = $4, nno_reference = $5, nno_source_projet_id = $6
+          WHERE id = $7`,
+        [nomFichier, dateNno, acteur.id, d.origine, d.reference || null, source?.id ?? null, projet.id],
+      );
+      await journaliser(client, {
+        table: 'projets', enregistrementId: String(projet.id), action: 'MODIFICATION', utilisateurId: acteur.id,
+        details: {
+          nno: ancien ? 'remplacement_direct' : 'depot_direct', code_projet: projet.code_projet,
+          origine: d.origine, motif: d.motif, reference: d.reference || undefined, date_nno: dateNno,
+          projet_source: source?.code_projet,
+        },
+      });
+      conserver = true;
+      if (ancien !== nomFichier) supprimerFichierNno(ancien);
+      await synchroniserValidations(client);
+      res.json({ nno_fichier: nomFichier });
     });
-    supprimerFichierNno(ancien);
-    await synchroniserValidations(client);
-    res.json({ nno_fichier: fichier.filename });
-  });
+  } finally {
+    if (fichier && !conserver) supprimerFichierNno(fichier.filename);
+  }
 });
 
 // DELETE /api/projets/:id/nno — retire la lettre NNO (avant validation pour l'entité).
@@ -849,7 +939,8 @@ projetsRouter.delete('/:id/nno', authenticate, async (req, res) => {
     }
     await client.query(
       `UPDATE projets SET nno_fichier_pdf = NULL, date_nno = NULL, nno_depose_par = NULL, nno_depose_le = NULL,
-              nno_validee = FALSE, nno_validee_par = NULL, nno_validee_le = NULL
+              nno_validee = FALSE, nno_validee_par = NULL, nno_validee_le = NULL,
+              nno_origine = NULL, nno_reference = NULL, nno_source_projet_id = NULL
         WHERE id = $1`,
       [acces.projet.id],
     );

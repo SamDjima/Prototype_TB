@@ -753,6 +753,14 @@ async function seed(): Promise<void> {
       ],
     });
 
+    // Origine des NNO de démonstration : accordées par le circuit (signature du DG), sinon lettres antérieures.
+    await client.query(
+      `UPDATE projets p SET nno_origine = CASE
+              WHEN EXISTS (SELECT 1 FROM demandes_nno d WHERE d.projet_id = p.id AND d.statut = 'accordee') THEN 'circuit'
+              ELSE 'anterieure' END
+        WHERE p.nno_fichier_pdf IS NOT NULL`,
+    );
+
     // REDD+ : avancement des 4 éléments (valeurs de DÉMONSTRATION). Paiements aux résultats : non traités pour le moment.
     const elementsRedd: Array<[number, string, string, string, string, number, string | null, string]> = [
       [1, 'strategie', 'Stratégie nationale ou plan d’action REDD+', 'Stratégie ou plan d’action national REDD+.', 'en_cours', 70, '2026-06-30', 'Démonstration — consultation des parties prenantes en cours.'],
