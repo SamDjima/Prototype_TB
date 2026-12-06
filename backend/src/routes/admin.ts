@@ -7,6 +7,8 @@ import { journaliser } from '../audit.js';
 import { ErreurMetier } from '../miseAJour.js';
 import { forcerArrete, semestreEstClos } from '../semestre.js';
 import { MOTIF_MIN } from '../workflow.js';
+import { config } from '../config.js';
+import { smtpConfigure, traiterBoiteEnvoi } from '../courriel.js';
 import {
   controlerFinancements, controlerLocalisations, ligneFinancementSchema, localisationsSchema,
   type LigneFinancement,
@@ -48,6 +50,59 @@ adminRouter.get('/audit', authenticate, requirePermission('admin:dashboard'), as
     [limit],
   );
   res.json({ audit: rows, count: rows.length });
+});
+
+// GET /api/admin/emails?statut= — boîte d'envoi des e-mails (lot F), Administrateur seul.
+// 500 derniers e-mails, décompte par statut et état de la configuration SMTP.
+const STATUTS_EMAIL = ['en_attente', 'envoye', 'non_envoye', 'echec', 'annule'] as const;
+adminRouter.get('/emails', authenticate, requirePermission('admin:system'), async (req, res) => {
+  const statut = z.enum(STATUTS_EMAIL).optional().safeParse(req.query.statut || undefined);
+  if (!statut.success) {
+    res.status(400).json({ error: 'Statut invalide.' });
+    return;
+  }
+  const [emails, compteurs] = await Promise.all([
+    query(
+      `SELECT e.id, e.adresse, e.sujet, e.message, e.lien, e.statut, e.tentatives, e.erreur, e.cree_le, e.traite_le,
+              u.prenom || ' ' || u.nom AS destinataire
+         FROM emails_sortants e LEFT JOIN utilisateurs u ON u.id = e.destinataire_id
+        WHERE ($1::statut_email IS NULL OR e.statut = $1::statut_email)
+        ORDER BY e.cree_le DESC, e.id
+        LIMIT 500`,
+      [statut.data ?? null],
+    ),
+    query(`SELECT statut, count(*)::int AS n FROM emails_sortants GROUP BY statut`),
+  ]);
+  res.json({
+    emails,
+    compteurs: Object.fromEntries(compteurs.map((c) => [c.statut, c.n])),
+    smtp: { configure: smtpConfigure(), expediteur: smtpConfigure() ? config.email.expediteur : null },
+  });
+});
+
+// POST /api/admin/emails/:id/renvoyer — remet en file un e-mail non envoyé ou en échec.
+adminRouter.post('/emails/:id/renvoyer', authenticate, requirePermission('admin:system'), async (req, res) => {
+  if (!z.string().uuid().safeParse(req.params.id).success) {
+    res.status(404).json({ error: 'E-mail introuvable.' });
+    return;
+  }
+  await avecTransaction(res, req.user, async (client, acteur) => {
+    const r = await client.query(
+      `UPDATE emails_sortants SET statut = 'en_attente', tentatives = 0, erreur = NULL, traite_le = NULL
+        WHERE id = $1 AND statut IN ('non_envoye', 'echec') RETURNING id, sujet`,
+      [req.params.id],
+    );
+    if (!r.rows[0]) {
+      res.status(409).json({ error: 'Seul un e-mail non envoyé ou en échec peut être renvoyé.' });
+      return;
+    }
+    await journaliser(client, {
+      table: 'emails_sortants', enregistrementId: String(req.params.id), action: 'MODIFICATION',
+      utilisateurId: acteur.id, details: { email: 'renvoi', sujet: r.rows[0].sujet },
+    });
+    res.json({ ok: true });
+  });
+  void traiterBoiteEnvoi().catch(() => {});
 });
 
 // POST /api/admin/arrete — arrêté semestriel forcé (Administrateur), semestre clos uniquement.

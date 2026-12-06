@@ -15,6 +15,7 @@ import { ROLES, ROLES_ENTITE, ROLE_LABELS, QUALITES, type Role } from '../auth/t
 import { entitesApi, type EntiteListe } from '../api/entites';
 import { EntitesPage } from './EntitesPage';
 import { ParametresAdmin, ReddAdmin } from './AdminLotC';
+import { BoiteEnvoiAdmin } from './BoiteEnvoiAdmin';
 import { Link } from 'react-router-dom';
 import { EnTetePage } from '../components/EnTetePage';
 import { BoutonExporter } from '../components/BoutonExporter';
@@ -28,7 +29,7 @@ import { t, locale } from '../i18n';
 const estRoleEntite = (r: string) => ROLES_ENTITE.includes(r as Role);
 const erreurApi = (e: unknown, defaut = t('Échec.')) =>
   (e as { response?: { data?: { error?: string } } }).response?.data?.error ?? defaut;
-type Onglet = 'audit' | 'users' | 'referentiels' | 'provinces' | 'entites' | 'parametres' | 'redd';
+type Onglet = 'audit' | 'users' | 'referentiels' | 'provinces' | 'entites' | 'parametres' | 'emails' | 'redd';
 
 export function AdminPage() {
   const { can, user } = useAuth();
@@ -41,6 +42,7 @@ export function AdminPage() {
     { cle: 'referentiels', label: t('Référentiels'), icone: 'registre', visible: can('referentiel:manage') },
     { cle: 'provinces', label: t('Zones géographiques / Provinces'), icone: 'globe', visible: can('referentiel:manage') },
     { cle: 'parametres', label: t('Paramètres'), icone: 'admin', visible: can('referentiel:manage') },
+    { cle: 'emails', label: t('Boîte d’envoi'), icone: 'envoyer', visible: can('admin:system') },
     { cle: 'redd', label: 'REDD+', icone: 'arbre', visible: can('redd:manage') },
   ];
   const visibles = onglets.filter((o) => o.visible);
@@ -83,6 +85,7 @@ export function AdminPage() {
       {actif === 'referentiels' && <Referentiels />}
       {actif === 'provinces' && <Provinces />}
       {actif === 'parametres' && <ParametresAdmin />}
+      {actif === 'emails' && <BoiteEnvoiAdmin />}
       {actif === 'redd' && <ReddAdmin />}
     </div>
   );

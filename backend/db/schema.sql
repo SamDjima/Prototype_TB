@@ -15,6 +15,7 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";   -- uuid_generate_v4()
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";    -- gen_random_uuid() de secours
 
 -- Nettoyage (ordre inverse des dépendances) -----------------------------------
+DROP TABLE IF EXISTS emails_sortants         CASCADE;
 DROP TABLE IF EXISTS demandes_nno_evenements CASCADE;
 DROP TABLE IF EXISTS demandes_nno            CASCADE;
 DROP TABLE IF EXISTS redd_paiements          CASCADE;
@@ -53,6 +54,7 @@ DROP TYPE IF EXISTS type_mise_a_jour      CASCADE;
 DROP TYPE IF EXISTS etat_suivi            CASCADE;
 DROP TYPE IF EXISTS action_historique     CASCADE;
 DROP TYPE IF EXISTS type_notification     CASCADE;
+DROP TYPE IF EXISTS statut_email          CASCADE;
 DROP TYPE IF EXISTS statut_demande_nno    CASCADE;
 DROP TYPE IF EXISTS statut_element_redd   CASCADE;
 DROP TYPE IF EXISTS categorie_entite      CASCADE;
@@ -131,7 +133,9 @@ CREATE TYPE type_notification AS ENUM (
   'DEMANDE_ACTUALISATION',  -- rappel J-30 avant l'arrêté semestriel (validateurs de l'entité)
   'PROJET_DORMANT',         -- projet dormant (au DSO)
   'DECISION',               -- information de l'auteur : validation, rejet, publication
-  'NNO_EN_RETARD'           -- demande de NNO non traitée à l'échéance (instruction : DSO ; signature : DG et DSO)
+  'NNO_EN_RETARD',          -- demande de NNO non traitée à l'échéance (instruction : DSO ; signature : DG et DSO)
+  'RETARD',                 -- lot F, L14 : dossier non traité dans le délai cible → relance de qui doit agir
+  'ESCALADE'                -- lot F, L14 : toujours non traité après le délai d'escalade → niveau supérieur
 );
 
 -- Demande de NNO (lot C, L7 ; signature du DG : décision MOA du 06/12/2026) : l'entité demande,
@@ -625,7 +629,11 @@ CREATE TABLE parametres (
 );
 INSERT INTO parametres (cle, valeur, libelle) VALUES
   ('nno_delai_instruction_jours', '15', 'Délai cible d''instruction d''une demande de NNO par le DSO (jours)'),
-  ('nno_delai_signature_jours', '7', 'Délai cible de signature d''une lettre de NNO par le DG (jours)');
+  ('nno_delai_signature_jours', '7', 'Délai cible de signature d''une lettre de NNO par le DG (jours)'),
+  -- Lot F (L14) : délais cibles des validations, puis escalade au niveau supérieur.
+  ('delai_validation_entite_jours', '15', 'Délai cible de validation par l''entité (jours)'),
+  ('delai_validation_dso_jours', '15', 'Délai cible de validation par le DSO (jours)'),
+  ('delai_escalade_jours', '7', 'Délai supplémentaire avant escalade au niveau supérieur (jours)');
 
 -- =============================================================================
 -- 7. MISES_A_JOUR  (Workflow 2 — mise à jour libre, datée, sans limite de nombre)
@@ -800,6 +808,66 @@ CREATE TABLE notifications (
 COMMENT ON TABLE notifications IS 'Notifications in-app : validations requises, rappels semestriels, projets dormants, décisions.';
 CREATE INDEX idx_notif_destinataire ON notifications(destinataire_id, lu, cree_le DESC);
 CREATE INDEX idx_notif_cle          ON notifications(cle);
+
+-- =============================================================================
+-- Boîte d'envoi des e-mails (lot F, L2 ; décisions MOA du 06/12/2026).
+-- Seules les notifications qui demandent une ACTION ou signalent un RETARD partent aussi
+-- par e-mail ; les simples informations restent dans la plateforme. Chaque e-mail est mis en
+-- file par déclencheur à la création de la notification, puis traité par le planificateur
+-- (src/courriel.ts) : envoi réel via SMTP s'il est configuré (.env), sinon conservé ici
+-- (« non envoyé ») et consultable par l'Administrateur. Une notification retirée avant l'envoi
+-- (dossier traité entre-temps) annule son e-mail.
+-- =============================================================================
+CREATE TYPE statut_email AS ENUM (
+  'en_attente',   -- à envoyer au prochain passage
+  'envoye',       -- remis au serveur SMTP
+  'non_envoye',   -- aucun SMTP configuré : conservé dans la boîte d'envoi
+  'echec',        -- refusé par le serveur SMTP après 3 tentatives
+  'annule'        -- notification retirée avant l'envoi (dossier déjà traité)
+);
+
+CREATE TABLE emails_sortants (
+  id               UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  notification_id  UUID REFERENCES notifications(id) ON DELETE SET NULL,
+  destinataire_id  UUID REFERENCES utilisateurs(id)  ON DELETE SET NULL,
+  adresse          VARCHAR(160) NOT NULL,
+  sujet            VARCHAR(200) NOT NULL,
+  message          TEXT NOT NULL,
+  lien             VARCHAR(160),                     -- route de la plateforme (ajoutée à APP_URL)
+  statut           statut_email NOT NULL DEFAULT 'en_attente',
+  tentatives       SMALLINT NOT NULL DEFAULT 0,
+  erreur           TEXT,
+  cree_le          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  traite_le        TIMESTAMPTZ
+);
+COMMENT ON TABLE emails_sortants IS 'Boîte d''envoi : e-mails des notifications d''action et de retard (SMTP facultatif).';
+CREATE INDEX idx_emails_statut ON emails_sortants(statut, cree_le);
+CREATE INDEX idx_emails_notification ON emails_sortants(notification_id);
+
+-- Types de notification envoyés par e-mail : actions attendues et retards.
+CREATE OR REPLACE FUNCTION fn_email_notification() RETURNS trigger AS $$
+BEGIN
+  IF NEW.type IN ('VALIDATION_REQUISE', 'DEMANDE_ACTUALISATION', 'NNO_EN_RETARD', 'RETARD', 'ESCALADE') THEN
+    INSERT INTO emails_sortants (notification_id, destinataire_id, adresse, sujet, message, lien)
+    SELECT NEW.id, u.id, u.email, left('[AND] ' || NEW.titre, 200), NEW.message, NEW.lien
+      FROM utilisateurs u
+     WHERE u.id = NEW.destinataire_id AND u.actif;
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER trg_email_notification AFTER INSERT ON notifications
+  FOR EACH ROW EXECUTE FUNCTION fn_email_notification();
+
+CREATE OR REPLACE FUNCTION fn_email_annulation() RETURNS trigger AS $$
+BEGIN
+  UPDATE emails_sortants SET statut = 'annule', traite_le = now()
+   WHERE notification_id = OLD.id AND statut = 'en_attente';
+  RETURN OLD;
+END;
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER trg_email_annulation BEFORE DELETE ON notifications
+  FOR EACH ROW EXECUTE FUNCTION fn_email_annulation();
 
 -- =============================================================================
 -- 12. CORRESPONDANCES_CODES  (code projet ↔ codes partenaires — gérée par le DSO)

@@ -20,6 +20,7 @@ import { bilanRouter } from './routes/bilan.js';
 import { importRouter } from './routes/import.js';
 import { verificationRouter } from './routes/verification.js';
 import { executerMoteurNotifications } from './notifications.js';
+import { smtpConfigure, traiterBoiteEnvoi } from './courriel.js';
 import { rattraperArretes } from './semestre.js';
 import { DOSSIER_LOGOS } from './upload.js';
 
@@ -109,6 +110,19 @@ function planifierNotifications(): void {
   if (config.notif.runAuDemarrage) setTimeout(tick, 5_000);
   setInterval(tick, config.notif.intervalMs);
   console.log(`[notif] Planificateur actif (intervalle : ${config.notif.intervalMs} ms).`);
+
+  // Boîte d'envoi des e-mails (lot F) : traitée à intervalle court.
+  const envoi = async (): Promise<void> => {
+    try {
+      const n = await traiterBoiteEnvoi();
+      if (n > 0) console.log(`[email] ${n} e-mail(s) traité(s)${smtpConfigure() ? '' : ' (SMTP non configuré : conservés)'}.`);
+    } catch (err) {
+      console.error('[email] Échec du traitement de la boîte d’envoi :', err instanceof Error ? err.message : err);
+    }
+  };
+  setTimeout(envoi, 8_000);
+  setInterval(envoi, config.email.intervalMs);
+  console.log(`[email] Boîte d'envoi active (SMTP ${smtpConfigure() ? 'configuré' : 'non configuré : aucun envoi réel'}).`);
 }
 
 app.listen(config.port, () => {

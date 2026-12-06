@@ -89,7 +89,22 @@ export interface Province {
   couleur?: string | null;
 }
 
+// Boîte d'envoi des e-mails (lot F) — Administrateur seul.
+export type StatutEmail = 'en_attente' | 'envoye' | 'non_envoye' | 'echec' | 'annule';
+export interface EmailSortant {
+  id: string; adresse: string; destinataire: string | null; sujet: string; message: string; lien: string | null;
+  statut: StatutEmail; tentatives: number; erreur: string | null; cree_le: string; traite_le: string | null;
+}
+export interface BoiteEnvoi {
+  emails: EmailSortant[];
+  compteurs: Partial<Record<StatutEmail, number>>;
+  smtp: { configure: boolean; expediteur: string | null };
+}
+
 export const adminApi = {
+  emails: (statut?: StatutEmail) =>
+    api.get<BoiteEnvoi>('/admin/emails', { params: statut ? { statut } : {} }).then((r) => r.data),
+  renvoyerEmail: (id: string) => api.post(`/admin/emails/${id}/renvoyer`).then((r) => r.data),
   stats: () => api.get<{ stats: AdminStats }>('/admin/stats').then((r) => r.data.stats),
   alertes: () => api.get<{ alertes: Alerte[]; count: number }>('/admin/alertes').then((r) => r.data.alertes),
   audit: (limit = 50) =>

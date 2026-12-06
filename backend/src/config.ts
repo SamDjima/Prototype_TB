@@ -29,4 +29,18 @@ export const config = {
     // Exécuter un scan peu après le démarrage de l'API.
     runAuDemarrage: (process.env.NOTIF_RUN_ON_BOOT ?? 'true') !== 'false',
   },
+  // E-mails (lot F) : sans SMTP_HOST, aucun envoi réel ; les e-mails restent dans la boîte
+  // d'envoi (Administration). Les identifiants SMTP ne vont JAMAIS dans le code : .env seulement.
+  email: {
+    smtpHost: process.env.SMTP_HOST?.trim() || null,
+    smtpPort: Number(process.env.SMTP_PORT ?? 587),
+    smtpSecure: (process.env.SMTP_SECURE ?? 'false') === 'true',   // true pour le port 465
+    smtpUser: process.env.SMTP_USER?.trim() || null,
+    smtpPass: process.env.SMTP_PASS ?? null,
+    expediteur: process.env.SMTP_FROM?.trim() || 'AND — Registre climat <no-reply@localhost>',
+    // Adresse publique de la plateforme, pour les liens des e-mails.
+    appUrl: (process.env.APP_URL?.trim() || 'http://localhost:4000').replace(/\/+$/, ''),
+    // Périodicité de traitement de la boîte d'envoi (défaut : 1 min).
+    intervalMs: Number(process.env.EMAIL_INTERVAL_MS ?? 60 * 1000),
+  },
 };
