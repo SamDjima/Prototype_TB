@@ -29,6 +29,7 @@ Il n'y a **pas de `package.json` racine** — traiter `backend/` et `frontend/` 
 - `npm run dev` — serveur Vite, http://localhost:5173 (**doit rester sur 5173** : c'est l'origine CORS autorisée par l'API)
 - `npm run build` — `tsc -b && vite build`
 - `npm run lint` — ESLint (flat config, `typescript-eslint`)
+- `npm run i18n:verifier` — liste les textes de l'interface passés à `t()` sans traduction anglaise (lot D)
 
 ### Tests
 **Aucun test runner automatisé n'est câblé** dans l'un ou l'autre des paquets. La vérification se fait manuellement, en pilotant l'application avec Playwright (navigateurs en cache sous `~/AppData/Local/ms-playwright`). Les deux serveurs doivent tourner.
@@ -83,6 +84,8 @@ La boucle de `index.ts` (1×/jour par défaut, `NOTIF_INTERVAL_MS` ; au démarra
 
 ### 3.4 Frontend
 SPA React 19. `App.tsx` définit toutes les routes ; chaque route protégée est enveloppée dans `<ProtectedRoute permission=...>`. `auth/AuthContext` détient l'utilisateur connecté et expose `can(permission)`. `components/Layout.tsx` affiche la barre latérale (dont `NotificationBell`) et **grise (plutôt que masque) les entrées de navigation pour lesquelles l'utilisateur n'a pas la permission**. La file **« À traiter »** (`components/Taches.tsx`, contexte `tachesContexte.ts`) est ouverte depuis la barre latérale ou l'accueil : panneau latéral dont chaque point se déplie sur les dossiers concernés. Icônes vectorielles maison (`components/Icones.tsx`, pas d'emoji dans l'interface) ; styles du gabarit, de l'accueil et de la connexion dans `src/styles/`. **Thème commun** : `styles/theme.ts` (jetons `C` et fragments `ui` : cartes, tableaux, champs, boutons-pilules, onglets, bandeaux) — chaque page compose son objet `S` à partir de `ui` plutôt que de redéfinir couleurs et rayons. Chaque page s'ouvre par `<EnTetePage>` (bandeau sombre dégradé : pictogramme, titre, actions, lien de retour) dans un conteneur `.page`. Sans `dashboard:read` (Consultation), l'accueil redirige vers `/registre`.
+
+**Interface bilingue FR / EN** (lot D, `src/i18n/`) : tout texte visible passe par `t('texte français', { variables })` ; le français est la clé, `i18n/en.ts` porte la traduction (absente → le français s'affiche). Les **données** (noms, secteurs, provinces, commentaires) ne sont pas traduites ; les **codes système** stockés en français (statuts, types d'action, catégories) sont traduits à l'affichage seulement (`t(valeur)`), jamais dans ce qui est envoyé à l'API. Messages du serveur traduits dans l'intercepteur axios ; notifications traduites à l'affichage (`i18n/notifications.ts`, modèles à aligner sur le backend). La lettre NNO reste en français (`tFr`). **Tout nouveau texte d'interface doit passer par `t()` et être ajouté à `en.ts`** ; `npm run i18n:verifier` le contrôle.
 
 Les pages sous `src/pages/` (Dashboard, Registre, FicheProjet, DeclarerProjet, Suivi, SuiviDetail, Entites, Admin, Login) dialoguent avec l'API via de fins clients axios dans `src/api/`. Le tableau de bord est un composant adaptatif unique réagissant à une barre de filtres (dont le **semestre** : valeurs figées des instantanés pour un semestre clos) ; les graphiques utilisent `react-chartjs-2`.
 

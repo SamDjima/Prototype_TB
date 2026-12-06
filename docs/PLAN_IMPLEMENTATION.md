@@ -65,7 +65,7 @@
 | **A** | Lot 1 de la Feuille de route BIS (L1, L2 sans e-mail, L5, L9, L10, L15) | terminé — validé le 04/12/2026 |
 | **B** | Cofinancement et multi-provinces (L6) ; devise d'affichage (L11) retirée le 05/12/2026 | terminé ; ajustements du 05/12/2026 en attente de validation |
 | **C** | Circuit de demande de NNO et liste paramétrable des bailleurs à NNO (L7), REDD+ détaillé (L4) | réalisé le 05/12/2026 — en attente de validation MOA |
-| D | Interface FR / EN | à faire |
+| **D** | Interface FR / EN | réalisé le 06/12/2026 — en attente de validation MOA (§10) |
 | E | Import Excel (L8), bilan semestriel PDF (L13) | à faire |
 | F | E-mail (L2), délais et escalade (L14) | à faire |
 
@@ -227,4 +227,35 @@ Décision MOA : « AND » et « GCF » partout, y compris dans les noms techniqu
 Seul le nom du dossier du dépôt (`agadev-dashboard`) est inchangé : il est utilisé par le poste
 de travail et le déploiement (`/var/www/tb`). Publication sur l'environnement de test : la base
 Docker existante (`agadev`) devra être recréée en `and_registre` (réinitialisation prévue).
+
+## 10. Lot D — interface FR / EN (6 décembre 2026)
+
+Décision du 04/12/2026 : dictionnaire interne, sans dépendance ; les données restent dans leur
+langue de saisie.
+
+| Élément | Choix |
+| --- | --- |
+| Socle | `frontend/src/i18n/index.ts` : `t('texte français', { variables })`. Le français est la langue source et la clé ; en anglais, `t()` cherche dans `i18n/en.ts` et, à défaut, affiche le français (jamais de clé brute). |
+| Changement de langue | Sélecteur FR / EN sur le portail de connexion et dans la barre latérale (bouton unique quand elle est repliée). Choix mémorisé dans le navigateur (`and_langue`), attribut `lang` du document mis à jour. Le changement **recharge la page** : les libellés définis au niveau des modules sont recalculés sans état global réactif. |
+| Données non traduites | Noms de projets, entités, secteurs, provinces, bailleurs, programmes, commentaires, motifs, journal d'audit (actions). |
+| Codes système traduits à l'affichage | Statuts du registre et des projets, types d'action, pipeline, catégories d'entité, qualités, étapes, éléments REDD+ (référentiel fixe) : la valeur stockée reste en français, seul l'affichage passe par `t(valeur)`. Les valeurs envoyées à l'API ne changent pas. |
+| Messages du serveur | Traduits en un point unique, l'intercepteur axios (`api/client.ts`) ; un message non répertorié (avec données variables) s'affiche en français. |
+| Notifications | Enregistrées en français (trace de ce qui a été notifié, jamais modifiée) ; traduites à l'affichage : titre « Libellé — CODE » par le dictionnaire, message par une table de modèles (`i18n/notifications.ts`, à tenir alignée sur `backend/src/notifications.ts` et les routes). |
+| Nombres et dates | Séparateurs selon la langue (`locale()` : fr-FR / en-GB) ; dates au format JJ/MM/AAAA dans les deux langues ; montants toujours en USD. |
+| Lettre de non-objection | Document officiel : **toujours en français**, quelle que soit la langue de l'interface (`tFr`). |
+| Terminologie anglaise | « NNO » conservé comme sigle (*no-objection letter (NNO)*) pour rester cohérent avec les codes affichés ; « AND » reste le nom de l'Autorité ; « semestre » → *half-year* (S1/S2 → H1/H2). |
+| Contrôle | `npm run i18n:verifier` (frontend) : liste les textes passés à `t()` sans traduction anglaise ; code de sortie 1 s'il en manque. |
+
+Recette du 06/12/2026 :
+
+| Contrôle | Résultat |
+| --- | --- |
+| Conversion des textes de l'interface (809 textes, 24 fichiers) et dictionnaire (≈ 970 entrées, dont messages du serveur et codes système) | ✅ `i18n:verifier` : toutes traduites |
+| Écrans en anglais (portail, accueil, registre, fiche, déclaration, mises à jour, NNO, entités, administration, panneaux À traiter et Notifications) — DSO, déclarant, validateur | ✅ sans erreur JavaScript |
+| Non-régression en français (mêmes écrans) | ✅ libellés et formats inchangés |
+| `npm run build` (frontend) ; `npm run lint` | ✅ (lint : 7 erreurs préexistantes) |
+
+Limites connues : les messages du serveur contenant une donnée variable (ex. « Soumission
+impossible : le projet est « … » ») restent en français ; les champs de date natifs suivent la
+langue du navigateur ; le manuel utilisateur reste en français.
 
