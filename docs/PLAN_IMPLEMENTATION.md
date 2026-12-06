@@ -65,9 +65,9 @@
 | **A** | Lot 1 de la Feuille de route BIS (L1, L2 sans e-mail, L5, L9, L10, L15) | terminé — validé le 04/12/2026 |
 | **B** | Cofinancement et multi-provinces (L6) ; devise d'affichage (L11) retirée le 05/12/2026 | terminé ; ajustements du 05/12/2026 en attente de validation |
 | **C** | Circuit de demande de NNO et liste paramétrable des bailleurs à NNO (L7), REDD+ détaillé (L4) | réalisé le 05/12/2026 — en attente de validation MOA |
-| **D** | Interface FR / EN | réalisé le 06/12/2026 — en attente de validation MOA (§10) |
-| E | Import Excel (L8), bilan semestriel PDF (L13) | à faire |
-| F | E-mail (L2), délais et escalade (L14) | à faire |
+| **D** | Interface FR / EN | validé le 06/12/2026 (§10) |
+| **E** | Import Excel (L8), bilan semestriel PDF (L13) | validé le 06/12/2026 (§11) |
+| **F** | E-mail (L2), délais et escalade (L14), QR code de vérification des lettres NNO | réalisé le 06/12/2026 — en attente de validation MOA (§12) |
 
 ### Lot A — étapes (un commit par étape, §12 de la Feuille de route BIS)
 
@@ -331,3 +331,30 @@ Recette (06/12/2026) :
 | Bilan par l'API : DG global et par entité ; déclarant et validateur limités à leur entité (paramètre ignoré) ; bailleur 403 ; somme des bilans par entité = bilan global ; exports (membre : son entité ; DG : entité choisie ; bailleur 403) | ✅ 10/10 |
 | Écrans : formulaire de dépôt (bouton inactif tant qu'il est incomplet, absent si une demande est en cours), origines affichées, validation ; sélecteur d'entité du DG ; bilan titré à l'entité pour le déclarant ; validateur en anglais ; pas de bilan pour le bailleur | ✅ 20/20, sans erreur JavaScript |
 | Non-régression : circuit NNO/DG (API et écrans), parcours de bout en bout, import ; `i18n:verifier` ; `npm run build` ; `npm run lint` | ✅ (lint : 7 erreurs préexistantes) |
+
+## 12. Lot F — e-mails, délais et escalade, QR code des lettres NNO (6 décembre 2026)
+
+Décisions MOA du 06/12/2026 :
+
+| Sujet | Décision | Réalisation |
+| --- | --- | --- |
+| QR code sur la lettre de NNO (modernité, vérification de l'authenticité) | Page de vérification **publique** par lien non devinable ; contenu « essentiel » | `demandes_nno.code_verification` (32 hex, 122 bits aléatoires). QR stylisé (modules arrondis, repères d'angle, logo AND, correction H, lien en majuscules pour un QR peu dense) dans un encart « Authenticité vérifiable ». `/verifier/:code` bilingue : authentique ou non, statut (en vigueur, révoquée, signée en cours d'intégration, refusée, non encore signée), n°, date de signature, signataire, projet, entité ; ni montant, ni pièce, ni PDF. 30 vérifications/min/adresse ; `trust proxy` limité aux proxys locaux et privés. Code transmis au DSO, à l'Admin et au DG seulement. |
+| E-mails (L2) | Seulement les **actions attendues** et les **retards / escalades** | Déclencheur SQL → `emails_sortants` ; `src/courriel.ts` (nodemailer 10) toutes les minutes ; 3 tentatives puis échec ; e-mail annulé si le dossier est traité avant l'envoi. Texte + HTML en français, lien `APP_URL`. |
+| SMTP en test | **Pas d'envoi réel** ; boîte d'envoi consultable par l'Admin ; SMTP activable plus tard via `.env` | Administration → Boîte d'envoi (`admin:system`) : état SMTP, filtres, détail, renvoi journalisé. Variables `SMTP_*`, `APP_URL`, `EMAIL_INTERVAL_MS`. |
+| Délais et escalade (L14) | Relance à l'échéance puis **escalade** après un second délai : entité → DSO, DSO → DG ; 15 j / 15 j | Paramètres `delai_validation_entite_jours` (15), `delai_validation_dso_jours` (15), `delai_escalade_jours` (7). `RETARD` à qui doit agir, `ESCALADE` au niveau supérieur ; instruction NNO en retard → DG. Alertes retirées dès que le dossier avance, recalculées dès qu'un délai change. |
+
+Aussi : `npm audit fix` du frontend (22 alertes, dont axios, react-router, vite → 0). Backend : 6 alertes modérées `glob` (via exceljs) toujours acceptées.
+
+Recette (06/12/2026) :
+
+| Contrôle | Résultat |
+| --- | --- |
+| QR : code réservé au DSO, à l'Admin et au DG (pas à l'entité), codes distincts ; vérification publique (valide, non signée, refusée, révoquée après invalidation, code inconnu ou mal formé) ; ni montant, ni pièce ; lettre avec QR ; page publique FR/EN | ✅ 18/18 |
+| QR **réellement décodé** (jsQR) depuis la lettre à l'écran (113 px, ×2, ×3) ; l'URL décodée ouvre « Lettre authentique et en vigueur » | ✅ |
+| Boîte d'envoi : Admin seul (DSO, DG 403) ; sans SMTP aucun e-mail en attente ; pas d'e-mail pour les décisions ni les dormants ; e-mails d'action, de retard et d'escalade ; renvoi | ✅ |
+| Envoi réel vers un SMTP de capture local : 33 e-mails envoyés = 33 reçus, expéditeur, sujet `[AND]`, HTML, lien ; SMTP coupé : échec après 3 tentatives, erreur enregistrée, renvoi possible | ✅ |
+| Délais : relances au bon destinataire, escalades au bon niveau ; délai d'escalade 180 j → seules restent les escalades des dossiers en attente depuis plus de 195 j ; retour à 7 j → recréées ; délai entité 180 j → relances retirées ; valeur hors bornes 400 | ✅ |
+| Écrans : boîte d'envoi (bandeau SMTP, détail), paramètres de délai, onglet absent pour le DSO, escalade dans la cloche du DG, en anglais | ✅ sans erreur JavaScript |
+| Non-régression : circuit NNO/DG (API, écrans), dépôt direct et bilan par entité, parcours complet, import ; `i18n:verifier` ; `npm run build` ; `npm run lint` | ✅ (lint : 7 erreurs préexistantes) |
+
+À la publication sur le VPS de test : renseigner `APP_URL=https://tb.eclat-laverie.com` dans le `.env` du serveur, laisser `SMTP_HOST` vide (pas d'envoi réel).

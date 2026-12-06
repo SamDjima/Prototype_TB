@@ -84,7 +84,7 @@ npm run dev                 # SPA sur http://localhost:5173 (origine CORS autori
 Variante sans Vite : `npm run build` dans `frontend/`, puis l'API sert `frontend/dist` sur
 http://localhost:4000.
 
-## Les 22 tables
+## Les 23 tables
 
 **Référentiels** : `secteurs` · `bailleurs` · `localisation` (9 provinces) · `programmes` ·
 `partenaires_execution`
@@ -96,8 +96,10 @@ http://localhost:4000.
 principal) · `projet_localisations` (provinces et part en %, total 100 %)
 **NNO et REDD+ (lot C)** : `demandes_nno` (une demande ouverte par projet) ·
 `demandes_nno_evenements` (historique du circuit) · `redd_elements` (4 éléments) ·
-`redd_paiements` (paiements basés sur les résultats) · `parametres` (délai d'instruction NNO)
-**Transverses** : `historique` (audit) · `notifications` · `correspondances_codes`
+`redd_paiements` (paiements basés sur les résultats) · `parametres` (délais NNO, de validation et
+d'escalade)
+**Transverses** : `historique` (audit) · `notifications` · `emails_sortants` (boîte d'envoi, lot F) ·
+`correspondances_codes`
 (`code_projet` ↔ code partenaire)
 
 Vues : `v_kpi_global`, `v_kpi_nno`, `v_portefeuille_bailleur`, `v_admin_stats`,
@@ -218,6 +220,12 @@ Chaque mise à jour porte une **date d'effet** ; un projet peut en recevoir **pl
   La fiche indique l'origine de la NNO (circuit, lettre antérieure, reprise).
 - PDF contrôlés (signature `%PDF-`, 10 Mo), jamais servis statiquement : DSO, administrateur, DG
   et membres de l'entité du projet uniquement.
+- **QR code de vérification** (lot F) imprimé sur la lettre : il ouvre la page **publique**
+  `/verifier/<code>` (sans connexion), qui indique si la lettre est authentique et son statut
+  (en vigueur, révoquée, signée en cours d'intégration, refusée, non encore signée), avec le n° de
+  la demande, la date de signature, le signataire, le projet et l'entité — **ni montant, ni pièce,
+  ni PDF**. Code de 32 caractères aléatoires, impossible à deviner ; 30 vérifications par minute
+  et par adresse au plus (`GET /api/verification/nno/:code`).
 
 ### 5. REDD+ (lot C)
 
@@ -330,7 +338,29 @@ d'abord le **rattrapage des arrêtés**, puis le moteur :
 
 Idempotent : contrainte unique `(destinataire_id, cle)`. La cloche 🔔 de la barre latérale ouvre
 le panneau ; un clic mène à la fiche ou à la mise à jour concernée. Déclenchement manuel :
-`POST /api/notifications/run` (`admin:system`). L'envoi par e-mail relève d'un lot ultérieur.
+`POST /api/notifications/run` (`admin:system`).
+
+### Délais et escalade (lot F)
+
+Chaque validation en attente a un **délai cible** : 15 j pour l'entité
+(`delai_validation_entite_jours`), 15 j pour le DSO (`delai_validation_dso_jours`). Au-delà,
+**relance** (`RETARD`) de qui doit agir (validateurs de l'entité, ou DSO). Toujours en attente
+après le **délai d'escalade** (`delai_escalade_jours`, 7 j), **escalade** (`ESCALADE`) au niveau
+supérieur : entité → DSO, DSO → DG ; instruction de NNO en retard → DG. Les alertes disparaissent
+dès que le dossier avance et sont recalculées dès qu'un délai change (Administration → Paramètres).
+
+### E-mails (lot F)
+
+Seules les notifications qui demandent une **action** ou signalent un **retard** partent par
+e-mail (validations, actualisation, NNO, retards, escalades) ; les simples informations restent
+dans la plateforme. Les e-mails passent par une **boîte d'envoi** en base, traitée chaque minute :
+
+- avec un SMTP configuré (`SMTP_HOST`…, dans `.env` uniquement), envoi réel ; 3 tentatives puis
+  « échec » ;
+- sans SMTP (**environnement de test**), rien ne part : les e-mails sont conservés « non envoyé ».
+
+Administration → **Boîte d'envoi** (Administrateur) : état SMTP, filtres, détail, renvoi.
+Un e-mail dont le dossier est traité avant l'envoi est annulé.
 
 ## Variables d'environnement (backend)
 
@@ -342,3 +372,6 @@ le panneau ; un clic mène à la fiche ou à la mise à jour concernée. Déclen
 | `CORS_ORIGIN` | Origine frontend autorisée (défaut `http://localhost:5173`) |
 | `NOTIF_INTERVAL_MS` | Périodicité du planificateur (défaut 24 h) |
 | `NOTIF_RUN_ON_BOOT` | `false` pour désactiver le passage au démarrage |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | Envoi réel des e-mails (lot F) ; sans `SMTP_HOST`, aucun envoi |
+| `APP_URL` | Adresse publique de la plateforme, pour les liens des e-mails |
+| `EMAIL_INTERVAL_MS` | Périodicité de la boîte d'envoi (défaut 1 min) |
