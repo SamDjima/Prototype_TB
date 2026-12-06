@@ -276,3 +276,7 @@ export const LIBELLES_CODES: Record<string, string> = {
 // Libellé français d'un code (ou la valeur telle quelle si ce n'est pas un code connu).
 export const libelleCode = (v: unknown): string | null =>
   v === null || v === undefined ? null : (LIBELLES_CODES[String(v)] ?? String(v));
+
+// Libellé d'un semestre : « S1 2026 » en français, « H1 2026 » en anglais (comme l'interface).
+export const libSemestre = (semestre: number, annee: number, langue: LangueExport): string =>
+  `${langue === 'en' ? 'H' : 'S'}${semestre} ${annee}`;

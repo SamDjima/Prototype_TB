@@ -25,7 +25,7 @@ import { Jauge, tauxDecaissement } from '../components/Jauge';
 import { Icone, type NomIcone } from '../components/Icones';
 import { useTaches } from '../components/tachesContexte';
 import { BoutonExporter } from '../components/BoutonExporter';
-import { formatNombre } from '../lib/format';
+import { formatNombre, libSemestre } from '../lib/format';
 import '../styles/accueil.css';
 import { t, locale } from '../i18n';
 
@@ -44,7 +44,7 @@ const enM = (v: number) => Math.round((v / 1_000_000) * 10) / 10;
 const ordS = (annee: number, semestre: number) => annee * 10 + semestre;
 const AUJOURDHUI = new Date();
 const SEM_COURANT = { annee: AUJOURDHUI.getFullYear(), semestre: AUJOURDHUI.getMonth() < 6 ? 1 : 2 };
-const libS = (annee: number, semestre: number) => `S${semestre} ${annee}`;
+const libS = (annee: number, semestre: number) => libSemestre(semestre, annee);
 const dateArrete = (annee: number, semestre: number) => (semestre === 1 ? `30/06/${annee}` : `31/12/${annee}`);
 
 const PIPELINE_LABEL: Record<string, string> = {
@@ -699,7 +699,7 @@ function variationDecaisse(ctx: Ctx): string | undefined {
 function construireTags(f: Filtres, secteurs: { id: number; nom: string }[]) {
   const tx: { key: keyof Filtres; label: string; reset: unknown }[] = [];
   if (f.annee) tx.push({ key: 'annee', label: String(f.annee), reset: null });
-  if (f.semestre) tx.push({ key: 'semestre', label: `S${f.semestre}`, reset: null });
+  if (f.semestre) tx.push({ key: 'semestre', label: libSemestre(f.semestre), reset: null });
   if (f.secteur) tx.push({ key: 'secteur', label: secteurs.find((s) => s.id === f.secteur)?.nom ?? t('Secteur'), reset: null });
   if (f.bailleur) tx.push({ key: 'bailleur', label: f.bailleur, reset: null });
   if (f.province) tx.push({ key: 'province', label: f.province, reset: null });

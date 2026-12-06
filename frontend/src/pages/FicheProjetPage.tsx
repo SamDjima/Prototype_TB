@@ -15,7 +15,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { WorkflowSteps, StatutBadge, ETAPES_PROJET } from '../components/WorkflowSteps';
 import { Jauge, tauxDecaissement } from '../components/Jauge';
-import { formatMontant, formatNombre, formatDate } from '../lib/format';
+import { formatMontant, formatNombre, formatDate, libSemestre } from '../lib/format';
 import { DateFin } from '../components/DateFin';
 import { EnTetePage } from '../components/EnTetePage';
 import { BoutonExporter } from '../components/BoutonExporter';
@@ -394,7 +394,7 @@ export function FicheProjetPage() {
           <div style={{ height: 240 }}>
             <Line
               data={{
-                labels: [...instantanes].reverse().map((s) => `S${s.semestre} ${s.annee}`),
+                labels: [...instantanes].reverse().map((s) => libSemestre(s.semestre, s.annee)),
                 datasets: [
                   { label: t('Approuvé'), data: [...instantanes].reverse().map((s) => enM(s.montant_approuve)), borderColor: '#0E7490', backgroundColor: '#0E7490', tension: 0.35, borderWidth: 3, pointRadius: 4 },
                   { label: t('Décaissé (cumul)'), data: [...instantanes].reverse().map((s) => enM(s.montant_decaisse)), borderColor: '#34D399', backgroundColor: '#34D399', tension: 0.35, borderWidth: 3, pointRadius: 4 },
@@ -421,7 +421,7 @@ export function FicheProjetPage() {
             {pagMajs.visibles.map((m) => (
               <tr key={m.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/suivi/${m.id}`)}>
                 <td style={S.td}>{formatDate(m.date_effet)}</td>
-                <td style={S.td}>S{m.semestre} {m.annee}</td>
+                <td style={S.td}>{libSemestre(m.semestre, m.annee)}</td>
                 <td style={S.td}>{m.type === 'soumise' ? t('Soumise à validation') : t('Libre')}</td>
                 <td style={S.td}><StatutBadge statut={m.statut} /></td>
                 <td style={S.td}>{m.auteur_nom ?? '—'}</td>
@@ -442,7 +442,7 @@ export function FicheProjetPage() {
             <tbody>
               {instantanes.map((s) => (
                 <tr key={`${s.annee}-${s.semestre}`}>
-                  <td style={S.td}>S{s.semestre} {s.annee}{s.corrige ? ' *' : ''}</td>
+                  <td style={S.td}>{libSemestre(s.semestre, s.annee)}{s.corrige ? ' *' : ''}</td>
                   <td style={S.td}><StatutBadge statut={s.etat} /></td>
                   <td style={S.td}>{s.nb_maj_validees}</td>
                   <td style={S.td}>{formatMontant(s.montant_approuve, true)}</td>

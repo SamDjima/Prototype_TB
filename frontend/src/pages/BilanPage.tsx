@@ -9,7 +9,7 @@ import { EnTetePage } from '../components/EnTetePage';
 import { BoutonExporter } from '../components/BoutonExporter';
 import { StatutBadge } from '../components/WorkflowSteps';
 import { Icone } from '../components/Icones';
-import { formatDate, formatMontant, formatNombre } from '../lib/format';
+import { formatDate, formatMontant, formatNombre, libSemestre } from '../lib/format';
 import { t, locale } from '../i18n';
 import '../styles/bilan.css';
 
@@ -92,7 +92,10 @@ export function BilanPage() {
   }
   if (!bilan) return <div className="page"><div className="bi-carte bi-vide">{t('Chargement…')}</div></div>;
 
-  const { semestre: s, precedent: p } = bilan;
+  const { semestre: s0, precedent: p0 } = bilan;
+  // Libellés de semestre dans la langue de l'interface (S1 / H1).
+  const s = { ...s0, libelle: libSemestre(s0.semestre, s0.annee) };
+  const p = p0 ? { ...p0, libelle: libSemestre(p0.semestre, p0.annee) } : null;
   const comparer = !!p;
   const aSuivre = bilan.projets.filter((x) => x.etat !== 'a_jour');
   const inverse = (i: string) => i === 'Projets à actualiser' || i === 'Projets dormants';
@@ -110,7 +113,7 @@ export function BilanPage() {
               <span>{t('Arrêté')}</span>
               <select value={choix || `${s.annee}-${s.semestre}`} onChange={(e) => setChoix(e.target.value)} aria-label={t('Arrêté semestriel')}>
                 {bilan.disponibles.map((d) => (
-                  <option key={`${d.annee}-${d.semestre}`} value={`${d.annee}-${d.semestre}`}>S{d.semestre} {d.annee}</option>
+                  <option key={`${d.annee}-${d.semestre}`} value={`${d.annee}-${d.semestre}`}>{libSemestre(d.semestre, d.annee)}</option>
                 ))}
               </select>
             </label>

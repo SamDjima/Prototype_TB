@@ -4,7 +4,7 @@
 // Séparateurs selon la langue de l'interface (lot D) : « 57 300 000 » en français,
 // « 57,300,000 » en anglais. Les dates restent au format JJ/MM/AAAA dans les deux langues.
 // =============================================================================
-import { locale, t } from '../i18n';
+import { langueCourante, locale, t } from '../i18n';
 
 // formatMontant(57300000)       → "57 300 000 USD"
 // formatMontant(57300000, true) → "57,3 M USD"
@@ -34,3 +34,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
     t('Ce référentiel est utilisé par des projets actifs. Désactivez-le plutôt que de le supprimer.'),
   workflow_invalid: t("Cette action n'est pas autorisée à ce stade du workflow."),
 };
+
+// Libellé d'un semestre : « S1 2026 » en français, « H1 2026 » en anglais (half-year, lot D).
+export function libSemestre(semestre: number, annee?: number): string {
+  return `${langueCourante() === 'en' ? 'H' : 'S'}${semestre}${annee !== undefined ? ` ${annee}` : ''}`;
+}

@@ -5,6 +5,7 @@ import { suiviApi, type MajListe, type ProjetSuivable } from '../api/suivi';
 import { useAuth } from '../auth/AuthContext';
 import { StatutBadge, STATUT_LABELS } from '../components/WorkflowSteps';
 import { FormulaireMaj } from '../components/FormulaireMaj';
+import { libSemestre } from '../lib/format';
 import { EnTetePage } from '../components/EnTetePage';
 import { BoutonExporter } from '../components/BoutonExporter';
 import { decrireFiltres } from '../api/exports';
@@ -155,7 +156,7 @@ export function SuiviPage() {
                     <div style={{ fontSize: 12.5, color: '#344054', fontWeight: 600, marginTop: 4 }}>{m.projet_nom}</div>
                   </td>
                   <td style={S.td}>{fmtDate(m.date_effet)}</td>
-                  <td style={S.td}>S{m.semestre} {m.annee}</td>
+                  <td style={S.td}>{libSemestre(m.semestre, m.annee)}</td>
                   <td style={S.td}>{m.type === 'soumise' ? t('Soumise à validation') : t('Libre')}{m.a_mrv ? t(' · MRV') : ''}</td>
                   <td style={S.td}>
                     <StatutBadge statut={m.statut} />

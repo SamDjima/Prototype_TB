@@ -15,7 +15,7 @@ import { suiviApi } from '../api/suivi';
 import { nnoApi } from '../api/nno';
 import { adminApi } from '../api/admin';
 import { estEnRetard } from '../lib/dateFin';
-import { formatDate } from '../lib/format';
+import { formatDate, libSemestre } from '../lib/format';
 import { Icone } from './Icones';
 import { CtxTachesContexte as Ctx, type CtxTaches, type ElementTache, type Tache, type Ton } from './tachesContexte';
 import { t } from '../i18n';
@@ -72,7 +72,7 @@ export function TachesProvider({ children }: { children: ReactNode }) {
       elements: rejetes.map((p) => ({ ...versProjet(p, p.motif_rejet ?? undefined), lien: `/declarer?projet=${p.id}` })),
     });
     const versMaj = (m: (typeof majs)[number]): ElementTache =>
-      ({ id: m.id, code: m.code_projet, nom: m.projet_nom, lien: `/suivi/${m.id}`, meta: `S${m.semestre} ${m.annee}${m.auteur_nom ? ` · ${m.auteur_nom}` : ''}` });
+      ({ id: m.id, code: m.code_projet, nom: m.projet_nom, lien: `/suivi/${m.id}`, meta: `${libSemestre(m.semestre, m.annee)}${m.auteur_nom ? ` · ${m.auteur_nom}` : ''}` });
     const majATraiter = majs.filter((x) => x.statut !== 'rejetee');
     if (majATraiter.length) tx.push({
       cle: 'maj', ton: 'attention', icone: 'maj', nombre: majATraiter.length, lien: '/suivi', action: t('Ouvrir les mises à jour'),

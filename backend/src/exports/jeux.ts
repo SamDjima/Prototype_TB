@@ -13,7 +13,7 @@ import { perimetreProjets } from '../acces.js';
 import { hasPermission } from '../rbac.js';
 import { calculerBilan } from '../bilan.js';
 import type { Colonne, Feuille } from './classeur.js';
-import { libelleCode, tr, type LangueExport } from './libelles.js';
+import { libelleCode, libSemestre, tr, type LangueExport } from './libelles.js';
 
 export interface DemandeExport {
   ids?: string[];
@@ -413,7 +413,7 @@ async function jeuProjet(c: Ctx): Promise<JeuExport | null> {
   }));
 
   const majs = await c.db.query(
-    `SELECT to_char(m.date_effet, 'YYYY-MM-DD') AS date_effet, 'S' || m.semestre || ' ' || m.annee AS semestre,
+    `SELECT to_char(m.date_effet, 'YYYY-MM-DD') AS date_effet, m.semestre AS sem, m.annee AS an,
             m.type, m.statut, ua.prenom || ' ' || ua.nom AS auteur,
             to_char(m.date_soumission, 'YYYY-MM-DD') AS date_soumission,
             to_char(m.date_validation_dso, 'YYYY-MM-DD') AS date_validation_dso, m.motif_rejet
@@ -423,7 +423,7 @@ async function jeuProjet(c: Ctx): Promise<JeuExport | null> {
     [id, c.user.id],
   );
   const inst = await c.db.query(
-    `SELECT annee, 'S' || semestre || ' ' || annee AS semestre, to_char(date_arrete, 'YYYY-MM-DD') AS date_arrete,
+    `SELECT annee, semestre AS sem, annee AS an, to_char(date_arrete, 'YYYY-MM-DD') AS date_arrete,
             statut_projet, pipeline, montant_engage::float8 AS montant_engage,
             montant_approuve::float8 AS montant_approuve, montant_decaisse::float8 AS montant_decaisse,
             avancement_pct::float8 AS avancement_pct, nb_maj_validees, etat,
@@ -445,7 +445,7 @@ async function jeuProjet(c: Ctx): Promise<JeuExport | null> {
       },
       await financements(c, [id]),
       await provinces(c, [id]),
-      { nom: 'Mises à jour', colonnes: COLONNES_MAJ.slice(3), lignes: avecLibellesMaj(majs.rows) },
+      { nom: 'Mises à jour', colonnes: COLONNES_MAJ.slice(3), lignes: avecLibellesMaj(majs.rows, c.L) },
       {
         nom: 'Instantanés',
         colonnes: [
@@ -462,7 +462,7 @@ async function jeuProjet(c: Ctx): Promise<JeuExport | null> {
           { cle: 'corrige_le', libelle: 'Corrigé le', type: 'date' },
           { cle: 'motif_correction', libelle: 'Motif de correction', largeur: 40 },
         ],
-        lignes: avecLibelles(inst.rows, ['pipeline', 'etat']),
+        lignes: avecLibelles(avecSemestre(inst.rows, c.L), ['pipeline', 'etat']),
       },
     ],
   };
@@ -483,8 +483,12 @@ const COLONNES_MAJ: Colonne[] = [
   { cle: 'motif_rejet', libelle: 'Motif de rejet', largeur: 40 },
 ];
 
-const avecLibellesMaj = (lignes: Ligne[]): Ligne[] =>
-  avecLibelles(lignes, ['statut']).map((l) => ({
+// Colonne « semestre » calculée à partir de sem / an dans la langue de l'export.
+const avecSemestre = (lignes: Ligne[], L: LangueExport): Ligne[] =>
+  lignes.map((l) => ({ ...l, semestre: libSemestre(Number(l.sem), Number(l.an), L) }));
+
+const avecLibellesMaj = (lignes: Ligne[], L: LangueExport): Ligne[] =>
+  avecLibelles(avecSemestre(lignes, L), ['statut']).map((l) => ({
     ...l,
     type: l.type === 'soumise' ? 'Soumise à validation' : l.type === 'libre' ? 'Libre' : null,
   }));
@@ -497,7 +501,7 @@ async function jeuMisesAJour(c: Ctx): Promise<JeuExport> {
   where.push(filtreIds('m.id', c.d.ids, params));
   const { rows } = await c.db.query(
     `SELECT p.code_projet, p.nom AS projet_nom, i.nom AS entite,
-            to_char(m.date_effet, 'YYYY-MM-DD') AS date_effet, 'S' || m.semestre || ' ' || m.annee AS semestre,
+            to_char(m.date_effet, 'YYYY-MM-DD') AS date_effet, m.semestre AS sem, m.annee AS an,
             m.type, m.statut, ua.prenom || ' ' || ua.nom AS auteur,
             to_char(m.date_soumission, 'YYYY-MM-DD') AS date_soumission,
             to_char(m.date_validation_dso, 'YYYY-MM-DD') AS date_validation_dso, m.motif_rejet
@@ -509,7 +513,7 @@ async function jeuMisesAJour(c: Ctx): Promise<JeuExport> {
       ORDER BY m.date_effet DESC, m.cree_le DESC`,
     params,
   );
-  return { titre: 'Mises à jour des projets', feuilles: [{ nom: 'Mises à jour', colonnes: COLONNES_MAJ, lignes: avecLibellesMaj(rows) }] };
+  return { titre: 'Mises à jour des projets', feuilles: [{ nom: 'Mises à jour', colonnes: COLONNES_MAJ, lignes: avecLibellesMaj(rows, c.L) }] };
 }
 
 // --- Entités -------------------------------------------------------------------------
@@ -651,7 +655,8 @@ async function jeuBilan(c: Ctx): Promise<JeuExport | null> {
   const { annee, semestre } = c.d;
   const b = await calculerBilan(c.db, annee && semestre ? { annee, semestre: semestre as 1 | 2 } : null);
   if (!b) return null;
-  const comp = b.precedent ? ` / ${b.precedent.libelle}` : ''; // « S1 2026 / S2 2025 », comme à l'écran
+  const lib = (x: { semestre: number; annee: number }) => libSemestre(x.semestre, x.annee, c.L);
+  const comp = b.precedent ? ` / ${lib(b.precedent)}` : ''; // « S1 2026 / S2 2025 », comme à l'écran
   const montants: Colonne[] = [
     { cle: 'nb', libelle: 'Nombre de projets', type: 'entier' },
     { cle: 'engage', libelle: 'Montant engagé (USD)', type: 'montant', largeur: 18 },
@@ -683,7 +688,7 @@ async function jeuBilan(c: Ctx): Promise<JeuExport | null> {
   ];
   const lignesProjets = avecLibelles(b.projets as unknown as Ligne[], ['pipeline', 'etat', 'etat_precedent']);
   return {
-    titre: `${tr('Bilan semestriel', c.L)} — ${b.semestre.libelle}${comp}`,
+    titre: `${tr('Bilan semestriel', c.L)} — ${lib(b.semestre)}${comp}`,
     feuilles: [
       {
         nom: 'Synthèse',

@@ -10,6 +10,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { ETAPES_MAJ, StatutBadge, STATUT_LABELS, WorkflowSteps } from '../components/WorkflowSteps';
 import { FormulaireMaj } from '../components/FormulaireMaj';
+import { libSemestre } from '../lib/format';
 import { EnTetePage } from '../components/EnTetePage';
 import { Icone } from '../components/Icones';
 import { PASTILLE_LIBRE, PASTILLE_VALIDATION, S, fmtDate, fmtNombre } from '../components/stylesSuivi';
@@ -154,7 +155,7 @@ export function SuiviDetailPage() {
       <EnTetePage icone="maj" retour={{ vers: '/suivi', libelle: t('Mises à jour') }}
         surtitre={`${maj.code_projet} · ${maj.institution_nom ?? ''}`} titre={maj.projet_nom}
         sous={<>
-          <span>{t('Mise à jour du')} {fmtDate(maj.date_effet)} · S{maj.semestre} {maj.annee}</span>
+          <span>{t('Mise à jour du')} {fmtDate(maj.date_effet)} · {libSemestre(maj.semestre, maj.annee)}</span>
           {maj.type === 'soumise'
             ? <span style={PASTILLE_VALIDATION}>{t('Soumise à validation')}</span>
             : <span style={PASTILLE_LIBRE}>{t('Champs libres')}</span>}
