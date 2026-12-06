@@ -223,8 +223,12 @@ projetsRouter.get('/:id', authenticate, requirePermission('registre:read'), asyn
   const membre = acteur ? estMembreEntite(acteur, rows[0].institution_id as string) : false;
   const projet = masquerNnoInterne(rows[0] as Record<string, unknown>, user.role, membre);
   // Bailleur et Consultation ne voient que le registre : pas d'historique interne du circuit.
+  // Les coordonnées du déclarant restent visibles du Bailleur (interlocuteur du projet financé),
+  // mais pas de la Consultation (observateurs, lecture publique).
   if (!hasPermission(user.role, 'registre:read:all') && !membre) {
-    for (const k of ['motif_rejet', 'rejete_par', 'rejete_nom', 'date_rejet', 'cree_par', 'auteur_nom', 'auteur_email', 'auteur_tel', 'auteur_fonction']) delete projet[k];
+    const masques = ['motif_rejet', 'rejete_par', 'rejete_nom', 'date_rejet', 'cree_par'];
+    if (user.role !== 'bailleur') masques.push('auteur_nom', 'auteur_email', 'auteur_tel', 'auteur_fonction');
+    for (const k of masques) delete projet[k];
   }
   // Mises à jour du projet : les profils sans lien avec le circuit ne voient que les publiées / validées.
   const voitCircuit = hasPermission(user.role, 'registre:read:all') || membre;

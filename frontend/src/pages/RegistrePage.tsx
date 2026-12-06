@@ -9,6 +9,7 @@ import { formatMontant, formatDate } from '../lib/format';
 import { evaluerDateFin } from '../lib/dateFin';
 import { EnTetePage } from '../components/EnTetePage';
 import { Icone } from '../components/Icones';
+import { LogoEntite } from '../components/LogoEntite';
 import { C, ui } from '../styles/theme';
 
 type Entite = DonneesReference['institutions'][number];
@@ -353,7 +354,11 @@ function RegistreEntites({ entites }: { entites: Entite[] }) {
         <tbody>
           {filtres.map((e) => (
             <tr key={e.id}>
-              <td style={{ ...S.td, fontWeight: 600 }}>{e.nom}</td>
+              <td style={{ ...S.td, fontWeight: 600 }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
+                  <LogoEntite nom={e.nom} logoUrl={e.logo_url} /> {e.nom}
+                </span>
+              </td>
               <td style={S.td}>{e.categorie ?? '—'}</td>
               <td style={S.td}>{e.type ?? '—'}</td>
               <td style={S.td}><OuiNon on={e.statut_membre_and} /></td>

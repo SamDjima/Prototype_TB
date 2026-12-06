@@ -82,6 +82,7 @@ export interface DonneesReference {
     type: string;
     categorie: string | null;
     ministere_tutelle: string | null;
+    logo_url?: string | null;
     statut_membre_and: boolean;
     statut_accreditee: boolean;
   }[];

@@ -80,10 +80,12 @@ interface RoleDefinition {
 
 // Socles communs.
 const LECTURE_GLOBALE: Permission[] = [
-  'dashboard:read', 'registre:read', 'registre:read:all', 'registre:export', 'bilan:read',
+  'dashboard:read', 'registre:read', 'registre:read:all', 'bilan:read',
 ];
+// Exports (CSV / Excel / PDF) : réservés au DG et au DSO pour le moment (décision MOA, déc. 2026).
+// Les autres profils (Admin, membres d'entité, Bailleur) pourront être rouverts plus tard.
 const MEMBRE_ENTITE: Permission[] = [
-  'dashboard:read', 'registre:read', 'registre:read:own', 'registre:export', 'bilan:read',
+  'dashboard:read', 'registre:read', 'registre:read:own', 'bilan:read',
   'entite:edit:own', 'admin:entites',
   'projet:create', 'projet:edit:dates', 'suivi:create', 'nno:request',
 ];
@@ -106,14 +108,14 @@ export const RBAC: Record<Role, RoleDefinition> = {
     libelle: 'DG AND',
     description: 'Direction AND — vue globale, filtres et KPI, bilans semestriels. Lecture seule.',
     badge: 'Lecture',
-    permissions: [...LECTURE_GLOBALE],
+    permissions: [...LECTURE_GLOBALE, 'registre:export'],
   },
   dso: {
     libelle: 'DSO · AND',
     description: 'NNO, validation nationale obligatoire, intégration au registre. Ne déclare pas de projet.',
     badge: 'Validation',
     permissions: [
-      ...LECTURE_GLOBALE,
+      ...LECTURE_GLOBALE, 'registre:export',
       'entite:create', 'entite:manage', 'entite:validate',
       'projet:validate:nat', 'projet:edit:dates',
       'suivi:validate:dso', 'nno:manage', 'redd:manage',
@@ -136,7 +138,7 @@ export const RBAC: Record<Role, RoleDefinition> = {
     libelle: 'Bailleur',
     description: 'Lecture des projets qu’il finance : registre, KPI, bilans.',
     badge: 'Lecture',
-    permissions: ['dashboard:read', 'registre:read', 'registre:read:bailleur', 'registre:export', 'bilan:read'],
+    permissions: ['dashboard:read', 'registre:read', 'registre:read:bailleur', 'bilan:read'],
   },
   consultation: {
     libelle: 'Consultation',

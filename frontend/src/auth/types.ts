@@ -35,7 +35,7 @@ export type Permission =
   | 'registre:read:own'
   | 'registre:read:bailleur'
   | 'registre:read:public'
-  | 'registre:export'
+  | 'registre:export'          // exports CSV / Excel / PDF — DG et DSO uniquement (rbac.ts)
   | 'bilan:read'
   | 'entite:create'
   | 'entite:manage'

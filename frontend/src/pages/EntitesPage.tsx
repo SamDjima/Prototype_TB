@@ -2,13 +2,13 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   entitesApi,
   CATEGORIES_ENTITE,
-  API_ORIGINE,
   type EntiteListe,
   type NouvelleEntite,
 } from '../api/entites';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { ActionsIcones } from '../components/ActionsIcones';
+import { LogoEntite } from '../components/LogoEntite';
 import { Icone } from '../components/Icones';
 import { C, ui } from '../styles/theme';
 import { projetsApi } from '../api/projets';
@@ -313,7 +313,7 @@ function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos
     <>
       <tr>
         <td style={S.td}>
-          {e.logo_url ? <img src={`${API_ORIGINE}${e.logo_url}`} alt="" style={{ width: 28, height: 28, objectFit: 'contain', borderRadius: 4 }} /> : <span style={{ color: '#ccc' }}>—</span>}
+          <LogoEntite nom={e.nom} logoUrl={e.logo_url} />
         </td>
         <td style={S.td}>
           <div style={{ fontWeight: 600 }}>

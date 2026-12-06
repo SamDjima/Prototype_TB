@@ -141,7 +141,7 @@
   flex: 1; min-width: 0; height: 100vh; overflow-y: auto;
   padding: 22px 28px 0;
 }
-.g-pied { text-align: center; font-size: 11px; color: #98A2B3; padding: 32px 0 18px; }
+.g-pied { text-align: center; font-size: 11.5px; color: #667085; padding: 32px 0 18px; }
 
 @media (max-width: 900px) {
   .g-app { --g-largeur: 78px; }
