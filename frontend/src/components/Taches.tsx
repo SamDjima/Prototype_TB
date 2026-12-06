@@ -67,7 +67,8 @@ export function TachesProvider({ children }: { children: ReactNode }) {
     if (rejetes.length) t.push({
       cle: 'rejetes', ton: 'critique', icone: 'alerte', nombre: rejetes.length, lien: '/registre', action: 'Ouvrir le registre',
       titre: 'Projets rejetés à corriger', sousTitre: 'Motif de rejet transmis par le validateur',
-      elements: rejetes.map((p) => versProjet(p, p.motif_rejet ?? undefined)),
+      // Un projet rejeté s'ouvre directement dans le formulaire de correction.
+      elements: rejetes.map((p) => ({ ...versProjet(p, p.motif_rejet ?? undefined), lien: `/declarer?projet=${p.id}` })),
     });
     const versMaj = (m: (typeof majs)[number]): ElementTache =>
       ({ id: m.id, code: m.code_projet, nom: m.projet_nom, lien: `/suivi/${m.id}`, meta: `S${m.semestre} ${m.annee}${m.auteur_nom ? ` · ${m.auteur_nom}` : ''}` });

@@ -174,7 +174,9 @@ export function FicheProjetPage() {
   const peutSuppr = can('projet:delete');
   const peutEditerDates = can('projet:edit:dates') && (membre || can('registre:read:all'));
   const peutMaj = membre && can('suivi:create') && projet.statut_registre === 'Actif';
-  const aDesActions = actions.length > 0 || peutSuppr;
+  // L'auteur corrige son brouillon non soumis (création ou retour après rejet) avant de le soumettre.
+  const peutModifierBrouillon = estAuteur && can('projet:create') && projet.statut_registre === 'Brouillon' && !projet.soumis;
+  const aDesActions = actions.length > 0 || peutSuppr || peutModifierBrouillon;
   const libelleRegistre = projet.statut_registre === 'Brouillon' && projet.soumis ? "Soumis à l'entité" : undefined;
 
   const aCircuit = !!(projet.auteur_nom || projet.valide_entite_nom || projet.valide_nat_nom);
@@ -355,7 +357,17 @@ export function FicheProjetPage() {
                 La validation nationale exige une NNO fournie et validée.
               </div>
             )}
+            {peutModifierBrouillon && projet.motif_rejet && (
+              <div style={{ fontSize: 12, color: '#B42318', marginBottom: 8 }}>
+                Corrigez le projet selon le motif de rejet, puis soumettez-le à nouveau.
+              </div>
+            )}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              {peutModifierBrouillon && (
+                <button style={{ ...S.actionBtn, background: '#0A2A2F' }} onClick={() => nav(`/declarer?projet=${projet.id}`)}>
+                  <Icone nom="crayon" taille={14} /> Modifier le projet
+                </button>
+              )}
               {actions.map((act) => (
                 <button key={`${act.action}-${act.label}`} disabled={enCours} onClick={() => agir(act.action)} style={{ ...S.actionBtn, background: act.couleur }}>
                   {act.label}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { projetsApi, type DonneesReference, type NouveauProjet } from '../api/projets';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { projetsApi, type DonneesReference, type NouveauProjet, type ProjetDetail } from '../api/projets';
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { formatMontant } from '../lib/format';
@@ -48,10 +48,53 @@ function creerFormulaireNeuf(reference: DonneesReference, u: AuthenticatedUser |
   };
 }
 
+// Pré-remplit le formulaire avec un projet existant (mode modification d'un brouillon).
+function formulaireDepuisProjet(p: ProjetDetail, reference: DonneesReference, u: AuthenticatedUser | null): NouveauProjet {
+  const neuf = creerFormulaireNeuf(reference, u);
+  const t = (v: string | null | undefined) => v ?? '';
+  return {
+    ...neuf,
+    code_projet: p.code_projet,
+    nom: p.nom,
+    description: t(p.description),
+    pipeline: p.pipeline as NouveauProjet['pipeline'],
+    statut_projet: p.statut_projet,
+    type_action: p.type_action ?? neuf.type_action,
+    secteur_id: p.secteur_id,
+    financements: (p.financements ?? []).map((l) => ({
+      bailleur_id: l.bailleur_id, principal: l.principal,
+      montant_engage: Number(l.montant_engage), montant_approuve: Number(l.montant_approuve), montant_decaisse: Number(l.montant_decaisse),
+    })),
+    localisations: {
+      est_national: p.localisations?.est_national ?? false,
+      provinces: (p.localisations?.provinces ?? []).map((x) => ({ localisation_id: x.localisation_id, part_pct: Number(x.part_pct) })),
+    },
+    institution_id: p.institution_id,
+    beneficiaire: t(p.beneficiaire),
+    est_gcf: !!p.est_gcf,
+    est_redd: !!p.est_redd,
+    programme: t(p.programme),
+    code_partenaire: t(p.code_partenaire),
+    partenaire_execution: t(p.partenaire_execution),
+    date_debut: t(p.date_debut),
+    date_fin_prevue: t(p.date_fin_prevue),
+    resultats_attendus: t(p.resultats_attendus),
+    recommandations: t(p.recommandations),
+    sources_biblio: t(p.sources_biblio),
+    referent_nom: t(p.referent_nom),
+    referent_tel: t(p.referent_tel),
+    referent_email: t(p.referent_email),
+  };
+}
+
 export function DeclarerProjetPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const toast = useToast();
+  // Mode modification : /declarer?projet=<id> — brouillon non soumis de l'auteur (dont projet rejeté).
+  const [params] = useSearchParams();
+  const projetId = params.get('projet');
+  const [projetEdite, setProjetEdite] = useState<ProjetDetail | null>(null);
   const [ref, setRef] = useState<DonneesReference | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -63,7 +106,8 @@ export function DeclarerProjetPage() {
   // NNO jointe dès la déclaration (facultative) : si le déclarant la détient déjà.
   const hautRef = useRef<HTMLDivElement>(null);
 
-  const cleBrouillon = user ? `and:brouillon:${user.id}` : null;
+  // Sauvegarde locale réservée à la création (un brouillon serveur est déjà enregistré en base).
+  const cleBrouillon = user && !projetId ? `and:brouillon:${user.id}` : null;
 
   // Nettoyage de l'ancien brouillon global non partitionné
   useEffect(() => {
@@ -74,6 +118,22 @@ export function DeclarerProjetPage() {
 
   // Chargement des données de référence et initialisation d'un formulaire NEUF
   useEffect(() => {
+    if (projetId) {
+      Promise.all([projetsApi.reference(), projetsApi.fiche(projetId)])
+        .then(([r, d]) => {
+          const p = d.projet;
+          const modifiable = p.statut_registre === 'Brouillon' && !p.soumis && p.cree_par === user?.id;
+          if (!modifiable) {
+            setErreur("Ce projet n'est pas modifiable ici : seul son auteur peut modifier un brouillon non soumis (ou renvoyé après rejet). Un projet actif se met à jour depuis « Mises à jour ».");
+            return;
+          }
+          setRef(r);
+          setProjetEdite(p);
+          setForm(formulaireDepuisProjet(p, r, user));
+        })
+        .catch(() => setErreur('Impossible de charger le projet à modifier.'));
+      return;
+    }
     projetsApi
       .reference()
       .then((r) => {
@@ -89,7 +149,7 @@ export function DeclarerProjetPage() {
         }
       })
       .catch(() => setErreur('Impossible de charger les données de référence.'));
-  }, [user, cleBrouillon]);
+  }, [user, cleBrouillon, projetId]);
 
   function restaurerBrouillon() {
     if (!cleBrouillon || !ref) return;
@@ -247,14 +307,54 @@ export function DeclarerProjetPage() {
     }
   }
 
+  // Modification d'un brouillon existant, puis (option) nouvelle soumission au circuit.
+  async function enregistrerModifications(soumettre: boolean) {
+    if (!form || !ref || !projetId) return;
+    setErreur(null);
+    for (let e = 0; e <= 1; e++) {
+      const m = champsManquants(e);
+      if (m.size) { setErreurs(m); setEtape(e); setErreur(controleFinancement(e) ?? 'Champs obligatoires manquants.'); return; }
+    }
+    if (datesIncoherentes()) { setEtape(0); setErreurs(new Set(['date_fin_prevue'])); setErreur('La date de fin prévisionnelle doit être postérieure à la date de début.'); return; }
+    setEnvoi(true);
+    try {
+      const { institution_id: _ignore, ...donnees } = form;
+      void _ignore;
+      await projetsApi.modifierBrouillon(projetId, { ...donnees, financements: versLignesApi(form.financements) });
+      let message = 'Modifications enregistrées (brouillon non soumis).';
+      if (soumettre) {
+        const r = await projetsApi.transition(projetId, 'soumettre');
+        message = r.information ?? 'Projet corrigé et soumis à nouveau à la validation.';
+      }
+      toast.succes(message);
+      setSuccesEtRedirige(projetId, message);
+    } catch (e2) {
+      const err = e2 as { response?: { data?: { error?: string } } };
+      const msg = err.response?.data?.error ?? "Échec de l'enregistrement des modifications.";
+      setErreur(msg);
+      toast.erreur(msg);
+    } finally {
+      setEnvoi(false);
+    }
+  }
+
   function setSuccesEtRedirige(id: string, message: string) {
     setInfo(`${message} Ouverture de la fiche projet…`);
     setTimeout(() => navigate(`/projets/${id}`), 1200);
   }
 
   if (!ref || !form) {
+    if (erreur && projetId) {
+      return (
+        <div className="page">
+          <EnTetePage icone="declarer" surtitre="Modification" titre="Modifier le projet" retour={{ vers: `/projets/${projetId}`, libelle: 'Fiche du projet' }} />
+          <div style={{ ...ui.alerte }}><Icone nom="alerte" taille={16} /> {erreur}</div>
+        </div>
+      );
+    }
     return <div style={{ color: '#667085', padding: '1rem' }}>{erreur ?? 'Chargement du formulaire…'}</div>;
   }
+  const enEdition = !!projetEdite;
 
   // NNO exigée dès qu'un bailleur de la liste « soumis à NNO » figure parmi les bailleurs (principal ou cofinanceur).
   const messageNno = contientBailleurNno(form.financements.map((l) => l.bailleur_id), ref.bailleurs);
@@ -276,14 +376,29 @@ export function DeclarerProjetPage() {
 
   return (
     <div className="page" ref={hautRef}>
-    <EnTetePage icone="declarer" surtitre="Workflow 1 — Déclaration" titre="Déclarer un nouveau projet"
-      sous={<>Le projet est créé au statut <strong>Brouillon</strong> ; sa validation (entité puis DSO) suit dans le registre.</>}
-      actions={(
-        <button type="button" onClick={reinitialiserFormulaire} title="Réinitialiser tous les champs à neuf">
-          <Icone nom="maj" taille={15} /> Nouveau formulaire vierge
-        </button>
-      )} />
+    {enEdition ? (
+      <EnTetePage icone="declarer" surtitre={`Modification · ${projetEdite!.code_projet}`} titre="Modifier le projet"
+        retour={{ vers: `/projets/${projetEdite!.id}`, libelle: 'Fiche du projet' }}
+        sous="Brouillon non soumis : corrigez le projet, puis soumettez-le à nouveau au circuit de validation." />
+    ) : (
+      <EnTetePage icone="declarer" surtitre="Workflow 1 — Déclaration" titre="Déclarer un nouveau projet"
+        sous={<>Le projet est créé au statut <strong>Brouillon</strong> ; sa validation (entité puis DSO) suit dans le registre.</>}
+        actions={(
+          <button type="button" onClick={reinitialiserFormulaire} title="Réinitialiser tous les champs à neuf">
+            <Icone nom="maj" taille={15} /> Nouveau formulaire vierge
+          </button>
+        )} />
+    )}
     <div style={S.card}>
+
+      {enEdition && projetEdite!.motif_rejet && (
+        <div style={{ ...ui.erreur, alignItems: 'flex-start', marginBottom: 18 }}>
+          <Icone nom="alerte" taille={16} />
+          <div>
+            <strong>Projet renvoyé{projetEdite!.rejete_nom ? ` par ${projetEdite!.rejete_nom}` : ''}.</strong> Motif : {projetEdite!.motif_rejet}
+          </div>
+        </div>
+      )}
 
       {brouillonExiste && (
         <div style={{ ...ui.info, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 18 }}>
@@ -486,13 +601,25 @@ export function DeclarerProjetPage() {
 
       {/* Navigation */}
       <div style={S.nav}>
-        <button style={S.brouillonBtn} onClick={enregistrerBrouillon} type="button" title="Sauvegarde locale du formulaire dans ce navigateur">
-          <Icone nom="enregistrer" taille={14} /> Sauvegarde locale
-        </button>
+        {enEdition ? <span /> : (
+          <button style={S.brouillonBtn} onClick={enregistrerBrouillon} type="button" title="Sauvegarde locale du formulaire dans ce navigateur">
+            <Icone nom="enregistrer" taille={14} /> Sauvegarde locale
+          </button>
+        )}
         <div style={{ display: 'flex', gap: 8 }}>
           {etape > 0 && <button style={S.secondaire} onClick={() => allerVers(etape - 1)} type="button"><Icone nom="retour" taille={15} /> Précédent</button>}
           {etape < ETAPES.length - 1 && <button style={S.submit} onClick={() => allerVers(etape + 1)} type="button">Suivant <Icone nom="fleche" taille={15} /></button>}
-          {etape === ETAPES.length - 1 && (
+          {etape === ETAPES.length - 1 && enEdition && (
+            <>
+              <button style={S.secondaire} onClick={() => enregistrerModifications(false)} disabled={envoi} type="button">
+                Enregistrer sans soumettre
+              </button>
+              <button style={S.submit} onClick={() => enregistrerModifications(true)} disabled={envoi} type="button">
+                {envoi ? 'Envoi…' : 'Enregistrer et soumettre'}
+              </button>
+            </>
+          )}
+          {etape === ETAPES.length - 1 && !enEdition && (
             <>
               <button style={S.secondaire} onClick={() => creer(false)} disabled={envoi} type="button">
                 Enregistrer sans soumettre

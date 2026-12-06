@@ -94,7 +94,7 @@ function FSelect({ val, onCh, ph, options, labels }: {
 }
 
 export function RegistrePage() {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const nav = useNavigate();
   const [vue, setVue] = useState<Vue>('projets');
   const [projets, setProjets] = useState<ProjetListe[]>([]);
@@ -111,10 +111,31 @@ export function RegistrePage() {
 
   useEffect(() => charger(), [charger]);
 
-  // Les actions (validation, NNO, suppression) sont désormais sur la fiche projet (Mod 6).
-  // Le crayon ✏️ n'apparaît que si l'utilisateur dispose d'au moins une action.
-  const peutModifier =
-    can('projet:validate:tech') || can('projet:validate:nat') || can('nno:manage') || can('projet:delete');
+  // Crayon par ligne : il mène à l'action réellement disponible pour ce profil sur ce projet.
+  //  - auteur d'un brouillon non soumis (dont un projet rejeté) → formulaire de modification ;
+  //  - membre de l'entité sur un projet actif → mise à jour, soumise au circuit de validation ;
+  //  - validateur de l'entité / DSO avec une décision en attente → actions de la fiche ;
+  //  - administration (NNO, suppression) → actions de la fiche.
+  // Le contrôle réel reste côté serveur.
+  const actionCrayon = (p: ProjetListe): { lien: string; titre: string } | null => {
+    const membre = !!user?.institution_id && p.institution_id === user.institution_id;
+    if (p.statut_registre === 'Brouillon' && !p.soumis && p.cree_par === user?.id && can('projet:create')) {
+      return { lien: `/declarer?projet=${p.id}`, titre: 'Modifier le brouillon' };
+    }
+    if (p.statut_registre === 'Brouillon' && p.soumis && membre && p.cree_par !== user?.id && can('projet:validate:tech')) {
+      return { lien: `/projets/${p.id}?action=1`, titre: 'Valider ou rejeter' };
+    }
+    if (['Validé tech.', 'En attente NNO', 'Validé nat.'].includes(p.statut_registre) && can('projet:validate:nat')) {
+      return { lien: `/projets/${p.id}?action=1`, titre: 'Validation nationale' };
+    }
+    if (p.statut_registre === 'Actif' && membre && can('suivi:create')) {
+      return { lien: `/suivi?nouvelle&projet=${p.id}`, titre: 'Mettre à jour (soumis à validation)' };
+    }
+    if (can('nno:manage') || can('projet:delete')) {
+      return { lien: `/projets/${p.id}?action=1`, titre: 'Actions' };
+    }
+    return null;
+  };
 
   // Options de filtres déduites des données (déjà scopées RBAC côté serveur).
   const opt = (sel: (p: ProjetListe) => string | null | undefined) =>
@@ -279,11 +300,17 @@ export function RegistrePage() {
                   </td>
                   <td style={S.td}><Jauge pct={tauxDecaissement(p.montant_decaisse, p.montant_approuve)} /></td>
                   <td style={{ ...S.td, ...S.stickTdD }}>
-                    <ActionsIcones
-                      onVoir={() => nav(`/projets/${p.id}`)}
-                      onModifier={() => nav(`/projets/${p.id}?action=1`)}
-                      peutModifier={peutModifier}
-                    />
+                    {(() => {
+                      const crayon = actionCrayon(p);
+                      return (
+                        <ActionsIcones
+                          onVoir={() => nav(`/projets/${p.id}`)}
+                          onModifier={crayon ? () => nav(crayon.lien) : undefined}
+                          peutModifier={!!crayon}
+                          titreModifier={crayon?.titre}
+                        />
+                      );
+                    })()}
                   </td>
                 </tr>
             ))}

@@ -95,6 +95,7 @@ export interface ProjetDetail {
   id: string;
   code_projet: string;
   nom: string;
+  secteur_id: number;
   description: string | null;
   pipeline: string;
   statut_projet: string;
@@ -316,6 +317,9 @@ export const projetsApi = {
   reference: () => api.get<DonneesReference>('/reference').then((r) => r.data),
   creer: (p: NouveauProjet) =>
     api.post<{ projet: ProjetListe & { nno_requise: boolean } }>('/projets', p).then((r) => r.data.projet),
+  // Modification d'un brouillon non soumis par son auteur (y compris après un rejet).
+  modifierBrouillon: (id: string, p: Partial<NouveauProjet>) =>
+    api.put<{ projet: { id: string } }>(`/projets/${id}/brouillon`, p).then((r) => r.data.projet),
   // NNO : dépôt par l'entité (jusqu'à validation DSO) ou par le DSO ; PDF jamais public.
   deposerNno: (id: string, file: File) => {
     const fd = new FormData();
