@@ -2,7 +2,7 @@
 
 > Document de reprise : toute session de travail (humaine ou Claude Code) repart d'ici.
 > Référence fonctionnelle : [FEUILLE_DE_ROUTE_BIS.md](FEUILLE_DE_ROUTE_BIS.md).
-> Branche : `feat/feuille-de-route-bis` (créée depuis `main`). Aucune fusion ni poussée sur `main` sans accord.
+> Branche : `feat/feuille-de-route-bis`, **fusionnée dans `main` le 7 décembre 2026** avec l'accord de la MOA. Les évolutions suivantes partent de `main`.
 
 ## 1. Règles
 
@@ -63,11 +63,11 @@
 | Lot | Contenu | État |
 | --- | --- | --- |
 | **A** | Lot 1 de la Feuille de route BIS (L1, L2 sans e-mail, L5, L9, L10, L15) | terminé — validé le 04/12/2026 |
-| **B** | Cofinancement et multi-provinces (L6) ; devise d'affichage (L11) retirée le 05/12/2026 | terminé ; ajustements du 05/12/2026 en attente de validation |
-| **C** | Circuit de demande de NNO et liste paramétrable des bailleurs à NNO (L7), REDD+ détaillé (L4) | réalisé le 05/12/2026 — en attente de validation MOA |
+| **B** | Cofinancement et multi-provinces (L6) ; devise d'affichage (L11) retirée le 05/12/2026 | validé le 05/12/2026 |
+| **C** | Circuit de demande de NNO et liste paramétrable des bailleurs à NNO (L7), REDD+ détaillé (L4) | validé (paiements REDD+ non traités) |
 | **D** | Interface FR / EN | validé le 06/12/2026 (§10) |
 | **E** | Import Excel (L8), bilan semestriel PDF (L13) | validé le 06/12/2026 (§11) |
-| **F** | E-mail (L2), délais et escalade (L14), QR code de vérification des lettres NNO | réalisé le 06/12/2026 — en attente de validation MOA (§12) |
+| **F** | E-mail (L2), délais et escalade (L14), QR code de vérification des lettres NNO | validé le 07/12/2026 (§12) ; publié sur l'environnement de test |
 
 ### Lot A — étapes (un commit par étape, §12 de la Feuille de route BIS)
 
@@ -371,3 +371,11 @@ Avant la fusion sur `main` et la publication sur le VPS de test :
 | --- | --- |
 | `tsc` (aussi avec `--noUnusedLocals`), `npm run lint`, `i18n:verifier`, `npm run build` | ✅ 0 erreur |
 | Non-régression : QR (18/18), circuit NNO/DG, dépôt direct et bilan par entité, lot F (API et écrans), parcours complet, import | ✅ sans erreur JavaScript |
+
+## 14. Documents alignés sur la version du 7 décembre 2026
+
+- `docs/FEUILLE_DE_ROUTE_BIS.md` : révision du 7 décembre (état des lots, circuit NNO avec signature du DG et QR code, délais et escalade, e-mails, exports, import, bilan, matrice des droits, schéma à 23 tables, décisions MOA au §16, points ouverts). Copie et version Word dans le dossier `Livrables` (hors dépôt).
+- Harnais de cadrage : version 1.2 (Word, hors dépôt) ; « Modèle proposé » aligné sur le prototype, décisions marquées « Décidé », points ouverts E13 / E14.
+- Recueil des améliorations (`recueil/index.html`, servi sous `/recueil/`) : lien vers l'application en ligne, comptes de démonstration, scénarios par profil, questions du Harnais v1.2, état des lacunes L1 à L15.
+- `MANUEL_UTILISATION.md` : lots D, E et F (langue, À traiter, exports, import, bilan, signature du DG, QR code, délais, boîte d'envoi). Le manuel Word des livrables reste à régénérer.
+- Maquette statique V2 déplacée dans `archives/OFF/` (bandeau « OFF », plus servie). Hors dépôt, les autres sites statiques (maquette V1, ancienne copie du Recueil, ancien paquet zip) sont rangés dans `OFF_sites_statiques_archives/`.
