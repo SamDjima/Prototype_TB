@@ -4,6 +4,9 @@ import { projetsApi, type DonneesReference, type NouveauProjet } from '../api/pr
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { formatMontant } from '../lib/format';
+import { EnTetePage } from '../components/EnTetePage';
+import { Icone } from '../components/Icones';
+import { C, ui } from '../styles/theme';
 import { EditeurFinancements, EditeurLocalisations } from '../components/EditeursFinancement';
 import { contientBailleurNno, erreurFinancements, erreurLocalisations, versLignesApi } from '../lib/financement';
 import type { AuthenticatedUser } from '../auth/types';
@@ -250,7 +253,7 @@ export function DeclarerProjetPage() {
   }
 
   if (!ref || !form) {
-    return <div style={{ color: '#888', padding: '1rem' }}>{erreur ?? 'Chargement du formulaire…'}</div>;
+    return <div style={{ color: '#667085', padding: '1rem' }}>{erreur ?? 'Chargement du formulaire…'}</div>;
   }
 
   // NNO exigée dès qu'un bailleur de la liste « soumis à NNO » figure parmi les bailleurs (principal ou cofinanceur).
@@ -272,68 +275,24 @@ export function DeclarerProjetPage() {
   const nomInst = ref.institutions.find((i) => i.id === user?.institution_id)?.nom ?? 'Votre entité';
 
   return (
-    <div style={S.card} ref={hautRef}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
-        <div style={{ fontSize: 14, fontWeight: 700, color: '#0F172A' }}>
-          Déclaration d'un nouveau projet
-        </div>
-        <button
-          type="button"
-          onClick={reinitialiserFormulaire}
-          style={{
-            fontSize: 11,
-            fontWeight: 600,
-            background: '#FFFFFF',
-            border: '1px solid #CBD5E1',
-            borderRadius: 6,
-            padding: '5px 12px',
-            color: '#475569',
-            cursor: 'pointer',
-          }}
-          title="Réinitialiser tous les champs à neuf"
-        >
-          🔄 Nouveau formulaire vierge
+    <div className="page" ref={hautRef}>
+    <EnTetePage icone="declarer" surtitre="Workflow 1 — Déclaration" titre="Déclarer un nouveau projet"
+      sous={<>Le projet est créé au statut <strong>Brouillon</strong> ; sa validation (entité puis DSO) suit dans le registre.</>}
+      actions={(
+        <button type="button" onClick={reinitialiserFormulaire} title="Réinitialiser tous les champs à neuf">
+          <Icone nom="maj" taille={15} /> Nouveau formulaire vierge
         </button>
-      </div>
-
-      <div style={S.notice}>
-        <strong>Workflow 1 — Déclaration projet</strong> · Le projet est créé au statut{' '}
-        <strong>Brouillon</strong> ; sa validation (technique puis nationale) suit dans le registre.
-      </div>
+      )} />
+    <div style={S.card}>
 
       {brouillonExiste && (
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 12,
-          flexWrap: 'wrap',
-          background: '#F0F9FF',
-          border: '1px solid #BAE6FD',
-          borderRadius: 8,
-          padding: '10px 14px',
-          marginBottom: 16,
-          fontSize: 12,
-          color: '#0369A1',
-        }}>
-          <div>
-            💾 <strong>Brouillon non finalisé détecté</strong> pour votre compte.
+        <div style={{ ...ui.info, justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 18 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Icone nom="enregistrer" taille={16} /> <strong>Brouillon non finalisé détecté</strong> pour votre compte.
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button
-              type="button"
-              onClick={restaurerBrouillon}
-              style={{ fontSize: 11, fontWeight: 600, background: '#0284C7', color: '#fff', border: 'none', borderRadius: 6, padding: '5px 12px', cursor: 'pointer' }}
-            >
-              Reprendre ce brouillon
-            </button>
-            <button
-              type="button"
-              onClick={supprimerBrouillon}
-              style={{ fontSize: 11, fontWeight: 600, background: '#FFFFFF', color: '#475569', border: '1px solid #CBD5E1', borderRadius: 6, padding: '5px 12px', cursor: 'pointer' }}
-            >
-              Ignorer / Effacer
-            </button>
+            <button type="button" onClick={restaurerBrouillon} style={ui.btnPrimaire}>Reprendre ce brouillon</button>
+            <button type="button" onClick={supprimerBrouillon} style={ui.btn}>Ignorer / Effacer</button>
           </div>
         </div>
       )}
@@ -346,12 +305,12 @@ export function DeclarerProjetPage() {
           return (
             <div key={lbl} style={{ display: 'flex', alignItems: 'center', flex: 1 }}>
               <button onClick={() => allerVers(i)} style={S.stepBtn} title={lbl}>
-                <span style={{ ...S.stepNum, background: done ? '#1E8449' : active ? '#1A5276' : '#e0e0e0', color: done || active ? '#fff' : '#999' }}>
-                  {done ? '✓' : i + 1}
+                <span style={{ ...S.stepNum, background: done ? '#10B981' : active ? '#0E7490' : '#F2F4F7', color: done || active ? '#fff' : '#98A2B3', boxShadow: active ? '0 0 0 5px rgba(14,116,144,.15)' : 'none' }}>
+                  {done ? <Icone nom="coche" taille={16} /> : i + 1}
                 </span>
-                <span style={{ fontSize: 12, fontWeight: active ? 700 : 500, color: active ? '#1A5276' : '#888' }}>{lbl}</span>
+                <span style={{ fontSize: 13, fontWeight: active ? 800 : 600, color: active ? '#101828' : '#667085' }}>{lbl}</span>
               </button>
-              {i < ETAPES.length - 1 && <div style={{ flex: 1, height: 2, background: i < etape ? '#1E8449' : '#e0e0e0', margin: '0 6px' }} />}
+              {i < ETAPES.length - 1 && <div style={{ flex: 1, height: 3, borderRadius: 3, background: i < etape ? '#34D399' : '#E6ECEA', margin: '0 10px' }} />}
             </div>
           );
         })}
@@ -454,7 +413,7 @@ export function DeclarerProjetPage() {
 
           {messageNno && (
             <div style={S.nnoNotice}>
-              ⚠ Bailleur soumis à NNO sélectionné : une <strong>lettre de non-objection (NNO)</strong> sera requise pour la validation nationale.
+              <Icone nom="alerte" taille={15} /> Bailleur soumis à NNO sélectionné : une <strong>lettre de non-objection (NNO)</strong> sera requise pour la validation nationale.
             </div>
           )}
           <div style={S.secTitle}>Financement par bailleur (USD){form.pipeline === 'actif_finance' ? ' *' : ''}</div>
@@ -510,7 +469,7 @@ export function DeclarerProjetPage() {
           ]} />
           {messageNno && (
             <div style={S.nnoNotice}>
-              ⚠ Bailleur soumis à NNO : une lettre de non-objection (NNO) est requise pour la validation nationale.
+              <Icone nom="alerte" taille={15} /> Bailleur soumis à NNO : une lettre de non-objection (NNO) est requise pour la validation nationale.
               <div style={{ marginTop: 8 }}>
                 Une fois le projet enregistré, déposez la <strong>demande de NNO</strong> depuis sa fiche : le DSO l’instruit
                 et téléverse la lettre signée.
@@ -528,11 +487,11 @@ export function DeclarerProjetPage() {
       {/* Navigation */}
       <div style={S.nav}>
         <button style={S.brouillonBtn} onClick={enregistrerBrouillon} type="button" title="Sauvegarde locale du formulaire dans ce navigateur">
-          Sauvegarde locale
+          <Icone nom="enregistrer" taille={14} /> Sauvegarde locale
         </button>
         <div style={{ display: 'flex', gap: 8 }}>
-          {etape > 0 && <button style={S.secondaire} onClick={() => allerVers(etape - 1)} type="button">← Précédent</button>}
-          {etape < ETAPES.length - 1 && <button style={S.submit} onClick={() => allerVers(etape + 1)} type="button">Suivant →</button>}
+          {etape > 0 && <button style={S.secondaire} onClick={() => allerVers(etape - 1)} type="button"><Icone nom="retour" taille={15} /> Précédent</button>}
+          {etape < ETAPES.length - 1 && <button style={S.submit} onClick={() => allerVers(etape + 1)} type="button">Suivant <Icone nom="fleche" taille={15} /></button>}
           {etape === ETAPES.length - 1 && (
             <>
               <button style={S.secondaire} onClick={() => creer(false)} disabled={envoi} type="button">
@@ -546,6 +505,7 @@ export function DeclarerProjetPage() {
         </div>
       </div>
     </div>
+    </div>
   );
 }
 
@@ -555,8 +515,8 @@ function Recap({ titre, lignes }: { titre: string; lignes: [string, string][] })
       <div style={S.recapTitre}>{titre}</div>
       {lignes.map(([k, v]) => (
         <div key={k} style={S.recapLigne}>
-          <span style={{ color: '#888' }}>{k}</span>
-          <span style={{ fontWeight: 500, color: '#333', textAlign: 'right' }}>{v}</span>
+          <span style={{ color: '#667085' }}>{k}</span>
+          <span style={{ fontWeight: 600, color: '#101828', textAlign: 'right' }}>{v}</span>
         </div>
       ))}
     </div>
@@ -586,8 +546,8 @@ function ChampAutre({ label, req, full, options, value, onChange, placeholder }:
 function Field({ label, req, full, children }: { label: string; req?: boolean; full?: boolean; children: React.ReactNode }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: full ? '1 / -1' : undefined }}>
-      <label style={{ fontSize: 11, color: '#666', fontWeight: 600 }}>
-        {label} {req && <span style={{ color: '#922B21' }}>*</span>}
+      <label style={{ fontSize: 12, color: '#475467', fontWeight: 600 }}>
+        {label} {req && <span style={{ color: '#D92D20' }}>*</span>}
       </label>
       {children}
     </div>
@@ -595,27 +555,27 @@ function Field({ label, req, full, children }: { label: string; req?: boolean; f
 }
 
 const S: Record<string, React.CSSProperties> = {
-  card: { background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: '1.5rem', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' },
-  notice: { background: '#FEF3C7', border: '1px solid #FDE68A', color: '#92400E', borderRadius: 10, padding: '12px 16px', fontSize: 12, marginBottom: 18, lineHeight: 1.5 },
-  stepper: { display: 'flex', alignItems: 'center', marginBottom: 20 },
-  stepBtn: { display: 'flex', alignItems: 'center', gap: 8, background: 'transparent', border: 'none', cursor: 'pointer', padding: 0 },
-  stepNum: { width: 28, height: 28, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700 },
-  secTitle: { fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 12, paddingBottom: 6, borderBottom: '1px solid #E2E8F0' },
-  grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12, marginBottom: 16 },
-  grid3: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 14 },
-  input: { padding: '8px 11px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 12, fontFamily: 'inherit', width: '100%' },
-  inputErr: { border: '1.5px solid #EF4444', background: '#FEF2F2' },
-  blocErr: { border: '1.5px solid #EF4444', borderRadius: 8, padding: 8, background: '#FEF2F2' },
-  check: { fontSize: 12, color: '#334155', display: 'flex', alignItems: 'center', gap: 8, fontWeight: 500 },
-  error: { padding: '10px 14px', background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', borderRadius: 8, fontSize: 12, marginBottom: 14 },
-  infoBox: { padding: '10px 14px', background: '#F0F9FF', border: '1px solid #BAE6FD', color: '#0369A1', borderRadius: 8, fontSize: 12, marginBottom: 14 },
-  nnoNotice: { padding: '10px 14px', background: '#FFEDD5', border: '1px solid #FED7AA', color: '#9A3412', borderRadius: 8, fontSize: 12, marginBottom: 18 },
+  card: { ...ui.carte, padding: '24px 26px' },
+  notice: { ...ui.alerte, display: 'block', marginBottom: 18, lineHeight: 1.55 },
+  stepper: { display: 'flex', alignItems: 'center', marginBottom: 24, padding: '14px 16px', background: C.surfaceDouce, borderRadius: 16, border: `1px solid ${C.ligne}` },
+  stepBtn: { display: 'flex', alignItems: 'center', gap: 10, background: 'transparent', border: 'none', cursor: 'pointer', padding: 0, fontFamily: 'inherit' },
+  stepNum: { width: 32, height: 32, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 800, flexShrink: 0 },
+  secTitle: { fontSize: 14, fontWeight: 800, color: C.encre, margin: '8px 0 12px', paddingBottom: 8, borderBottom: `1px solid ${C.ligne}` },
+  grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 14, marginBottom: 18 },
+  grid3: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14, marginBottom: 16 },
+  input: ui.input,
+  inputErr: { border: '1.5px solid #F04438', background: '#FFFBFA' },
+  blocErr: { border: '1.5px solid #F04438', borderRadius: 14, padding: 8, background: '#FFFBFA' },
+  check: { fontSize: 13, color: C.texte, display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600 },
+  error: { ...ui.erreur, marginBottom: 14 },
+  infoBox: { ...ui.info, marginBottom: 14 },
+  nnoNotice: { ...ui.alerte, display: 'block', marginBottom: 18, lineHeight: 1.55 },
   resume: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14, marginBottom: 10 },
-  recapCard: { background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 16px' },
-  recapTitre: { fontSize: 12, fontWeight: 700, color: '#0F172A', marginBottom: 10 },
-  recapLigne: { display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12, padding: '5px 0', borderBottom: '1px solid #F1F5F9' },
-  nav: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 22, paddingTop: 16, borderTop: '1px solid #E2E8F0' },
-  submit: { padding: '9px 22px', borderRadius: 6, border: 'none', background: '#1A5276', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' },
-  secondaire: { padding: '9px 18px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#334155', fontSize: 13, fontWeight: 600, cursor: 'pointer' },
-  brouillonBtn: { padding: '9px 16px', borderRadius: 6, border: '1px dashed #94A3B8', background: '#FFFFFF', color: '#475569', fontSize: 12, fontWeight: 600, cursor: 'pointer' },
+  recapCard: ui.sousCarte,
+  recapTitre: { fontSize: 13, fontWeight: 800, color: C.encre, marginBottom: 10 },
+  recapLigne: { display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12.5, padding: '6px 0', borderBottom: `1px solid ${C.ligne}` },
+  nav: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 24, paddingTop: 18, borderTop: `1px solid ${C.ligne}` },
+  submit: { ...ui.btnPrimaire, padding: '10px 22px', fontSize: 13 },
+  secondaire: { ...ui.btn, padding: '10px 18px', fontSize: 13 },
+  brouillonBtn: { ...ui.btn, border: `1px dashed ${C.pale}`, color: '#475467' },
 };

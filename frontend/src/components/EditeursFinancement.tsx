@@ -7,17 +7,19 @@ import type { CSSProperties } from 'react';
 import type { DonneesReference, Localisations } from '../api/projets';
 import { formatMontant } from '../lib/format';
 import type { LigneSaisie } from '../lib/financement';
+import { C, ui } from '../styles/theme';
+import { Icone } from './Icones';
 
 const st: Record<string, CSSProperties> = {
-  table: { width: '100%', borderCollapse: 'collapse', fontSize: 12, marginBottom: 6 },
-  th: { textAlign: 'left', padding: '6px 6px', color: '#475569', fontWeight: 600, borderBottom: '1px solid #E2E8F0' },
-  td: { padding: '4px 6px', borderBottom: '1px solid #F1F5F9', verticalAlign: 'middle' },
-  input: { width: '100%', padding: '6px 8px', border: '1px solid #CBD5E1', borderRadius: 6, fontSize: 12, boxSizing: 'border-box' },
-  total: { fontWeight: 700, background: '#F8FAFC' },
-  ajout: { background: 'none', border: '1px dashed #94A3B8', borderRadius: 6, padding: '5px 10px', fontSize: 12, cursor: 'pointer', color: '#1A5276' },
-  retrait: { background: 'none', border: 'none', color: '#922B21', cursor: 'pointer', fontSize: 14 },
-  alerte: { fontSize: 12, color: '#922B21', marginTop: 4 },
-  aide: { fontSize: 11, color: '#64748B', marginTop: 4 },
+  table: { width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 12.5, marginBottom: 8, border: `1px solid ${C.ligne}`, borderRadius: 14, overflow: 'hidden' },
+  th: { ...ui.th, padding: '9px 10px' },
+  td: { padding: '6px 10px', borderBottom: `1px solid ${C.ligne}`, verticalAlign: 'middle', color: C.texte },
+  input: { ...ui.input, padding: '7px 10px', borderRadius: 10, fontSize: 12.5 },
+  total: { fontWeight: 800, background: C.surfaceDouce },
+  ajout: { ...ui.btnMini, border: `1px dashed ${C.sarcelle}`, color: C.sarcelle, background: '#F0FBFD' },
+  retrait: { width: 28, height: 28, display: 'inline-grid', placeItems: 'center', background: C.rougeClair, border: '1px solid #FECDCA', borderRadius: 9, color: C.rougeFonce, cursor: 'pointer', padding: 0 },
+  alerte: { fontSize: 12, color: C.rougeFonce, marginTop: 4, fontWeight: 600 },
+  aide: { fontSize: 11.5, color: C.doux, marginTop: 4 },
 };
 
 const nombre = (v: string) => (v === '' ? 0 : Math.max(0, Number(v)));
@@ -80,7 +82,7 @@ export function EditeurFinancements({ lignes, onChange, reference, modeMaj = fal
                       const reste = lignes.filter((_, j) => j !== i);
                       if (l.principal && reste.length) reste[0] = { ...reste[0], principal: true };
                       onChange(reste);
-                    }}>✕</button>
+                    }}><Icone nom="croix" taille={13} /></button>
                 </td>
               )}
             </tr>
@@ -156,14 +158,14 @@ export function EditeurLocalisations({ valeur, onChange, reference, lectureSeule
                   {!lectureSeule && (
                     <td style={st.td}>
                       <button type="button" style={st.retrait} title="Retirer cette province" aria-label="Retirer cette province"
-                        onClick={() => setProvinces(valeur.provinces.filter((_, j) => j !== i))}>✕</button>
+                        onClick={() => setProvinces(valeur.provinces.filter((_, j) => j !== i))}><Icone nom="croix" taille={13} /></button>
                     </td>
                   )}
                 </tr>
               ))}
               <tr style={st.total}>
                 <td style={st.td}>Total</td>
-                <td style={{ ...st.td, color: Math.abs(total - 100) > 0.01 ? '#922B21' : '#1E8449' }}>{Math.round(total * 100) / 100} %</td>
+                <td style={{ ...st.td, color: Math.abs(total - 100) > 0.01 ? '#B42318' : '#067647' }}>{Math.round(total * 100) / 100} %</td>
                 {!lectureSeule && <td style={st.td} />}
               </tr>
             </tbody>

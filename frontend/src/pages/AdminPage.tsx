@@ -15,6 +15,10 @@ import { ROLES, ROLES_ENTITE, ROLE_LABELS, QUALITES, type Role } from '../auth/t
 import { entitesApi, type EntiteListe } from '../api/entites';
 import { EntitesPage } from './EntitesPage';
 import { ParametresAdmin, ReddAdmin } from './AdminLotC';
+import { EnTetePage } from '../components/EnTetePage';
+import { Icone, type NomIcone } from '../components/Icones';
+import { StatutBadge } from '../components/WorkflowSteps';
+import { ui } from '../styles/theme';
 
 const estRoleEntite = (r: string) => ROLES_ENTITE.includes(r as Role);
 const erreurApi = (e: unknown, defaut = 'Échec.') =>
@@ -25,27 +29,31 @@ export function AdminPage() {
   const { can, user } = useAuth();
   const [onglet, setOnglet] = useState<Onglet>('audit');
 
-  const onglets: { cle: Onglet; label: string; visible: boolean }[] = [
-    { cle: 'audit', label: 'Journal d’audit', visible: can('admin:dashboard') },
-    { cle: 'users', label: 'Utilisateurs', visible: can('admin:users') },
-    { cle: 'entites', label: 'Entités', visible: can('admin:entites') },
-    { cle: 'referentiels', label: 'Référentiels', visible: can('referentiel:manage') },
-    { cle: 'provinces', label: 'Zones géographiques / Provinces', visible: can('referentiel:manage') },
-    { cle: 'parametres', label: 'Paramètres', visible: can('referentiel:manage') },
-    { cle: 'redd', label: 'REDD+', visible: can('redd:manage') },
+  const onglets: { cle: Onglet; label: string; icone: NomIcone; visible: boolean }[] = [
+    { cle: 'audit', label: 'Journal d’audit', icone: 'liste', visible: can('admin:dashboard') },
+    { cle: 'users', label: 'Utilisateurs', icone: 'personnes', visible: can('admin:users') },
+    { cle: 'entites', label: 'Entités', icone: 'batiment', visible: can('admin:entites') },
+    { cle: 'referentiels', label: 'Référentiels', icone: 'registre', visible: can('referentiel:manage') },
+    { cle: 'provinces', label: 'Zones géographiques / Provinces', icone: 'globe', visible: can('referentiel:manage') },
+    { cle: 'parametres', label: 'Paramètres', icone: 'admin', visible: can('referentiel:manage') },
+    { cle: 'redd', label: 'REDD+', icone: 'arbre', visible: can('redd:manage') },
   ];
   const visibles = onglets.filter((o) => o.visible);
   const actif = visibles.some((o) => o.cle === onglet) ? onglet : visibles[0]?.cle;
 
   return (
-    <div style={S.wrap}>
-      <div style={S.tabs}>
-        {visibles.map((o) => (
-          <button key={o.cle} onClick={() => setOnglet(o.cle)} style={{ ...S.tab, ...(actif === o.cle ? S.tabActive : {}) }}>
-            {o.label}
-          </button>
-        ))}
-      </div>
+    <div className="page">
+      <EnTetePage icone="admin" surtitre="Administration" titre="Pilotage de la plateforme"
+        sous="Journal d’audit, comptes, entités, référentiels et paramètres. Chaque modification est journalisée.">
+        <div style={S.tabs} role="tablist">
+          {visibles.map((o) => (
+            <button key={o.cle} role="tab" aria-selected={actif === o.cle} onClick={() => setOnglet(o.cle)}
+              style={{ ...S.tab, ...(actif === o.cle ? S.tabActive : {}) }}>
+              <Icone nom={o.icone} taille={15} /> {o.label}
+            </button>
+          ))}
+        </div>
+      </EnTetePage>
       {actif === 'audit' && <JournalAudit />}
       {actif === 'users' && <Users moiId={user?.id ?? ''} />}
       {actif === 'entites' && <EntitesPage />}
@@ -70,7 +78,7 @@ function JournalAudit() {
   return (
     <>
       <div style={S.card}>
-        <div style={S.cardTitle}>⚠ Alertes — projets à actualiser ou dormants ({alertes.length})</div>
+        <div style={{ ...S.cardTitle, display: 'flex', alignItems: 'center', gap: 8 }}><Icone nom="alerte" taille={17} style={{ color: '#DC6803' }} /> Alertes — projets à actualiser ou dormants ({alertes.length})</div>
         <table style={S.table}>
           <thead><tr>{['Code projet', 'Projet', 'Entité', 'État', 'Dernière mise à jour validée'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
           <tbody>
@@ -80,9 +88,7 @@ function JournalAudit() {
                 <td style={S.td}>{a.nom}</td>
                 <td style={S.td}>{a.institution_nom ?? '—'}</td>
                 <td style={S.td}>
-                  <span style={{ fontWeight: 600, fontSize: 11, color: a.etat === 'dormant' ? '#922B21' : '#B9770E' }}>
-                    {a.etat === 'dormant' ? 'Dormant' : 'À actualiser'}
-                  </span>
+                  <StatutBadge statut={a.etat === 'dormant' ? 'dormant' : 'a_actualiser'} />
                 </td>
                 <td style={S.td}>{a.derniere_validation ? new Date(a.derniere_validation).toLocaleDateString('fr-FR') : 'jamais'}</td>
               </tr>
@@ -226,7 +232,7 @@ function Users({ moiId }: { moiId: string }) {
                   </select>
                 )}
               </td>
-              <td style={S.td}><span style={{ color: u.actif ? '#1E8449' : '#aaa', fontWeight: 600, fontSize: 11 }}>{u.actif ? '✓ Actif' : '— Inactif'}</span></td>
+              <td style={S.td}><span style={{ ...ui.pastille, background: u.actif ? '#DCFAE6' : '#F2F4F7', color: u.actif ? '#067647' : '#98A2B3' }}>{u.actif ? 'Actif' : 'Inactif'}</span></td>
               <td style={S.td}>{u.derniere_connexion ? new Date(u.derniere_connexion).toLocaleString('fr-FR') : '—'}</td>
               <td style={S.td}>
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
@@ -325,7 +331,7 @@ function Referentiels() {
                   </label>
                 </td>
               )}
-              <td style={S.td}><span style={{ color: it.actif ? '#1E8449' : '#aaa', fontWeight: 600, fontSize: 11 }}>{it.actif ? '✓' : '—'}</span></td>
+              <td style={S.td}><span style={{ ...ui.pastille, background: it.actif ? '#DCFAE6' : '#F2F4F7', color: it.actif ? '#067647' : '#98A2B3' }}>{it.actif ? 'Actif' : 'Inactif'}</span></td>
               <td style={S.td}>
                 <div style={{ display: 'flex', gap: 4 }}>
                   <button style={S.mini} onClick={() => toggle(it)}>{it.actif ? 'Désactiver' : 'Activer'}</button>
@@ -402,30 +408,34 @@ function Provinces() {
 }
 
 const S: Record<string, React.CSSProperties> = {
-  wrap: { display: 'flex', flexDirection: 'column', gap: 14 },
+  wrap: { display: 'flex', flexDirection: 'column', gap: 18 },
+  // Onglets principaux posés sur l'en-tête sombre (pilules translucides).
   tabs: { display: 'flex', gap: 6, flexWrap: 'wrap' },
-  tab: { padding: '8px 16px', borderRadius: 6, fontSize: 13, fontWeight: 600, color: '#475569', background: '#F8FAFC', border: '1px solid #E2E8F0', cursor: 'pointer', transition: 'all 0.15s ease' },
-  tabActive: { background: '#E0F2FE', color: '#0369A1', borderColor: '#BAE6FD' },
-  subtabs: { display: 'flex', gap: 5, marginBottom: 12, flexWrap: 'wrap' },
-  subtab: { padding: '5px 12px', borderRadius: 6, fontSize: 12, fontWeight: 600, color: '#475569', background: '#F8FAFC', border: '1px solid #E2E8F0', cursor: 'pointer' },
-  subtabActive: { background: '#E0F2FE', color: '#0369A1', borderColor: '#BAE6FD' },
-  cards: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 },
-  kpi: { background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 10, padding: '14px 16px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' },
-  kpiVal: { fontSize: 24, fontWeight: 700, color: '#0F172A', fontVariantNumeric: 'tabular-nums' },
-  kpiLabel: { fontSize: 11, color: '#64748B', marginTop: 2, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.3px' },
-  card: { background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 10, padding: '1.25rem', overflowX: 'auto', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' },
-  cardTitle: { fontSize: 13, fontWeight: 700, color: '#0F172A', marginBottom: 12 },
-  head: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  form: { border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 16px', marginBottom: 16, background: '#F8FAFC' },
-  grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 },
-  table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
-  th: { padding: '10px 10px', textAlign: 'left', fontWeight: 600, color: '#475569', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC', fontSize: 11, whiteSpace: 'nowrap', textTransform: 'uppercase', letterSpacing: '0.3px' },
-  td: { padding: '10px 10px', borderBottom: '1px solid #F1F5F9', verticalAlign: 'middle', color: '#0F172A' },
-  input: { padding: '7px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 12, fontFamily: 'inherit' },
-  miniSelect: { fontSize: 11, padding: '4px 8px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF' },
-  primary: { padding: '8px 16px', borderRadius: 6, border: 'none', background: '#1A5276', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' },
-  mini: { fontSize: 11, padding: '4px 9px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#334155', cursor: 'pointer', fontWeight: 600 },
-  miniDanger: { fontSize: 11, padding: '4px 9px', borderRadius: 6, border: '1px solid #FECACA', background: '#FEF2F2', color: '#991B1B', cursor: 'pointer', fontWeight: 600 },
-  error: { padding: '10px 14px', background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', borderRadius: 8, fontSize: 12, marginBottom: 12 },
-  success: { padding: '10px 14px', background: '#DCFCE7', border: '1px solid #BBF7D0', color: '#15803D', borderRadius: 8, fontSize: 12, marginBottom: 12 },
+  tab: {
+    display: 'inline-flex', alignItems: 'center', gap: 7, padding: '8px 14px', borderRadius: 999, fontSize: 12.5, fontWeight: 600,
+    color: 'rgba(255,255,255,.82)', background: 'rgba(255,255,255,.12)', border: '1px solid rgba(255,255,255,.18)', cursor: 'pointer', fontFamily: 'inherit',
+  },
+  tabActive: { background: '#6EE7B7', color: '#053B2E', borderColor: '#6EE7B7', fontWeight: 800 },
+  subtabs: { ...ui.onglets, marginBottom: 14 },
+  subtab: { ...ui.onglet, padding: '7px 14px', fontSize: 12 },
+  subtabActive: ui.ongletActif,
+  cards: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 14 },
+  kpi: ui.kpi,
+  kpiVal: ui.kpiValeur,
+  kpiLabel: { ...ui.kpiLibelle, fontWeight: 600 },
+  card: { ...ui.carte, overflowX: 'auto' },
+  cardTitle: { ...ui.carteTitre, marginBottom: 14 },
+  head: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 14 },
+  form: { ...ui.sousCarte, padding: '16px 18px', marginBottom: 16 },
+  grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 },
+  table: ui.table,
+  th: ui.th,
+  td: ui.td,
+  input: { ...ui.input, width: undefined },
+  miniSelect: { ...ui.input, width: 'auto', padding: '5px 10px', fontSize: 12, borderRadius: 10 },
+  primary: ui.btnPrimaire,
+  mini: ui.btnMini,
+  miniDanger: ui.btnMiniDanger,
+  error: { ...ui.erreur, marginBottom: 12 },
+  success: { ...ui.succes, marginBottom: 12 },
 };

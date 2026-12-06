@@ -5,6 +5,9 @@ import { suiviApi, type MajListe, type ProjetSuivable } from '../api/suivi';
 import { useAuth } from '../auth/AuthContext';
 import { StatutBadge, STATUT_LABELS } from '../components/WorkflowSteps';
 import { FormulaireMaj } from '../components/FormulaireMaj';
+import { EnTetePage } from '../components/EnTetePage';
+import { Icone } from '../components/Icones';
+import { ui } from '../styles/theme';
 import { S, fmtDate } from '../components/stylesSuivi';
 
 const STATUTS = ['brouillon', 'publiee', 'en_attente_entite', 'en_attente_dso', 'validee', 'rejetee'];
@@ -52,18 +55,12 @@ export function SuiviPage() {
   };
 
   return (
-    <>
-      <div style={S.head}>
-        <div>
-          <h1 style={{ fontSize: 18, margin: 0, color: '#0F172A' }}>Mises à jour des projets</h1>
-          <div style={{ fontSize: 12, color: '#64748B' }}>
-            Mises à jour datées, à tout moment de l'année. Arrêtés semestriels automatiques au 30/06 et au 31/12.
-          </div>
-        </div>
-        {peutSaisir && !formOuvert && (
-          <button style={S.primary} onClick={() => ouvrirFormulaire(true)}>+ Nouvelle mise à jour</button>
-        )}
-      </div>
+    <div className="page">
+      <EnTetePage icone="maj" surtitre="Suivi" titre="Mises à jour des projets"
+        sous="Mises à jour datées, à tout moment de l'année. Arrêtés semestriels automatiques au 30/06 et au 31/12."
+        actions={peutSaisir && !formOuvert ? (
+          <button className="ep-principal" onClick={() => ouvrirFormulaire(true)}><Icone nom="plus" taille={15} /> Nouvelle mise à jour</button>
+        ) : undefined} />
 
       {formOuvert && peutSaisir && (
         <FormulaireMaj
@@ -92,7 +89,7 @@ export function SuiviPage() {
           )}
           {projetFiltre && (
             <button style={S.onglet} onClick={() => { const p = new URLSearchParams(params); p.delete('projet'); setParams(p); }}>
-              Projet filtré ✕
+              Projet filtré <Icone nom="croix" taille={12} />
             </button>
           )}
         </div>
@@ -107,8 +104,8 @@ export function SuiviPage() {
               return (
                 <tr key={m.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/suivi/${m.id}`)}>
                   <td style={S.td}>
-                    <div style={{ fontWeight: 600 }}>{m.code_projet}</div>
-                    <div style={{ fontSize: 11, color: '#64748B' }}>{m.projet_nom}</div>
+                    <span style={ui.code}>{m.code_projet}</span>
+                    <div style={{ fontSize: 12.5, color: '#344054', fontWeight: 600, marginTop: 4 }}>{m.projet_nom}</div>
                   </td>
                   <td style={S.td}>{fmtDate(m.date_effet)}</td>
                   <td style={S.td}>S{m.semestre} {m.annee}</td>
@@ -122,8 +119,8 @@ export function SuiviPage() {
                   <td style={S.td}>{m.auteur_nom ?? '—'}</td>
                   <td style={S.td}>
                     {attendue
-                      ? <span style={{ fontSize: 11, fontWeight: 700, color: '#1A5276' }}>{attendue} →</span>
-                      : <span style={{ fontSize: 11, color: '#64748B' }}>Voir →</span>}
+                      ? <span style={{ ...ui.pastille, background: '#DFF6FB', color: '#0E7490' }}>{attendue} <Icone nom="fleche" taille={12} /></span>
+                      : <span style={{ fontSize: 11.5, color: '#667085', display: 'inline-flex', alignItems: 'center', gap: 4 }}>Voir <Icone nom="chevronD" taille={12} /></span>}
                   </td>
                 </tr>
               );
@@ -135,6 +132,6 @@ export function SuiviPage() {
           </tbody>
         </table>
       </div>
-    </>
+    </div>
   );
 }

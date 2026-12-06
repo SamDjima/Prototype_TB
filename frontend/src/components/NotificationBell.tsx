@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { notificationsApi, type Notification } from '../api/notifications';
-import { Icone } from './Icones';
+import { Icone, type NomIcone } from './Icones';
 
 // Formatage relatif léger (« il y a 3 j », « il y a 2 h », ...).
 function tempsRelatif(iso: string): string {
@@ -16,11 +16,12 @@ function tempsRelatif(iso: string): string {
 }
 
 // Pictogramme par type de notification.
-const ICONES: Record<Notification['type'], string> = {
-  VALIDATION_REQUISE: '✅',
-  DEMANDE_ACTUALISATION: '⏰',
-  PROJET_DORMANT: '💤',
-  DECISION: '📨',
+const ICONES: Record<string, { nom: NomIcone; fg: string; bg: string }> = {
+  VALIDATION_REQUISE: { nom: 'coche', fg: '#0E7490', bg: '#DFF6FB' },
+  DEMANDE_ACTUALISATION: { nom: 'horloge', fg: '#B54708', bg: '#FEF0C7' },
+  PROJET_DORMANT: { nom: 'lune', fg: '#B42318', bg: '#FEE4E2' },
+  DECISION: { nom: 'envoyer', fg: '#067647', bg: '#DCFAE6' },
+  NNO_EN_RETARD: { nom: 'nno', fg: '#B42318', bg: '#FEE4E2' },
 };
 
 // La rangée « Notifications » ouvre un panneau latéral ; chaque entrée est cliquable et
@@ -91,10 +92,10 @@ export function NotificationBell({ replie = false }: { replie?: boolean }) {
         <div style={S.overlay} onClick={() => setOuvert(false)}>
           <div style={S.drawer} onClick={(e) => e.stopPropagation()}>
             <div style={S.header}>
-              <span style={{ fontWeight: 700, fontSize: 14, color: '#1A5276' }}>Notifications</span>
+              <span style={{ fontWeight: 800, fontSize: 20, color: '#101828' }}>Notifications</span>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                 {items.some((x) => !x.lu) && <button style={S.lien} onClick={toutLire}>Tout marquer lu</button>}
-                <button style={S.fermer} onClick={() => setOuvert(false)} aria-label="Fermer">✕</button>
+                <button style={S.fermer} onClick={() => setOuvert(false)} aria-label="Fermer"><Icone nom="croix" /></button>
               </div>
             </div>
             <div style={S.liste}>
@@ -103,13 +104,18 @@ export function NotificationBell({ replie = false }: { replie?: boolean }) {
               ) : (
                 items.map((n) => (
                   <button key={n.id} style={{ ...S.item, ...(n.lu ? {} : S.itemNonLu) }} onClick={() => ouvrir(n)}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      {!n.lu && <span style={S.point} />}
-                      <span aria-hidden="true">{ICONES[n.type] ?? '🔔'}</span>
-                      <span style={{ fontWeight: n.lu ? 500 : 700, fontSize: 12.5, color: '#1A2733' }}>{n.titre}</span>
-                    </div>
-                    <div style={S.message}>{n.message}</div>
-                    <div style={S.date}>{tempsRelatif(n.cree_le)} · cliquer pour ouvrir →</div>
+                    <span style={{ ...S.pictogramme, color: (ICONES[n.type] ?? ICONES.DECISION).fg, background: (ICONES[n.type] ?? ICONES.DECISION).bg }}>
+                      <Icone nom={(ICONES[n.type] ?? { nom: 'cloche' as NomIcone }).nom} taille={17} />
+                    </span>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span style={{ fontWeight: n.lu ? 600 : 800, fontSize: 13, color: '#101828' }}>{n.titre}</span>
+                        {!n.lu && <span style={S.point} aria-label="non lue" />}
+                      </span>
+                      <span style={S.message}>{n.message}</span>
+                      <span style={S.date}>{tempsRelatif(n.cree_le)}</span>
+                    </span>
+                    <Icone nom="chevronD" taille={14} style={{ color: '#98A2B3', flexShrink: 0 }} />
                   </button>
                 ))
               )}
@@ -122,19 +128,26 @@ export function NotificationBell({ replie = false }: { replie?: boolean }) {
 }
 
 const S: Record<string, React.CSSProperties> = {
-  overlay: { position: 'fixed', inset: 0, background: 'rgba(0,0,0,.35)', zIndex: 1000 },
+  overlay: { position: 'fixed', inset: 0, background: 'rgba(10,42,47,.32)', backdropFilter: 'blur(3px)', zIndex: 1000 },
   drawer: {
-    position: 'absolute', top: 0, right: 0, height: '100vh', width: 'min(380px, 92vw)',
-    background: '#fff', boxShadow: '-6px 0 24px rgba(0,0,0,.18)', display: 'flex', flexDirection: 'column',
+    position: 'absolute', top: 12, right: 12, bottom: 12, width: 'min(440px, calc(100vw - 24px))',
+    background: '#FCFDFD', borderRadius: 22, overflow: 'hidden', boxShadow: '0 24px 60px rgba(10,42,47,.28)', display: 'flex', flexDirection: 'column',
   },
-  header: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px', borderBottom: '1px solid #eee' },
-  lien: { background: 'transparent', border: 'none', color: '#1E8449', fontSize: 11, fontWeight: 600, cursor: 'pointer', padding: 0 },
-  fermer: { background: 'transparent', border: 'none', fontSize: 16, color: '#888', cursor: 'pointer', lineHeight: 1 },
-  liste: { overflowY: 'auto', flex: 1 },
-  vide: { padding: '32px 16px', textAlign: 'center', color: '#999', fontSize: 13 },
-  item: { display: 'block', width: '100%', textAlign: 'left', padding: '12px 16px', border: 'none', borderBottom: '1px solid #f2f2f2', background: '#fff', cursor: 'pointer' },
-  itemNonLu: { background: '#F4FAF6' },
-  point: { width: 7, height: 7, borderRadius: '50%', background: '#1E8449', flexShrink: 0 },
-  message: { fontSize: 11.5, color: '#555', marginTop: 3, lineHeight: 1.35 },
-  date: { fontSize: 10, color: '#aaa', marginTop: 4 },
+  header: {
+    display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '20px 22px 16px', borderBottom: '1px solid #EEF2F1',
+    background: 'radial-gradient(80% 120% at 100% 0%, rgba(52,211,153,.14), transparent 60%), linear-gradient(180deg, #F1FBF6, #FCFDFD)',
+  },
+  lien: { background: 'transparent', border: 'none', color: '#0E7490', fontSize: 12, fontWeight: 700, cursor: 'pointer', padding: 0, fontFamily: 'inherit' },
+  fermer: { width: 36, height: 36, borderRadius: 12, display: 'grid', placeItems: 'center', background: '#fff', border: '1px solid #EAECF0', color: '#475467', cursor: 'pointer' },
+  liste: { overflowY: 'auto', flex: 1, padding: 12, display: 'flex', flexDirection: 'column', gap: 8 },
+  vide: { padding: '40px 16px', textAlign: 'center', color: '#98A2B3', fontSize: 13 },
+  item: {
+    display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: '12px 14px', border: '1px solid #EAECF0',
+    borderRadius: 16, background: '#fff', cursor: 'pointer', fontFamily: 'inherit',
+  },
+  itemNonLu: { background: '#F3FBF7', borderColor: '#C8F0DC' },
+  pictogramme: { width: 38, height: 38, borderRadius: 12, display: 'grid', placeItems: 'center', flexShrink: 0 },
+  point: { width: 8, height: 8, borderRadius: '50%', background: '#12B76A', flexShrink: 0 },
+  message: { display: 'block', fontSize: 12, color: '#475467', marginTop: 2, lineHeight: 1.4 },
+  date: { display: 'block', fontSize: 11, color: '#98A2B3', marginTop: 4 },
 };

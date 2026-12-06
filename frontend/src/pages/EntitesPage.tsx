@@ -9,6 +9,8 @@ import {
 import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { ActionsIcones } from '../components/ActionsIcones';
+import { Icone } from '../components/Icones';
+import { C, ui } from '../styles/theme';
 import { projetsApi } from '../api/projets';
 
 type Secteur = { id: number; nom: string };
@@ -316,10 +318,10 @@ function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos
         <td style={S.td}>
           <div style={{ fontWeight: 600 }}>
             {e.nom}
-            {enAttente && <span style={S.badgeAttente} title="Modifiée — en attente de validation DSO ; absente du registre">⏳ En attente</span>}
+            {enAttente && <span style={S.badgeAttente} title="Modifiée — en attente de validation DSO ; absente du registre"><Icone nom="sablier" taille={11} /> En attente</span>}
             {sansMembre && (
               <span style={S.badgeAttente} title="Aucun déclarant ni validateur actif : l'entité ne peut ni déclarer ni mettre à jour ses projets">
-                ⚠ Aucun membre
+                <Icone nom="alerte" taille={11} /> Aucun membre
               </span>
             )}
           </div>
@@ -329,7 +331,7 @@ function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos
         <td style={S.td}><Pastille on={e.statut_membre_and} /></td>
         <td style={S.td}>
           {e.candidate_accreditation
-            ? <span style={{ fontSize: 11, fontWeight: 600, color: '#B9770E' }}>Candidate</span>
+            ? <span style={{ fontSize: 11, fontWeight: 600, color: '#DC6803' }}>Candidate</span>
             : <Pastille on={e.statut_accreditee} />}
         </td>
         <td style={S.td}>
@@ -354,7 +356,7 @@ function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos
                 {peutEditerInfos && <button style={S.primary} onClick={onEditer}>Modifier les informations</button>}
                 {peutValider && enAttente && (
                   <button style={S.valider} onClick={onValiderStatut} title="Valider l'entité pour la publier au registre">
-                    ✓ Valider l'entité (mise en ligne)
+                    <Icone nom="coche" taille={14} /> Valider l'entité (mise en ligne)
                   </button>
                 )}
                 {peutValider && (
@@ -410,8 +412,8 @@ function LectureSectorielle({ e, secteurs, onEnregistrer }: {
 
 function Pastille({ on }: { on: boolean }) {
   return (
-    <span style={{ fontSize: 11, fontWeight: 600, color: on ? '#1E8449' : '#aaa' }}>
-      {on ? '✓ Oui' : '— Non'}
+    <span style={{ ...ui.pastille, background: on ? '#DCFAE6' : '#F2F4F7', color: on ? '#067647' : '#98A2B3' }}>
+      {on ? 'Oui' : 'Non'}
     </span>
   );
 }
@@ -419,8 +421,8 @@ function Pastille({ on }: { on: boolean }) {
 function F({ label, req, full, children }: { label: string; req?: boolean; full?: boolean; children: React.ReactNode }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4, gridColumn: full ? '1 / -1' : undefined }}>
-      <label style={{ fontSize: 11, color: '#666', fontWeight: 600 }}>
-        {label} {req && <span style={{ color: '#922B21' }}>*</span>}
+      <label style={{ fontSize: 12, color: '#475467', fontWeight: 600 }}>
+        {label} {req && <span style={{ color: '#D92D20' }}>*</span>}
       </label>
       {children}
     </div>
@@ -428,34 +430,30 @@ function F({ label, req, full, children }: { label: string; req?: boolean; full?
 }
 
 const btn = (on: boolean): React.CSSProperties => ({
-  fontSize: 10,
-  padding: '4px 8px',
-  borderRadius: 6,
+  ...ui.btnMini,
   border: 'none',
   color: '#fff',
-  cursor: 'pointer',
-  fontWeight: 600,
-  background: on ? '#922B21' : '#1E8449',
+  background: on ? '#D92D20' : '#079455',
 });
 
 const S: Record<string, React.CSSProperties> = {
-  card: { background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 10, padding: '1.25rem', overflowX: 'auto', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' },
-  head: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
-  cardTitle: { fontSize: 13, fontWeight: 700, color: '#0F172A' },
+  card: { ...ui.carte, overflowX: 'auto' },
+  head: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 16 },
+  cardTitle: ui.carteTitre,
   filtres: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 },
-  fSelect: { padding: '7px 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, fontFamily: 'inherit', background: '#FFFFFF', color: '#0F172A' },
-  resetBtn: { padding: '6px 12px', borderRadius: 16, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#475569', fontSize: 11, fontWeight: 600, cursor: 'pointer' },
-  form: { border: '1px solid #E2E8F0', borderRadius: 8, padding: '14px 16px', marginBottom: 16, background: '#F8FAFC' },
-  secTitle: { fontSize: 12, fontWeight: 700, color: '#0F172A', margin: '8px 0 10px', paddingBottom: 5, borderBottom: '1px solid #E2E8F0' },
-  grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10, marginBottom: 8 },
-  input: { padding: '7px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 12, fontFamily: 'inherit', width: '100%' },
-  primary: { padding: '8px 16px', borderRadius: 6, border: 'none', background: '#1A5276', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' },
-  valider: { padding: '8px 14px', borderRadius: 6, border: 'none', background: '#15803D', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' },
-  badgeAttente: { marginLeft: 8, fontSize: 10, fontWeight: 700, color: '#92400E', background: '#FEF3C7', border: '1px solid #FDE68A', borderRadius: 6, padding: '2px 7px', whiteSpace: 'nowrap' },
-  danger: { fontSize: 11, padding: '4px 9px', borderRadius: 6, border: '1px solid #FECACA', background: '#FEF2F2', color: '#991B1B', cursor: 'pointer', fontWeight: 600 },
-  table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
-  th: { padding: '10px 10px', textAlign: 'left', fontWeight: 600, color: '#475569', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC', fontSize: 11, whiteSpace: 'nowrap', textTransform: 'uppercase', letterSpacing: '0.3px' },
-  td: { padding: '10px 10px', borderBottom: '1px solid #F1F5F9', verticalAlign: 'middle', color: '#0F172A' },
-  error: { padding: '10px 14px', background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', borderRadius: 8, fontSize: 12, marginBottom: 12 },
-  success: { padding: '10px 14px', background: '#DCFCE7', border: '1px solid #BBF7D0', color: '#15803D', borderRadius: 8, fontSize: 12, marginBottom: 12 },
+  fSelect: { ...ui.filtre, cursor: 'pointer' },
+  resetBtn: { ...ui.btnMini, height: 38, padding: '0 14px', color: C.rougeFonce, borderColor: '#FECDCA', background: C.rougeClair },
+  form: { ...ui.sousCarte, padding: '16px 18px', marginBottom: 16 },
+  secTitle: { fontSize: 13, fontWeight: 800, color: C.encre, margin: '8px 0 10px', paddingBottom: 6, borderBottom: `1px solid ${C.ligne}` },
+  grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12, marginBottom: 10 },
+  input: ui.input,
+  primary: ui.btnPrimaire,
+  valider: ui.btnSucces,
+  badgeAttente: { ...ui.pastille, marginLeft: 8, fontSize: 10.5, color: C.ambre, background: C.ambreClair },
+  danger: ui.btnMiniDanger,
+  table: ui.table,
+  th: ui.th,
+  td: ui.td,
+  error: { ...ui.erreur, marginBottom: 12 },
+  success: { ...ui.succes, marginBottom: 12 },
 };

@@ -26,7 +26,7 @@ export function ProtectedRoute({ children, permission, anyOf }: Props) {
     (!permission || can(permission)) && (!anyOf || anyOf.some((p) => can(p)));
   if (!autorise) {
     return (
-      <div style={{ padding: '2rem', textAlign: 'center', color: '#922B21' }}>
+      <div style={{ padding: '2rem', textAlign: 'center', color: '#D92D20' }}>
         Accès refusé pour ce profil.
       </div>
     );

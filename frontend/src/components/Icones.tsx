@@ -8,7 +8,8 @@ export type NomIcone =
   | 'accueil' | 'registre' | 'declarer' | 'maj' | 'nno' | 'admin' | 'cloche' | 'sortie' | 'taches'
   | 'chevron' | 'chevronG' | 'chevronD' | 'feuille' | 'pieces' | 'tendance' | 'personnes' | 'arbre' | 'alerte'
   | 'horloge' | 'coche' | 'sablier' | 'globe' | 'recherche' | 'telecharger' | 'imprimer' | 'croix'
-  | 'filtre' | 'dossier' | 'lune' | 'calendrier' | 'cadenas' | 'eclair' | 'fleche' | 'batiment' | 'plus';
+  | 'filtre' | 'dossier' | 'lune' | 'calendrier' | 'cadenas' | 'eclair' | 'fleche' | 'batiment' | 'plus'
+  | 'oeil' | 'crayon' | 'corbeille' | 'enregistrer' | 'info' | 'cle' | 'utilisateur' | 'liste' | 'trierHaut' | 'trierBas' | 'envoyer' | 'trombone' | 'retour';
 
 const CHEMINS: Record<NomIcone, React.ReactNode> = {
   accueil: <><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5" /></>,
@@ -46,6 +47,19 @@ const CHEMINS: Record<NomIcone, React.ReactNode> = {
   fleche: <path d="M5 12h14m-6-6 6 6-6 6" />,
   batiment: <><path d="M3 21h18M5 21V10l7-5 7 5v11" /><path d="M9 21v-6h6v6" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
+  oeil: <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></>,
+  crayon: <><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /><path d="m15 5 4 4" /></>,
+  corbeille: <><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" /></>,
+  enregistrer: <><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" /><path d="M17 21v-8H7v8M7 3v5h8" /></>,
+  info: <><circle cx="12" cy="12" r="9" /><path d="M12 16v-4M12 8h.01" /></>,
+  cle: <><circle cx="7.5" cy="15.5" r="4.5" /><path d="m10.7 12.3 8.8-8.8M16 7l3 3M18.5 4.5l2 2" /></>,
+  utilisateur: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
+  liste: <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />,
+  trierHaut: <path d="m6 15 6-6 6 6" />,
+  trierBas: <path d="m6 9 6 6 6-6" />,
+  envoyer: <><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></>,
+  trombone: <path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" />,
+  retour: <path d="M19 12H5m6-6-6 6 6 6" />,
 };
 
 export function Icone({ nom, taille = 18, ...rest }: { nom: NomIcone; taille?: number } & SVGProps<SVGSVGElement>) {

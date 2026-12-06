@@ -9,6 +9,7 @@ import {
 } from '../api/nno';
 import { useToast } from '../components/Toast';
 import { formatDate } from '../lib/format';
+import { ui } from '../styles/theme';
 
 const msgErreur = (e: unknown, defaut = 'Échec.') =>
   (e as { response?: { data?: { error?: string } } }).response?.data?.error ?? defaut;
@@ -99,7 +100,7 @@ function CarteElement({ el, onEnregistre }: { el: ElementRedd; onEnregistre: () 
   }
 
   return (
-    <div style={{ border: '1px solid #E2E8F0', borderRadius: 8, padding: 12, background: '#F8FAFC' }}>
+    <div style={{ ...ui.sousCarte, padding: 14 }}>
       <div style={{ fontWeight: 700, fontSize: 13 }}>{el.libelle}</div>
       <div style={S.petit}>{el.description}</div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 90px', gap: 8, marginTop: 8 }}>
@@ -121,12 +122,12 @@ function CarteElement({ el, onEnregistre }: { el: ElementRedd; onEnregistre: () 
 }
 
 const S: Record<string, React.CSSProperties> = {
-  card: { background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 10, padding: '1.25rem', overflowX: 'auto' },
-  cardTitle: { fontSize: 13, fontWeight: 700, color: '#0F172A' },
-  table: { width: '100%', borderCollapse: 'collapse', fontSize: 12, marginTop: 8 },
-  th: { padding: '10px', textAlign: 'left', fontWeight: 600, color: '#475569', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC', fontSize: 11, textTransform: 'uppercase', whiteSpace: 'nowrap' },
-  td: { padding: '10px', borderBottom: '1px solid #F1F5F9', verticalAlign: 'middle', color: '#0F172A' },
-  input: { padding: '7px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, fontFamily: 'inherit' },
-  mini: { fontSize: 11, padding: '4px 9px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#334155', cursor: 'pointer', fontWeight: 600 },
-  petit: { fontSize: 11, color: '#64748B', marginTop: 4 },
+  card: { ...ui.carte, overflowX: 'auto' },
+  cardTitle: ui.carteTitre,
+  table: { ...ui.table, marginTop: 10 },
+  th: ui.th,
+  td: ui.td,
+  input: { ...ui.input, width: undefined },
+  mini: ui.btnMini,
+  petit: { ...ui.petit, marginTop: 4 },
 };

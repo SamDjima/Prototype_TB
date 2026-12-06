@@ -7,6 +7,9 @@ import { ActionsIcones } from '../components/ActionsIcones';
 import { Jauge, tauxDecaissement } from '../components/Jauge';
 import { formatMontant, formatDate } from '../lib/format';
 import { evaluerDateFin } from '../lib/dateFin';
+import { EnTetePage } from '../components/EnTetePage';
+import { Icone } from '../components/Icones';
+import { C, ui } from '../styles/theme';
 
 type Entite = DonneesReference['institutions'][number];
 type Vue = 'projets' | 'membres' | 'accreditees' | 'entites';
@@ -22,10 +25,16 @@ const FILTRES_REG_VIDES: FiltresRegistre = {
 // Signalement NNO (décision du 04/12/2026) : simple icône au registre ; le PDF ne
 // s'ouvre que depuis la fiche, pour l'entité et le DSO.
 function NnoIcon({ requise, validee, fournie }: { requise: boolean; validee: boolean; fournie: boolean }) {
-  if (!requise) return <span title="NNO non requise" style={{ color: '#bbb' }}>—</span>;
-  if (validee) return <span title="NNO fournie et validée par le DSO" style={{ color: '#1E8449', fontWeight: 700 }}>📄✓</span>;
-  if (fournie) return <span title="NNO fournie — vérification DSO en attente" style={{ color: '#B9770E', fontWeight: 700 }}>📄</span>;
-  return <span title="NNO requise, non fournie" style={{ color: '#E67E22', fontWeight: 700 }}>⚠</span>;
+  const pastille = (titre: string, nom: 'coche' | 'nno' | 'alerte', fg: string, bg: string) => (
+    <span title={titre} aria-label={titre} role="img"
+      style={{ display: 'inline-grid', placeItems: 'center', width: 28, height: 28, borderRadius: 9, color: fg, background: bg }}>
+      <Icone nom={nom} taille={15} />
+    </span>
+  );
+  if (!requise) return <span title="NNO non requise" style={{ color: '#D0D5DD' }}>—</span>;
+  if (validee) return pastille('NNO fournie et validée par le DSO', 'coche', '#067647', '#DCFAE6');
+  if (fournie) return pastille('NNO fournie — vérification DSO en attente', 'nno', '#B54708', '#FEF0C7');
+  return pastille('NNO requise, non fournie', 'alerte', '#C4320A', '#FFEAD5');
 }
 
 // Statut affiché : circuit tant que le projet n'est pas au registre, puis statut du projet
@@ -176,6 +185,12 @@ export function RegistrePage() {
   ];
 
   return (
+    <div className="page">
+    <EnTetePage icone="registre" surtitre="Registre national" titre="Registre climat du Gabon"
+      sous={`${projets.length} projet(s) visibles · ${entites.length} entité(s) référencée(s)`}
+      actions={vue === 'projets' && peutExporter ? (
+        <button onClick={exporterCsv}><Icone nom="telecharger" taille={15} /> Exporter CSV / Excel</button>
+      ) : undefined} />
     <div style={S.card}>
       {/* Sélecteur de vue */}
       <div style={S.tabs}>
@@ -196,8 +211,11 @@ export function RegistrePage() {
         <>
           {/* Barre de filtres (§5) — filtrage cumulable, recalcul instantané */}
           <div style={S.filtres}>
-            <input style={{ ...S.fInput, flex: 1, minWidth: 160 }} placeholder="🔎 Nom, ID national, bailleur…"
-              value={filtres.recherche} onChange={(e) => fset('recherche', e.target.value)} />
+            <label style={S.recherche}>
+              <Icone nom="recherche" taille={16} />
+              <input style={S.rechercheChamp} placeholder="Nom, ID national, bailleur…" aria-label="Rechercher un projet"
+                value={filtres.recherche} onChange={(e) => fset('recherche', e.target.value)} />
+            </label>
             <FSelect val={filtres.secteur} onCh={(v) => fset('secteur', v)} ph="Secteur" options={opt((p) => p.secteur)} />
             <FSelect val={filtres.province} onCh={(v) => fset('province', v)} ph="Province" options={optMulti(provincesDe)} />
             <FSelect val={filtres.bailleur} onCh={(v) => fset('bailleur', v)} ph="Bailleur" options={optMulti(bailleursDe)} />
@@ -210,11 +228,11 @@ export function RegistrePage() {
               options={['a_jour', 'a_actualiser', 'dormant']} labels={{ a_jour: 'À jour', a_actualiser: 'À actualiser', dormant: 'Dormant' }} />
             <FSelect val={filtres.pipeline} onCh={(v) => fset('pipeline', v)} ph="Pipeline"
               options={['actif_finance', 'amont_non_finance']} labels={{ actif_finance: 'Actif', amont_non_finance: 'Amont' }} />
-            {filtreActif && <button style={S.resetBtn} onClick={() => setFiltres(FILTRES_REG_VIDES)}>Réinitialiser ×</button>}
-            {peutExporter && <button style={S.exportBtn} onClick={exporterCsv}>Exporter CSV/Excel</button>}
+            {filtreActif && <button style={S.resetBtn} onClick={() => setFiltres(FILTRES_REG_VIDES)}><Icone nom="croix" taille={12} /> Réinitialiser</button>}
           </div>
           <div style={S.compteur}>{projetsTries.length} projet(s){filtreActif ? ' (filtré)' : ''}</div>
 
+        <div style={S.cadre}>
         <table style={S.table}>
           <thead>
             <tr>
@@ -223,7 +241,7 @@ export function RegistrePage() {
                 const stick = i === 0 ? S.stickTh0 : i === 1 ? S.stickTh1 : null;
                 return (
                   <th key={h} style={{ ...S.th, ...(sc ? { cursor: 'pointer' } : {}), ...(stick ?? {}) }} onClick={sc ? () => trier(sc) : undefined}>
-                    {h}{sc && tri.col === sc ? (tri.dir === 1 ? ' ▲' : ' ▼') : ''}
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>{h}{sc && tri.col === sc && <Icone nom={tri.dir === 1 ? 'trierHaut' : 'trierBas'} taille={12} />}</span>
                   </th>
                 );
               })}
@@ -278,6 +296,7 @@ export function RegistrePage() {
             )}
           </tbody>
         </table>
+        </div>
         </>
       )}
 
@@ -293,6 +312,7 @@ export function RegistrePage() {
       )}
 
       {vue === 'entites' && <RegistreEntites entites={entites} />}
+    </div>
     </div>
   );
 }
@@ -329,7 +349,7 @@ function RegistreEntites({ entites }: { entites: Entite[] }) {
           <option value="oui">Accréditée</option>
           <option value="non">Non accréditée</option>
         </select>
-        {filtreActif && <button style={S.resetBtn} onClick={() => { setFCat(''); setFMembre(''); setFAccred(''); }}>Réinitialiser ×</button>}
+        {filtreActif && <button style={S.resetBtn} onClick={() => { setFCat(''); setFMembre(''); setFAccred(''); }}><Icone nom="croix" taille={12} /> Réinitialiser</button>}
       </div>
       <div style={S.compteur}>{filtres.length} entité(s){filtreActif ? ` / ${entites.length}` : ''}</div>
 
@@ -366,8 +386,8 @@ function RegistreEntites({ entites }: { entites: Entite[] }) {
 
 function OuiNon({ on }: { on: boolean }) {
   return (
-    <span style={{ fontSize: 11, fontWeight: 600, color: on ? '#1E8449' : '#aaa' }}>
-      {on ? '✓ Oui' : '— Non'}
+    <span style={{ ...ui.pastille, background: on ? '#DCFAE6' : '#F2F4F7', color: on ? '#067647' : '#98A2B3' }}>
+      {on ? 'Oui' : 'Non'}
     </span>
   );
 }
@@ -401,108 +421,33 @@ function EntitesTable({ entites, vide }: { entites: Entite[]; vide: string }) {
 }
 
 const S: Record<string, React.CSSProperties> = {
-  card: {
-    background: '#FFFFFF',
-    border: '1px solid #E2E8F0',
-    borderRadius: 10,
-    padding: '1rem 1.25rem',
-    overflowX: 'auto',
-    boxShadow: '0 1px 3px rgba(0,0,0,0.02)',
-  },
-  tabs: { display: 'flex', gap: 6, marginBottom: 14, flexWrap: 'wrap' },
+  card: { ...ui.carte, overflowX: 'auto' },
+  tabs: { ...ui.onglets, marginBottom: 16 },
   filtres: { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 },
-  fInput: { padding: '7px 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A', fontSize: 12, fontFamily: 'inherit' },
-  fSelect: { padding: '7px 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, fontFamily: 'inherit', background: '#FFFFFF', color: '#0F172A' },
-  resetBtn: { padding: '6px 12px', borderRadius: 16, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#475569', fontSize: 11, fontWeight: 600, cursor: 'pointer' },
-  exportBtn: { padding: '7px 14px', borderRadius: 6, border: 'none', background: '#15803D', color: '#fff', fontSize: 11, fontWeight: 600, cursor: 'pointer', marginLeft: 'auto' },
-  compteur: { fontSize: 11, color: '#64748B', marginBottom: 10, fontWeight: 500 },
+  recherche: { ...ui.filtre, display: 'flex', alignItems: 'center', gap: 8, flex: '1 1 220px', minWidth: 180, color: C.pale, fontWeight: 400 },
+  rechercheChamp: { border: 'none', outline: 'none', background: 'transparent', font: 'inherit', fontSize: 13, color: C.encre, flex: 1, boxShadow: 'none', minWidth: 0 },
+  fInput: ui.filtre,
+  fSelect: { ...ui.filtre, cursor: 'pointer', maxWidth: 165 },
+  resetBtn: { ...ui.btnMini, height: 38, padding: '0 14px', color: C.rougeFonce, borderColor: '#FECDCA', background: C.rougeClair },
+  exportBtn: ui.btnSucces,
+  compteur: { fontSize: 12, color: C.doux, marginBottom: 10, fontWeight: 600 },
+  cadre: { border: `1px solid ${C.ligne}`, borderRadius: 16, overflowX: 'auto' },
   // Colonnes fixes (sticky) au scroll horizontal : ID national + Projet (§5).
-  stickTd0: { position: 'sticky', left: 0, zIndex: 2, background: '#FFFFFF', minWidth: 96, boxShadow: '2px 0 4px -2px rgba(0,0,0,0.1)' },
-  stickTd1: { position: 'sticky', left: 96, zIndex: 2, background: '#FFFFFF', minWidth: 170, boxShadow: '2px 0 4px -2px rgba(0,0,0,0.1)' },
-  stickTh0: { position: 'sticky', left: 0, zIndex: 4, minWidth: 96 },
-  stickTh1: { position: 'sticky', left: 96, zIndex: 4, minWidth: 170 },
-  tab: {
-    padding: '7px 14px',
-    borderRadius: 6,
-    fontSize: 12,
-    fontWeight: 600,
-    color: '#475569',
-    background: '#F8FAFC',
-    border: '1px solid #E2E8F0',
-    cursor: 'pointer',
-    transition: 'all 0.15s ease',
-  },
-  tabActive: { background: '#E0F2FE', color: '#0369A1', borderColor: '#BAE6FD' },
-  tabCount: {
-    fontSize: 10,
-    background: 'rgba(0,0,0,0.06)',
-    borderRadius: 10,
-    padding: '1px 6px',
-    marginLeft: 5,
-  },
-  error: {
-    padding: '10px 14px',
-    background: '#FEF2F2',
-    border: '1px solid #FECACA',
-    color: '#991B1B',
-    borderRadius: 8,
-    fontSize: 12,
-    marginBottom: 12,
-  },
-  table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
-  th: {
-    padding: '10px 10px',
-    textAlign: 'left',
-    fontWeight: 600,
-    color: '#475569',
-    borderBottom: '1px solid #E2E8F0',
-    background: '#F8FAFC',
-    fontSize: 11,
-    whiteSpace: 'nowrap',
-    textTransform: 'uppercase',
-    letterSpacing: '0.3px',
-  },
-  td: { padding: '10px 10px', borderBottom: '1px solid #F1F5F9', verticalAlign: 'middle', color: '#0F172A' },
-  dateHaut: { whiteSpace: 'nowrap', fontSize: 12, lineHeight: 1.5, color: '#0F172A' },
-  dateBas: { whiteSpace: 'nowrap', fontSize: 11, lineHeight: 1.5, color: '#64748B' },
-  pid: {
-    fontSize: 11,
-    fontFamily: 'monospace',
-    color: '#0369A1',
-    fontWeight: 600,
-    background: '#F0F9FF',
-    border: '1px solid #BAE6FD',
-    padding: '2px 6px',
-    borderRadius: 4,
-  },
-  lienNom: {
-    background: 'transparent',
-    border: 'none',
-    color: '#0F172A',
-    cursor: 'pointer',
-    fontWeight: 600,
-    fontSize: 12,
-    textAlign: 'left',
-    padding: 0,
-    textDecoration: 'none',
-    fontFamily: 'inherit',
-  },
-  code: {
-    fontSize: 11,
-    fontFamily: 'monospace',
-    color: '#6B21A8',
-    background: '#F3E8FF',
-    border: '1px solid #E9D5FF',
-    padding: '2px 6px',
-    borderRadius: 4,
-  },
-  actionBtn: {
-    fontSize: 11,
-    padding: '5px 10px',
-    borderRadius: 6,
-    border: 'none',
-    color: '#fff',
-    cursor: 'pointer',
-    fontWeight: 600,
-  },
+  stickTd0: { position: 'sticky', left: 0, zIndex: 2, background: '#FFFFFF', minWidth: 120 },
+  stickTd1: { position: 'sticky', left: 120, zIndex: 2, background: '#FFFFFF', minWidth: 200, boxShadow: '6px 0 8px -6px rgba(16,24,40,.12)' },
+  stickTh0: { position: 'sticky', left: 0, zIndex: 4, minWidth: 120 },
+  stickTh1: { position: 'sticky', left: 120, zIndex: 4, minWidth: 200, boxShadow: '6px 0 8px -6px rgba(16,24,40,.12)' },
+  tab: ui.onglet,
+  tabActive: ui.ongletActif,
+  tabCount: ui.compteur,
+  error: { ...ui.erreur, marginBottom: 12 },
+  table: ui.table,
+  th: ui.th,
+  td: ui.td,
+  dateHaut: { whiteSpace: 'nowrap', fontSize: 12.5, lineHeight: 1.5, color: C.encre },
+  dateBas: { whiteSpace: 'nowrap', fontSize: 11.5, lineHeight: 1.5, color: C.doux, fontWeight: 600 },
+  pid: ui.code,
+  lienNom: { ...ui.lien, color: C.encre, fontSize: 12.5, textAlign: 'left' },
+  code: { ...ui.code, color: C.violet, background: C.violetClair },
+  actionBtn: ui.btnMini,
 };

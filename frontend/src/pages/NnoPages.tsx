@@ -10,6 +10,9 @@ import {
 } from '../api/nno';
 import { projetsApi, type ProjetDetail } from '../api/projets';
 import { useAuth } from '../auth/AuthContext';
+import { EnTetePage } from '../components/EnTetePage';
+import { Icone, type NomIcone } from '../components/Icones';
+import { C, ui } from '../styles/theme';
 import { useToast } from '../components/Toast';
 import { formatDate, formatMontant } from '../lib/format';
 
@@ -30,7 +33,7 @@ function Badge({ statut, retard }: { statut: StatutDemandeNno; retard?: boolean 
   return (
     <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
       <span style={{ ...S.badge, background: c.bg, color: c.fg }}>{LIBELLE_STATUT_NNO[statut]}</span>
-      {retard && <span style={{ ...S.badge, background: '#FEE2E2', color: '#991B1B' }}>⏰ En retard</span>}
+      {retard && <span style={{ ...S.badge, background: '#FEE2E2', color: '#991B1B' }}><Icone nom="horloge" taille={12} /> En retard</span>}
     </span>
   );
 }
@@ -55,21 +58,15 @@ export function NnoListePage() {
 
   return (
     <div style={S.page}>
-      <div style={S.entete}>
-        <div>
-          <h1 style={S.h1}>Demandes de NNO</h1>
-          <div style={S.sous}>
-            {gere
-              ? 'Instruction des demandes de lettre de non-objection déposées par les entités.'
-              : 'Demandes de votre entité. Pour en déposer une, ouvrez la fiche du projet concerné.'}
-          </div>
-        </div>
-      </div>
+      <EnTetePage icone="nno" surtitre="Lettres de non-objection" titre="Demandes de NNO"
+        sous={gere
+          ? 'Instruction des demandes de lettre de non-objection déposées par les entités.'
+          : 'Demandes de votre entité. Pour en déposer une, ouvrez la fiche du projet concerné.'} />
       <div style={S.kpis}>
         <Kpi label={gere ? 'À instruire' : 'En cours au DSO'} valeur={compte((d) => d.statut === 'soumise' || d.statut === 'en_instruction')} />
-        <Kpi label="Complément demandé" valeur={compte((d) => d.statut === 'complement_demande')} couleur="#9A3412" />
-        <Kpi label="En retard" valeur={compte((d) => d.en_retard)} couleur="#991B1B" />
-        <Kpi label="Accordées" valeur={compte((d) => d.statut === 'accordee')} couleur="#15803D" />
+        <Kpi label="Complément demandé" valeur={compte((d) => d.statut === 'complement_demande')} couleur="#B54708" fond="#FEF0C7" icone="declarer" />
+        <Kpi label="En retard" valeur={compte((d) => d.en_retard)} couleur="#B42318" fond="#FEE4E2" icone="horloge" />
+        <Kpi label="Accordées" valeur={compte((d) => d.statut === 'accordee')} couleur="#067647" fond="#DCFAE6" icone="coche" />
       </div>
       <div style={S.card}>
         <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
@@ -107,11 +104,18 @@ export function NnoListePage() {
   );
 }
 
-function Kpi({ label, valeur, couleur = '#0F172A' }: { label: string; valeur: number; couleur?: string }) {
+function Kpi({ label, valeur, couleur = '#0E7490', fond = '#DFF6FB', icone = 'nno' }: {
+  label: string; valeur: number; couleur?: string; fond?: string; icone?: NomIcone;
+}) {
   return (
-    <div style={S.kpi}>
-      <div style={{ ...S.kpiVal, color: couleur }}>{valeur}</div>
-      <div style={S.kpiLabel}>{label}</div>
+    <div style={{ ...S.kpi, display: 'flex', alignItems: 'center', gap: 14 }}>
+      <span style={{ width: 42, height: 42, borderRadius: 13, display: 'grid', placeItems: 'center', color: couleur, background: fond, flexShrink: 0 }}>
+        <Icone nom={icone} taille={20} />
+      </span>
+      <div>
+        <div style={S.kpiVal}>{valeur}</div>
+        <div style={S.kpiLabel}>{label}</div>
+      </div>
     </div>
   );
 }
@@ -144,7 +148,7 @@ function FormulaireDemande({ initial, libelleBouton, onValider, enCours }: {
       <label style={S.label}>Dossier joint (PDF, 10 Mo max., facultatif)
         <input type="file" accept="application/pdf" onChange={(e) => setPiece(e.target.files?.[0] ?? null)} />
       </label>
-      <div><button type="submit" disabled={enCours} style={{ ...S.bouton, background: '#1A5276' }}>{libelleBouton}</button></div>
+      <div><button type="submit" disabled={enCours} style={{ ...S.bouton, background: '#0E7490' }}>{libelleBouton}</button></div>
     </form>
   );
 }
@@ -178,9 +182,9 @@ function NouvelleDemande() {
   if (!projetId) return <div style={S.erreur}>Projet non précisé : ouvrez la demande depuis la fiche du projet.</div>;
   return (
     <div style={S.page}>
-      <Link to={`/projets/${projetId}`} style={S.retour}>← Retour au projet</Link>
-      <h1 style={S.h1}>Demande de lettre de non-objection</h1>
-      <div style={S.sous}>{projet ? `${projet.code_projet} — ${projet.nom}` : 'Chargement du projet…'}</div>
+      <EnTetePage icone="nno" retour={{ vers: `/projets/${projetId}`, libelle: 'Retour au projet' }}
+        surtitre="Nouvelle demande" titre="Demande de lettre de non-objection"
+        sous={projet ? `${projet.code_projet} — ${projet.nom}` : 'Chargement du projet…'} />
       <div style={S.card}>
         <FormulaireDemande
           enCours={enCours} libelleBouton="Déposer la demande" onValider={deposer}
@@ -242,16 +246,10 @@ function DetailDemande({ id }: { id: string }) {
 
   return (
     <div style={S.page}>
-      <Link to="/nno" style={S.retour}>← Demandes de NNO</Link>
-      <div style={S.entete}>
-        <div>
-          <h1 style={S.h1}>{d.numero}</h1>
-          <div style={S.sous}>
-            <Link to={`/projets/${d.projet_id}`} style={S.lien}>{d.code_projet}</Link> — {d.projet_nom} · {d.entite ?? '—'}
-          </div>
-        </div>
-        <Badge statut={d.statut} retard={d.en_retard} />
-      </div>
+      <EnTetePage icone="nno" retour={{ vers: '/nno', libelle: 'Demandes de NNO' }}
+        surtitre={`Demande de NNO · ${d.entite ?? '—'}`} titre={d.numero}
+        sous={<><span>{d.code_projet} — {d.projet_nom}</span><Badge statut={d.statut} retard={d.en_retard} /></>}
+        actions={<Link to={`/projets/${d.projet_id}`}><Icone nom="dossier" taille={15} /> Fiche du projet</Link>} />
 
       {d.motif && (d.statut === 'complement_demande' || d.statut === 'refusee') && (
         <div style={d.statut === 'refusee' ? S.erreur : S.alerte}>
@@ -271,8 +269,8 @@ function DetailDemande({ id }: { id: string }) {
         {d.instructeur && <Ligne k="Instruite par" v={d.instructeur} />}
         {d.decide_le && <Ligne k="Décision le" v={formatDate(d.decide_le)} />}
         <div style={S.actions}>
-          {d.a_piece_jointe && <button style={{ ...S.bouton, background: '#5D6D7E' }} onClick={() => nnoApi.ouvrirPiece(d.id).catch((e) => toast.erreur(msgErreur(e, 'Ouverture impossible.')))}>Dossier joint (PDF)</button>}
-          {d.a_lettre && <button style={{ ...S.bouton, background: '#1E8449' }} onClick={() => nnoApi.ouvrirLettre(d.id).catch((e) => toast.erreur(msgErreur(e, 'Ouverture impossible.')))}>Lettre signée (PDF)</button>}
+          {d.a_piece_jointe && <button style={{ ...S.bouton, background: '#475467' }} onClick={() => nnoApi.ouvrirPiece(d.id).catch((e) => toast.erreur(msgErreur(e, 'Ouverture impossible.')))}>Dossier joint (PDF)</button>}
+          {d.a_lettre && <button style={{ ...S.bouton, background: '#079455' }} onClick={() => nnoApi.ouvrirLettre(d.id).catch((e) => toast.erreur(msgErreur(e, 'Ouverture impossible.')))}>Lettre signée (PDF)</button>}
         </div>
       </div>
 
@@ -281,20 +279,20 @@ function DetailDemande({ id }: { id: string }) {
           <div style={S.titre}>Instruction (DSO)</div>
           <div style={S.actions}>
             {d.statut === 'soumise' && (
-              <button disabled={enCours} style={{ ...S.bouton, background: '#1A5276' }} onClick={() => agir(() => nnoApi.transition(id, 'instruire'), 'Instruction ouverte.')}>Ouvrir l’instruction</button>
+              <button disabled={enCours} style={{ ...S.bouton, background: '#0E7490' }} onClick={() => agir(() => nnoApi.transition(id, 'instruire'), 'Instruction ouverte.')}>Ouvrir l’instruction</button>
             )}
             {d.statut !== 'complement_demande' && (
               <>
-                <a href={`/nno/${d.id}/lettre`} target="_blank" rel="noopener" style={{ ...S.bouton, background: '#5D6D7E', textDecoration: 'none' }}>Préparer la lettre (imprimable)</a>
-                <label style={{ ...S.bouton, background: '#1E8449' }}>
+                <a href={`/nno/${d.id}/lettre`} target="_blank" rel="noopener" style={{ ...S.bouton, background: '#475467', textDecoration: 'none' }}>Préparer la lettre (imprimable)</a>
+                <label style={{ ...S.bouton, background: '#079455' }}>
                   Accorder — téléverser la lettre signée (PDF)
                   <input type="file" accept="application/pdf" style={{ display: 'none' }} disabled={enCours}
                     onChange={(e) => { accorder(e.target.files?.[0]); e.target.value = ''; }} />
                 </label>
-                <button disabled={enCours} style={{ ...S.bouton, background: '#B9770E' }} onClick={() => avecMotif('demander-complement')}>Demander un complément</button>
+                <button disabled={enCours} style={{ ...S.bouton, background: '#DC6803' }} onClick={() => avecMotif('demander-complement')}>Demander un complément</button>
               </>
             )}
-            <button disabled={enCours} style={{ ...S.bouton, background: '#922B21' }} onClick={() => avecMotif('refuser')}>Refuser</button>
+            <button disabled={enCours} style={{ ...S.bouton, background: '#D92D20' }} onClick={() => avecMotif('refuser')}>Refuser</button>
           </div>
           <div style={S.petit}>
             Imprimez la lettre pré-remplie, faites-la signer, puis téléversez le PDF signé : la demande est accordée et la NNO du projet validée.
@@ -362,7 +360,7 @@ export function NnoLettrePage() {
       <style>{'article p { margin: 0 0 12px; } @media print { .no-print { display: none !important; } body { background: #fff; } @page { size: A4; margin: 18mm; } }'}</style>
       <div className="no-print" style={S.barreLettre}>
         <span>Modèle pré-rempli à relire, imprimer, signer puis téléverser sur la demande {d.numero}.</span>
-        <button style={{ ...S.bouton, background: '#1A5276' }} onClick={() => window.print()}>Imprimer</button>
+        <button style={{ ...S.bouton, background: '#0E7490' }} onClick={() => window.print()}>Imprimer</button>
       </div>
       <article style={S.lettre}>
         <header style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 28 }}>
@@ -401,37 +399,37 @@ export function NnoLettrePage() {
 }
 
 const S: Record<string, React.CSSProperties> = {
-  page: { display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 1100 },
+  page: { display: 'flex', flexDirection: 'column', gap: 18, maxWidth: 1200, margin: '0 auto' },
   entete: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' },
-  h1: { fontSize: 20, fontWeight: 700, color: '#0F172A', margin: 0 },
-  sous: { fontSize: 12, color: '#64748B', marginTop: 4 },
-  retour: { fontSize: 12, color: '#1A5276', textDecoration: 'none' },
-  card: { background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: '1.25rem 1.5rem', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' },
-  titre: { fontSize: 13, fontWeight: 700, color: '#0F172A', margin: '0 0 10px', paddingBottom: 6, borderBottom: '1px solid #E2E8F0' },
-  kpis: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 },
-  kpi: { background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 10, padding: '12px 14px' },
-  kpiVal: { fontSize: 22, fontWeight: 700, fontVariantNumeric: 'tabular-nums' },
-  kpiLabel: { fontSize: 11, color: '#64748B', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.3px' },
-  onglet: { padding: '5px 12px', borderRadius: 6, fontSize: 12, fontWeight: 600, color: '#475569', background: '#F8FAFC', border: '1px solid #E2E8F0', cursor: 'pointer' },
-  ongletActif: { background: '#E0F2FE', color: '#0369A1', borderColor: '#BAE6FD' },
-  table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
-  th: { padding: '9px 10px', textAlign: 'left', fontWeight: 600, color: '#475569', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC', fontSize: 11, textTransform: 'uppercase', whiteSpace: 'nowrap' },
-  td: { padding: '9px 10px', borderBottom: '1px solid #F1F5F9', verticalAlign: 'top', color: '#0F172A' },
-  tdNum: { padding: '9px 10px', borderBottom: '1px solid #F1F5F9', verticalAlign: 'top', textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' },
-  petit: { fontSize: 11, color: '#64748B', marginTop: 6 },
-  lien: { color: '#1A5276', fontWeight: 600, textDecoration: 'none' },
-  badge: { fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 999, whiteSpace: 'nowrap' },
-  ligne: { display: 'grid', gridTemplateColumns: 'minmax(140px, 200px) 1fr', gap: 10, fontSize: 13, padding: '5px 0', borderBottom: '1px dashed #F1F5F9' },
-  cle: { color: '#64748B', fontWeight: 600 },
-  actions: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 },
-  bouton: { fontSize: 12, padding: '8px 14px', borderRadius: 6, border: 'none', color: '#fff', cursor: 'pointer', fontWeight: 600, display: 'inline-block' },
-  form: { display: 'flex', flexDirection: 'column', gap: 10 },
-  grille: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 },
-  label: { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 600, color: '#334155' },
-  input: { padding: '8px 10px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 13, fontFamily: 'inherit', fontWeight: 400 },
-  erreur: { padding: '10px 14px', background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', borderRadius: 8, fontSize: 13 },
-  alerte: { padding: '10px 14px', background: '#FFF7ED', border: '1px solid #FED7AA', color: '#9A3412', borderRadius: 8, fontSize: 13 },
-  vide: { padding: 20, color: '#64748B', fontSize: 13 },
+  h1: { fontSize: 22, fontWeight: 800, color: C.encre, margin: 0 },
+  sous: { fontSize: 12.5, color: C.doux, marginTop: 4 },
+  retour: { ...ui.lien, fontSize: 12 },
+  card: ui.carte,
+  titre: { ...ui.carteTitre, margin: '0 0 12px', paddingBottom: 8, borderBottom: `1px solid ${C.ligne}` },
+  kpis: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 14 },
+  kpi: ui.kpi,
+  kpiVal: ui.kpiValeur,
+  kpiLabel: { fontSize: 12, color: C.doux, fontWeight: 600 },
+  onglet: ui.onglet,
+  ongletActif: ui.ongletActif,
+  table: ui.table,
+  th: ui.th,
+  td: { ...ui.td, verticalAlign: 'top' },
+  tdNum: { ...ui.td, verticalAlign: 'top', textAlign: 'right', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' },
+  petit: { ...ui.petit, marginTop: 6 },
+  lien: { color: C.sarcelle, fontWeight: 700, textDecoration: 'none' },
+  badge: { ...ui.pastille, padding: '3px 10px' },
+  ligne: { display: 'grid', gridTemplateColumns: 'minmax(140px, 200px) 1fr', gap: 10, fontSize: 13, padding: '8px 0', borderBottom: `1px solid ${C.ligne}` },
+  cle: { color: C.doux, fontWeight: 600 },
+  actions: { display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 },
+  bouton: { ...ui.btnPrimaire, border: 'none' },
+  form: { display: 'flex', flexDirection: 'column', gap: 14 },
+  grille: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14 },
+  label: { display: 'flex', flexDirection: 'column', gap: 5, fontSize: 12, fontWeight: 600, color: '#475467' },
+  input: { ...ui.input, fontWeight: 400 },
+  erreur: ui.erreur,
+  alerte: { ...ui.alerte, display: 'block' },
+  vide: { padding: 20, color: C.doux, fontSize: 13 },
   fondLettre: { background: '#E5E7EB', minHeight: '100vh', padding: '20px 0' },
   barreLettre: { maxWidth: '210mm', margin: '0 auto 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, fontSize: 12, color: '#334155' },
   lettre: { background: '#fff', maxWidth: '210mm', minHeight: '270mm', margin: '0 auto', padding: '20mm 18mm', boxSizing: 'border-box', color: '#111', fontFamily: 'Georgia, "Times New Roman", serif' },

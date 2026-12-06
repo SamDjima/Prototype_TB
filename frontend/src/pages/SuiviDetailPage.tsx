@@ -10,6 +10,8 @@ import { useAuth } from '../auth/AuthContext';
 import { useToast } from '../components/Toast';
 import { ETAPES_MAJ, StatutBadge, STATUT_LABELS, WorkflowSteps } from '../components/WorkflowSteps';
 import { FormulaireMaj } from '../components/FormulaireMaj';
+import { EnTetePage } from '../components/EnTetePage';
+import { Icone } from '../components/Icones';
 import { PASTILLE_LIBRE, PASTILLE_VALIDATION, S, fmtDate, fmtNombre } from '../components/stylesSuivi';
 
 const LIBELLES_ACTION: Record<string, string> = {
@@ -147,25 +149,21 @@ export function SuiviDetailPage() {
   }
 
   return (
-    <>
-      <div style={{ marginBottom: 10 }}><Link to="/suivi" style={{ fontSize: 12, color: '#1A5276' }}>← Mises à jour</Link></div>
+    <div className="page">
+      <EnTetePage icone="maj" retour={{ vers: '/suivi', libelle: 'Mises à jour' }}
+        surtitre={`${maj.code_projet} · ${maj.institution_nom ?? ''}`} titre={maj.projet_nom}
+        sous={<>
+          <span>Mise à jour du {fmtDate(maj.date_effet)} · S{maj.semestre} {maj.annee}</span>
+          {maj.type === 'soumise'
+            ? <span style={PASTILLE_VALIDATION}>Soumise à validation</span>
+            : <span style={PASTILLE_LIBRE}>Champs libres</span>}
+        </>}
+        actions={<Link to={`/projets/${maj.projet_id}`}><Icone nom="dossier" taille={15} /> Fiche du projet</Link>} />
       <div style={S.card}>
         <div style={S.head}>
-          <div>
-            <div style={{ fontSize: 11, color: '#64748B' }}>
-              <Link to={`/projets/${maj.projet_id}`} style={{ color: '#1A5276' }}>{maj.code_projet}</Link> · {maj.institution_nom}
-            </div>
-            <h1 style={{ fontSize: 17, margin: '2px 0', color: '#0F172A' }}>{maj.projet_nom}</h1>
-            <div style={{ fontSize: 12, color: '#475569' }}>
-              Mise à jour du {fmtDate(maj.date_effet)} · S{maj.semestre} {maj.annee} ·{' '}
-              {maj.type === 'soumise'
-                ? <span style={PASTILLE_VALIDATION}>Soumise à validation</span>
-                : <span style={PASTILLE_LIBRE}>Champs libres</span>}
-            </div>
-          </div>
-          <div style={{ textAlign: 'right' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
             <StatutBadge statut={maj.statut} />
-            {maj.type === 'soumise' && <div style={{ marginTop: 6 }}><WorkflowSteps statut={maj.statut} etapes={ETAPES_MAJ} /></div>}
+            {maj.type === 'soumise' && <WorkflowSteps statut={maj.statut} etapes={ETAPES_MAJ} />}
           </div>
         </div>
 
@@ -259,6 +257,6 @@ export function SuiviDetailPage() {
           </table>
         )}
       </div>
-    </>
+    </div>
   );
 }

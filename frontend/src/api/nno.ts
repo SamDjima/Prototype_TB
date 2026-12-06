@@ -11,10 +11,10 @@ export const LIBELLE_STATUT_NNO: Record<StatutDemandeNno, string> = {
   refusee: 'Refusée',
 };
 export const COULEUR_STATUT_NNO: Record<StatutDemandeNno, { bg: string; fg: string }> = {
-  soumise: { bg: '#E0F2FE', fg: '#0369A1' },
+  soumise: { bg: '#E0F2FE', fg: '#0E7490' },
   en_instruction: { bg: '#FEF9C3', fg: '#854D0E' },
   complement_demande: { bg: '#FFEDD5', fg: '#9A3412' },
-  accordee: { bg: '#DCFCE7', fg: '#15803D' },
+  accordee: { bg: '#DCFCE7', fg: '#067647' },
   refusee: { bg: '#FEE2E2', fg: '#991B1B' },
 };
 export const STATUTS_OUVERTS: StatutDemandeNno[] = ['soumise', 'en_instruction', 'complement_demande'];

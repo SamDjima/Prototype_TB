@@ -17,6 +17,9 @@ import { WorkflowSteps, StatutBadge, ETAPES_PROJET } from '../components/Workflo
 import { Jauge, tauxDecaissement } from '../components/Jauge';
 import { formatMontant, formatNombre, formatDate } from '../lib/format';
 import { DateFin } from '../components/DateFin';
+import { EnTetePage } from '../components/EnTetePage';
+import { Icone } from '../components/Icones';
+import { C, ui } from '../styles/theme';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
 const enM = (v: number | string) => Math.round((Number(v) / 1_000_000) * 10) / 10;
@@ -30,18 +33,18 @@ const optCourbe: ChartOptions<'line'> = {
 interface ActionDispo { action: ActionWorkflow; label: string; couleur: string; }
 function actionsDisponibles(p: ProjetDetail, ctx: { estAuteur: boolean; membre: boolean; can: (x: Permission) => boolean }): ActionDispo[] {
   const a: ActionDispo[] = [];
-  const rejeter = { action: 'rejeter' as const, label: 'Rejeter', couleur: '#922B21' };
+  const rejeter = { action: 'rejeter' as const, label: 'Rejeter', couleur: '#D92D20' };
   if (p.statut_registre === 'Brouillon' && !p.soumis && ctx.estAuteur && ctx.can('projet:create')) {
-    a.push({ action: 'soumettre', label: 'Soumettre', couleur: '#1A5276' });
+    a.push({ action: 'soumettre', label: 'Soumettre', couleur: '#0E7490' });
   }
   if (p.statut_registre === 'Brouillon' && p.soumis && !ctx.estAuteur && ctx.membre && ctx.can('projet:validate:tech')) {
-    a.push({ action: 'valider-tech', label: 'Valider (entité)', couleur: '#1A5276' }, rejeter);
+    a.push({ action: 'valider-tech', label: 'Valider (entité)', couleur: '#0E7490' }, rejeter);
   }
   if ((p.statut_registre === 'Validé tech.' || p.statut_registre === 'En attente NNO') && ctx.can('projet:validate:nat')) {
     a.push({ action: 'valider-nat', label: 'Valider (DSO)', couleur: '#6C3483' }, rejeter);
   }
   if (p.statut_registre === 'Validé nat.' && ctx.can('projet:validate:nat')) {
-    a.push({ action: 'publier', label: 'Intégrer au registre', couleur: '#1E8449' }, rejeter);
+    a.push({ action: 'publier', label: 'Intégrer au registre', couleur: '#079455' }, rejeter);
   }
   return a;
 }
@@ -150,12 +153,12 @@ export function FicheProjetPage() {
   if (erreur) {
     return (
       <div style={S.card}>
-        <div style={S.error}>{erreur}</div>
-        <button style={S.retour} onClick={() => nav('/registre')}>← Retour au registre</button>
+        <div style={S.error}><Icone nom="alerte" taille={16} /> {erreur}</div>
+        <button style={S.retour} onClick={() => nav('/registre')}><Icone nom="chevronG" taille={14} /> Retour au registre</button>
       </div>
     );
   }
-  if (!projet) return <div style={{ color: '#888', padding: '1rem' }}>Chargement de la fiche…</div>;
+  if (!projet) return <div style={{ color: '#667085', padding: '1rem' }}>Chargement de la fiche…</div>;
 
   const estAuteur = projet.cree_par === user?.id;
   const taux = tauxDecaissement(projet.montant_decaisse, projet.montant_approuve);
@@ -172,14 +175,16 @@ export function FicheProjetPage() {
   const libelleRegistre = projet.statut_registre === 'Brouillon' && projet.soumis ? "Soumis à l'entité" : undefined;
 
   return (
-    <>
-      <button style={S.retour} onClick={() => nav('/registre')}>← Retour au registre</button>
-
-      <div style={S.entete}>
-        <div>
-          <div style={{ fontSize: 11, color: '#888' }}>{projet.code_projet} · {projet.institution_nom}</div>
-          <h2 style={{ margin: '2px 0', fontSize: 18, color: '#1A5276' }}>{projet.nom}</h2>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+    <div className="page">
+      <EnTetePage icone="dossier" retour={{ vers: '/registre', libelle: 'Retour au registre' }}
+        surtitre={`${projet.code_projet} · ${projet.institution_nom}`} titre={projet.nom}
+        actions={aDesActions ? (
+          <button className="ep-principal" onClick={() => actionsRef.current?.scrollIntoView({ behavior: 'smooth' })}>
+            <Icone nom="eclair" taille={15} /> Actions disponibles
+          </button>
+        ) : undefined}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <StatutBadge statut={libelleRegistre ? 'soumis_entite' : projet.statut_registre} libelle={libelleRegistre} />
             {projet.statut_registre === 'Actif' && projet.etat_suivi && <StatutBadge statut={projet.etat_suivi} />}
             <span style={S.chip}>{projet.statut_projet}</span>
@@ -192,22 +197,22 @@ export function FicheProjetPage() {
                 </span>
               ))}
             <span style={S.chip}>{projet.pipeline === 'actif_finance' ? 'Actif (financé)' : 'Amont (non financé)'}</span>
-            {projet.est_gcf && <span style={{ ...S.chip, background: '#F4ECF7', color: '#6C3483' }}>GCF</span>}
-            {projet.est_redd && <span style={{ ...S.chip, background: '#FDEDEC', color: '#922B21' }}>REDD+</span>}
+            {projet.est_gcf && <span style={{ ...S.chip, background: '#EDE5FE', color: '#5B21B6', borderColor: '#EDE5FE' }}>GCF</span>}
+            {projet.est_redd && <span style={{ ...S.chip, background: '#D1FAE5', color: '#065F46', borderColor: '#D1FAE5' }}>REDD+</span>}
             {projet.nno_requise && (
-              <span style={{ ...S.chip, background: '#FDEBD0', color: '#B9770E' }}
+              <span style={{ ...S.chip, background: '#FEF0C7', color: '#93370D', borderColor: '#FEF0C7', display: 'inline-flex', alignItems: 'center', gap: 4 }}
                 title={projet.nno_fournie ? 'Lettre de non-objection fournie' : 'Lettre de non-objection attendue'}>
-                📄 NNO {projet.nno_validee ? '✓ validée' : projet.nno_fournie ? 'fournie — à vérifier' : 'attendue'}
+                <Icone nom="nno" taille={13} /> NNO {projet.nno_validee ? 'validée' : projet.nno_fournie ? 'fournie — à vérifier' : 'attendue'}
               </span>
             )}
           </div>
+          <div style={{ minWidth: 220 }}>
+            <div style={{ fontSize: 11, color: 'rgba(255,255,255,.65)', marginBottom: 6, fontWeight: 600 }}>Circuit de déclaration</div>
+            <WorkflowSteps statut={projet.statut_registre} etapes={ETAPES_PROJET} />
+            {projet.sans_validation_entite && <div style={{ fontSize: 11, color: '#FDE68A', marginTop: 4 }}>Sans validation entité</div>}
+          </div>
         </div>
-        <div style={{ minWidth: 220 }}>
-          <div style={{ fontSize: 11, color: '#888', marginBottom: 4 }}>Circuit de déclaration</div>
-          <WorkflowSteps statut={projet.statut_registre} etapes={ETAPES_PROJET} />
-          {projet.sans_validation_entite && <div style={{ fontSize: 10, color: '#92400E', marginTop: 4 }}>Sans validation entité</div>}
-        </div>
-      </div>
+      </EnTetePage>
 
       {projet.statut_registre === 'Brouillon' && projet.motif_rejet && (
         <div style={S.error}>Rejeté{projet.rejete_nom ? ` par ${projet.rejete_nom}` : ''} — {projet.motif_rejet}</div>
@@ -231,7 +236,7 @@ export function FicheProjetPage() {
             max={projet.date_fin_prevue ?? undefined}
             editable={peutEditerDates}
             onSave={(v) => majDate('date_debut', v)}
-            render={() => <span style={{ fontWeight: 500, color: '#333' }}>{formatDate(projet.date_debut)}</span>}
+            render={() => <span style={{ fontWeight: 500, color: '#101828' }}>{formatDate(projet.date_debut)}</span>}
           />
           <DateEditable
             label="Date de fin prévisionnelle"
@@ -250,22 +255,22 @@ export function FicheProjetPage() {
           <Ligne k="Décaissé (cumul)" v={formatMontant(projet.montant_decaisse)} />
           <div style={{ margin: '8px 0' }}><Jauge pct={taux} large /></div>
           {(projet.financements?.length ?? 0) > 1 && (
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 11, margin: '4px 0 10px' }}>
+            <table style={{ ...ui.table, fontSize: 11.5, margin: '4px 0 10px' }}>
               <caption style={{ textAlign: 'left', fontSize: 11, color: '#64748B', marginBottom: 4 }}>
                 Cofinancement — part de chaque bailleur (le total du projet est leur somme)
               </caption>
               <thead>
                 <tr>{['Bailleur', 'Engagé', 'Approuvé', 'Décaissé'].map((h) => (
-                  <th key={h} style={{ textAlign: 'left', padding: '3px 4px', color: '#475569', borderBottom: '1px solid #E2E8F0' }}>{h}</th>
+                  <th key={h} style={{ ...ui.th, padding: '6px 8px' }}>{h}</th>
                 ))}</tr>
               </thead>
               <tbody>
                 {projet.financements.map((l) => (
                   <tr key={l.bailleur_id}>
-                    <td style={{ padding: '3px 4px' }} title={l.bailleur_nom}>{l.bailleur_code}{l.principal ? ' (principal)' : ''}</td>
-                    <td style={{ padding: '3px 4px' }}>{formatMontant(l.montant_engage, true)}</td>
-                    <td style={{ padding: '3px 4px' }}>{formatMontant(l.montant_approuve, true)}</td>
-                    <td style={{ padding: '3px 4px' }}>{formatMontant(l.montant_decaisse, true)}</td>
+                    <td style={{ padding: '6px 8px', borderBottom: '1px solid #F0F3F2' }} title={l.bailleur_nom}>{l.bailleur_code}{l.principal ? ' (principal)' : ''}</td>
+                    <td style={{ padding: '6px 8px', borderBottom: '1px solid #F0F3F2' }}>{formatMontant(l.montant_engage, true)}</td>
+                    <td style={{ padding: '6px 8px', borderBottom: '1px solid #F0F3F2' }}>{formatMontant(l.montant_approuve, true)}</td>
+                    <td style={{ padding: '6px 8px', borderBottom: '1px solid #F0F3F2' }}>{formatMontant(l.montant_decaisse, true)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -301,7 +306,7 @@ export function FicheProjetPage() {
             <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
               {demandesNno.map((d) => (
                 <div key={d.id} style={{ fontSize: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <a href={`/nno/${d.id}`} onClick={(e) => { e.preventDefault(); nav(`/nno/${d.id}`); }} style={{ color: '#1A5276', fontWeight: 600 }}>{d.numero}</a>
+                  <a href={`/nno/${d.id}`} onClick={(e) => { e.preventDefault(); nav(`/nno/${d.id}`); }} style={{ color: '#0E7490', fontWeight: 600 }}>{d.numero}</a>
                   <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: COULEUR_STATUT_NNO[d.statut].bg, color: COULEUR_STATUT_NNO[d.statut].fg }}>
                     {LIBELLE_STATUT_NNO[d.statut]}
                   </span>
@@ -312,20 +317,20 @@ export function FicheProjetPage() {
           )}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
             {demandeNnoPossible && (
-              <button style={{ ...S.actionBtn, background: '#1E8449' }} onClick={() => nav(`/nno/nouvelle?projet=${projet.id}`)}>Demander la NNO</button>
+              <button style={{ ...S.actionBtn, background: '#079455' }} onClick={() => nav(`/nno/nouvelle?projet=${projet.id}`)}>Demander la NNO</button>
             )}
-            {projet.nno_fournie && <button style={{ ...S.actionBtn, background: '#1A5276' }} onClick={telechargerNno}>Télécharger la lettre (PDF)</button>}
+            {projet.nno_fournie && <button style={{ ...S.actionBtn, background: '#0E7490' }} onClick={telechargerNno}>Télécharger la lettre (PDF)</button>}
             {deposeNno && (
-              <label style={{ ...S.actionBtn, background: '#5D6D7E' }}>
+              <label style={{ ...S.actionBtn, background: '#475467' }}>
                 {projet.nno_fournie ? 'Remplacer la lettre (secours)' : 'Déposer la lettre (secours)'}
                 <input type="file" accept="application/pdf" style={{ display: 'none' }} onChange={(e) => uploadNno(e.target.files?.[0])} />
               </label>
             )}
             {deposeNno && projet.nno_fournie && !projet.nno_validee && (
-              <button style={{ ...S.actionBtn, background: '#922B21' }} onClick={supprimerNno}>Retirer</button>
+              <button style={{ ...S.actionBtn, background: '#D92D20' }} onClick={supprimerNno}>Retirer</button>
             )}
             {gereNno && projet.nno_fournie && (
-              <button style={{ ...S.actionBtn, background: projet.nno_validee ? '#922B21' : '#1E8449' }} onClick={() => validerNno(!projet.nno_validee)}>
+              <button style={{ ...S.actionBtn, background: projet.nno_validee ? '#D92D20' : '#079455' }} onClick={() => validerNno(!projet.nno_validee)}>
                 {projet.nno_validee ? 'Invalider la NNO' : 'Valider la NNO'}
               </button>
             )}
@@ -341,8 +346,8 @@ export function FicheProjetPage() {
               data={{
                 labels: [...instantanes].reverse().map((s) => `S${s.semestre} ${s.annee}`),
                 datasets: [
-                  { label: 'Approuvé', data: [...instantanes].reverse().map((s) => enM(s.montant_approuve)), borderColor: '#1A5276', backgroundColor: '#1A5276', tension: 0.3 },
-                  { label: 'Décaissé (cumul)', data: [...instantanes].reverse().map((s) => enM(s.montant_decaisse)), borderColor: '#1E8449', backgroundColor: '#1E8449', tension: 0.3 },
+                  { label: 'Approuvé', data: [...instantanes].reverse().map((s) => enM(s.montant_approuve)), borderColor: '#0E7490', backgroundColor: '#0E7490', tension: 0.35, borderWidth: 3, pointRadius: 4 },
+                  { label: 'Décaissé (cumul)', data: [...instantanes].reverse().map((s) => enM(s.montant_decaisse)), borderColor: '#34D399', backgroundColor: '#34D399', tension: 0.35, borderWidth: 3, pointRadius: 4 },
                 ],
               }}
               options={optCourbe}
@@ -355,8 +360,8 @@ export function FicheProjetPage() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div style={S.titre}>Mises à jour · {majs.length}</div>
           {peutMaj && (
-            <button style={{ ...S.actionBtn, background: '#1A5276' }} onClick={() => nav(`/suivi?nouvelle&projet=${projet.id}`)}>
-              + Mettre à jour
+            <button style={{ ...S.actionBtn, background: '#0E7490' }} onClick={() => nav(`/suivi?nouvelle&projet=${projet.id}`)}>
+              <Icone nom="plus" taille={14} /> Mettre à jour
             </button>
           )}
         </div>
@@ -398,7 +403,7 @@ export function FicheProjetPage() {
               ))}
             </tbody>
           </table>
-          {instantanes.some((s) => s.corrige) && <div style={{ fontSize: 10, color: '#888', marginTop: 6 }}>* Instantané corrigé par l'Administrateur (motif au journal d'audit).</div>}
+          {instantanes.some((s) => s.corrige) && <div style={{ fontSize: 10, color: '#667085', marginTop: 6 }}>* Instantané corrigé par l'Administrateur (motif au journal d'audit).</div>}
         </div>
       )}
 
@@ -414,7 +419,7 @@ export function FicheProjetPage() {
 
       {/* Panneau d'actions contextuel — selon profil et statut */}
       {aDesActions && (
-        <div style={{ ...S.card, borderColor: '#AED6F1' }} ref={actionsRef}>
+        <div style={{ ...S.card, borderColor: '#B9E6F2', background: 'linear-gradient(180deg, #F0FBFD, #FFFFFF)' }} ref={actionsRef}>
           <div style={S.titre}>Actions disponibles</div>
           {projet.statut_registre === 'En attente NNO' && !projet.nno_validee && (
             <div style={{ fontSize: 12, color: '#9A3412', marginBottom: 8 }}>
@@ -427,19 +432,19 @@ export function FicheProjetPage() {
                 {act.label}
               </button>
             ))}
-            {peutSuppr && <button style={{ ...S.actionBtn, background: '#922B21' }} onClick={supprimer}>Supprimer</button>}
+            {peutSuppr && <button style={{ ...S.actionBtn, background: '#D92D20' }} onClick={supprimer}>Supprimer</button>}
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }
 
 function Ligne({ k, v }: { k: string; v: string }) {
   return (
     <div style={S.ligne}>
-      <span style={{ color: '#888' }}>{k}</span>
-      <span style={{ fontWeight: 500, color: '#333', textAlign: 'right' }}>{v}</span>
+      <span style={{ color: '#667085' }}>{k}</span>
+      <span style={{ fontWeight: 500, color: '#101828', textAlign: 'right' }}>{v}</span>
     </div>
   );
 }
@@ -463,11 +468,11 @@ function DateEditable({
   if (!edit) {
     return (
       <div style={S.ligne}>
-        <span style={{ color: '#888' }}>{label}</span>
+        <span style={{ color: '#667085' }}>{label}</span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
           {render()}
           {editable && (
-            <button title="Modifier la date" onClick={() => { setVal(value ?? ''); setEdit(true); }} style={S.editBtn}>✏️</button>
+            <button title="Modifier la date" aria-label={`Modifier : ${label}`} onClick={() => { setVal(value ?? ''); setEdit(true); }} style={S.editBtn}><Icone nom="crayon" taille={13} /></button>
           )}
         </span>
       </div>
@@ -475,16 +480,17 @@ function DateEditable({
   }
   return (
     <div style={S.ligne}>
-      <span style={{ color: '#888' }}>{label}</span>
+      <span style={{ color: '#667085' }}>{label}</span>
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
         <input type="date" value={val} min={min} max={max} onChange={(e) => setVal(e.target.value)} style={S.dateInput} />
         <button
           disabled={busy || !val}
           title="Confirmer"
           onClick={async () => { setBusy(true); try { await onSave(val); setEdit(false); } catch { /* garde l'éditeur ouvert */ } finally { setBusy(false); } }}
-          style={{ ...S.iconBtn, color: '#1E8449' }}
-        >✅</button>
-        <button disabled={busy} title="Annuler" onClick={() => { setVal(value ?? ''); setEdit(false); }} style={{ ...S.iconBtn, color: '#922B21' }}>✗</button>
+          aria-label="Confirmer"
+          style={{ ...S.iconBtn, color: '#067647', background: '#DCFAE6' }}
+        ><Icone nom="coche" taille={15} /></button>
+        <button disabled={busy} title="Annuler" aria-label="Annuler" onClick={() => { setVal(value ?? ''); setEdit(false); }} style={{ ...S.iconBtn, color: '#B42318', background: '#FEF3F2' }}><Icone nom="croix" taille={14} /></button>
       </span>
     </div>
   );
@@ -493,28 +499,27 @@ function DateEditable({
 function BlocTexte({ k, v }: { k: string; v: string }) {
   return (
     <div style={{ marginBottom: 10 }}>
-      <div style={{ fontSize: 11, color: '#888', fontWeight: 600, marginBottom: 3 }}>{k}</div>
-      <div style={{ fontSize: 13, color: '#444', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{v}</div>
+      <div style={{ fontSize: 11, color: '#667085', fontWeight: 600, marginBottom: 3 }}>{k}</div>
+      <div style={{ fontSize: 13, color: '#344054', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{v}</div>
     </div>
   );
 }
 
 const S: Record<string, React.CSSProperties> = {
-  retour: { background: 'transparent', border: 'none', color: '#0369A1', cursor: 'pointer', fontSize: 12, fontWeight: 600, marginBottom: 12, padding: 0 },
-  entete: { display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: '1.25rem 1.5rem', marginBottom: '.85rem', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' },
-  chip: { fontSize: 11, padding: '3px 10px', borderRadius: 6, fontWeight: 600, background: '#F0F9FF', color: '#0369A1', border: '1px solid #BAE6FD' },
-  desc: { background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 10, padding: '12px 16px', fontSize: 13, color: '#334155', marginBottom: '.85rem', lineHeight: 1.6, boxShadow: '0 1px 2px rgba(0,0,0,0.02)' },
-  cols: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 14, marginBottom: '.85rem' },
-  card: { background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: '1.25rem 1.5rem', marginBottom: '.85rem', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' },
-  titre: { fontSize: 13, fontWeight: 700, color: '#0F172A', margin: '4px 0 10px', paddingBottom: 6, borderBottom: '1px solid #E2E8F0' },
-  ligne: { display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12, padding: '6px 0', borderBottom: '1px solid #F1F5F9' },
-  table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
-  th: { padding: '10px 10px', textAlign: 'left', fontWeight: 600, color: '#475569', borderBottom: '1px solid #E2E8F0', background: '#F8FAFC', fontSize: 11, whiteSpace: 'nowrap', textTransform: 'uppercase', letterSpacing: '0.3px' },
-  td: { padding: '10px 10px', borderBottom: '1px solid #F1F5F9', color: '#0F172A' },
-  miniBadge: { fontSize: 11, padding: '2px 8px', borderRadius: 6, fontWeight: 600, background: '#F1F5F9', color: '#475569', whiteSpace: 'nowrap' },
-  actionBtn: { fontSize: 12, padding: '8px 16px', borderRadius: 6, border: 'none', color: '#fff', cursor: 'pointer', fontWeight: 600, display: 'inline-block' },
-  error: { padding: '10px 14px', background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', borderRadius: 8, fontSize: 13, marginBottom: 12 },
-  editBtn: { background: 'transparent', border: 'none', cursor: 'pointer', fontSize: 12, padding: 0, lineHeight: 1 },
-  iconBtn: { background: 'transparent', border: 'none', cursor: 'pointer', fontSize: 13, padding: 0, lineHeight: 1 },
-  dateInput: { padding: '4px 8px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 12, fontFamily: 'inherit' },
+  retour: { ...ui.lien, display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 12 },
+  chip: { fontSize: 11.5, padding: '3px 10px', borderRadius: 999, fontWeight: 600, background: 'rgba(255,255,255,.12)', color: '#fff', border: '1px solid rgba(255,255,255,.2)' },
+  desc: { ...ui.carte, padding: '14px 20px', fontSize: 13.5, color: C.texte, lineHeight: 1.65 },
+  cols: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 18 },
+  card: ui.carte,
+  titre: { ...ui.carteTitre, margin: '4px 0 10px', paddingBottom: 8, borderBottom: `1px solid ${C.ligne}` },
+  ligne: { display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12.5, padding: '8px 0', borderBottom: `1px solid ${C.ligne}` },
+  table: ui.table,
+  th: ui.th,
+  td: ui.td,
+  miniBadge: { ...ui.pastille, background: '#F2F4F7', color: '#475467' },
+  actionBtn: { ...ui.btnPrimaire, border: 'none' },
+  error: { ...ui.erreur, marginBottom: 0 },
+  editBtn: { width: 26, height: 26, display: 'inline-grid', placeItems: 'center', background: '#ECFDFF', border: '1px solid #B9E6F2', borderRadius: 8, color: C.sarcelle, cursor: 'pointer', padding: 0 },
+  iconBtn: { width: 28, height: 28, display: 'inline-grid', placeItems: 'center', border: 'none', borderRadius: 8, cursor: 'pointer', padding: 0 },
+  dateInput: { ...ui.input, width: 'auto', padding: '5px 10px', fontSize: 12.5 },
 };

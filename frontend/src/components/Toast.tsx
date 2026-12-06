@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useRef, useState } from 'react';
+import { Icone, type NomIcone } from './Icones';
 
 // =============================================================================
 // Feedback visuel (briefing §P3) : toasts succès/erreur (auto-dismiss 3 s) et
@@ -71,8 +72,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {/* Pile de toasts */}
       <div className="no-print" style={S.pile}>
         {toasts.map((t) => (
-          <div key={t.id} style={{ ...S.toast, ...COULEUR[t.type] }}>
-            <span style={{ fontWeight: 700 }}>{ICONE[t.type]}</span>
+          <div key={t.id} className="toast-entree" role="status" style={S.toast}>
+            <span style={{ ...S.toastIcone, ...COULEUR[t.type] }}><Icone nom={ICONE[t.type]} taille={16} /></span>
             <span>{t.message}</span>
           </div>
         ))}
@@ -81,15 +82,18 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {/* Modale de confirmation */}
       {confirm && (
         <div style={S.overlay} onClick={() => fermer(false)}>
-          <div style={S.modale} onClick={(e) => e.stopPropagation()}>
-            <div style={{ fontSize: 15, fontWeight: 700, color: confirm.danger ? '#922B21' : '#1A5276', marginBottom: 8 }}>
+          <div className="toast-entree" role="dialog" aria-modal="true" aria-labelledby="modale-titre" style={S.modale} onClick={(e) => e.stopPropagation()}>
+            <span style={{ ...S.modaleIcone, color: confirm.danger ? '#B42318' : '#0E7490', background: confirm.danger ? '#FEE4E2' : '#DFF6FB' }}>
+              <Icone nom={confirm.danger ? 'alerte' : 'info'} taille={22} />
+            </span>
+            <div id="modale-titre" style={{ fontSize: 17, fontWeight: 800, color: '#101828', margin: '14px 0 6px' }}>
               {confirm.titre ?? 'Confirmation'}
             </div>
-            <div style={{ fontSize: 13, color: '#555', lineHeight: 1.5 }}>{confirm.message}</div>
+            <div style={{ fontSize: 13.5, color: '#475467', lineHeight: 1.55 }}>{confirm.message}</div>
             {confirm.champMotif && (
               <div style={{ marginTop: 12 }}>
-                <label style={{ fontSize: 11, color: '#666', fontWeight: 600 }}>
-                  {confirm.motifLabel ?? 'Motif (traçabilité — obligatoire)'} <span style={{ color: '#922B21' }}>*</span>
+                <label style={{ fontSize: 12, color: '#475467', fontWeight: 600 }}>
+                  {confirm.motifLabel ?? 'Motif (traçabilité — obligatoire)'} <span style={{ color: '#D92D20' }}>*</span>
                 </label>
                 <textarea
                   autoFocus
@@ -100,10 +104,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 />
               </div>
             )}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 16 }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
               <button style={S.annuler} onClick={() => fermer(false)}>Annuler</button>
               <button
-                style={{ ...S.confirmer, background: confirm.danger ? '#922B21' : '#1A5276', opacity: confirm.champMotif && motif.trim().length < 3 ? 0.5 : 1 }}
+                style={{ ...S.confirmer, background: confirm.danger ? '#D92D20' : '#0E7490', opacity: confirm.champMotif && motif.trim().length < 3 ? 0.5 : 1 }}
                 onClick={() => fermer(true)}
               >
                 {confirm.labelConfirmer ?? 'Confirmer'}
@@ -117,24 +121,26 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 }
 
 const COULEUR: Record<ToastType, React.CSSProperties> = {
-  succes: { background: '#1E8449' },
-  erreur: { background: '#922B21' },
-  info: { background: '#1A5276' },
+  succes: { background: '#DCFAE6', color: '#067647' },
+  erreur: { background: '#FEE4E2', color: '#B42318' },
+  info: { background: '#DFF6FB', color: '#0E7490' },
 };
-const ICONE: Record<ToastType, string> = { succes: '✓', erreur: '✕', info: 'ℹ' };
+const ICONE: Record<ToastType, NomIcone> = { succes: 'coche', erreur: 'alerte', info: 'info' };
 
 const S: Record<string, React.CSSProperties> = {
-  pile: { position: 'fixed', top: 16, right: 16, display: 'flex', flexDirection: 'column', gap: 8, zIndex: 1000 },
+  pile: { position: 'fixed', top: 18, right: 18, display: 'flex', flexDirection: 'column', gap: 10, zIndex: 1100 },
   toast: {
-    display: 'flex', alignItems: 'center', gap: 10, color: '#fff', padding: '10px 16px',
-    borderRadius: 8, fontSize: 13, boxShadow: '0 4px 14px rgba(0,0,0,.18)', maxWidth: 380,
+    display: 'flex', alignItems: 'center', gap: 12, color: '#101828', padding: '10px 16px 10px 10px', background: '#fff',
+    borderRadius: 16, fontSize: 13, fontWeight: 600, border: '1px solid #E6ECEA', boxShadow: '0 12px 32px rgba(10,42,47,.16)', maxWidth: 400,
   },
+  toastIcone: { width: 32, height: 32, borderRadius: 10, display: 'grid', placeItems: 'center', flexShrink: 0 },
   overlay: {
-    position: 'fixed', inset: 0, background: 'rgba(0,0,0,.4)', display: 'flex',
-    alignItems: 'center', justifyContent: 'center', zIndex: 1001,
+    position: 'fixed', inset: 0, background: 'rgba(10,42,47,.36)', backdropFilter: 'blur(3px)', display: 'flex',
+    alignItems: 'center', justifyContent: 'center', zIndex: 1101,
   },
-  modale: { background: '#fff', borderRadius: 12, padding: '1.25rem 1.5rem', width: 'min(440px, 92vw)', boxShadow: '0 10px 40px rgba(0,0,0,.25)' },
-  motif: { width: '100%', height: 64, resize: 'vertical', padding: '7px 10px', borderRadius: 8, border: '1px solid #ddd', fontSize: 12, fontFamily: 'inherit', marginTop: 4 },
-  annuler: { padding: '8px 16px', borderRadius: 8, border: '1px solid #ccc', background: '#fff', color: '#555', fontSize: 13, cursor: 'pointer' },
-  confirmer: { padding: '8px 18px', borderRadius: 8, border: 'none', color: '#fff', fontSize: 13, fontWeight: 600, cursor: 'pointer' },
+  modale: { background: '#fff', borderRadius: 22, padding: '24px 26px', width: 'min(460px, 92vw)', boxShadow: '0 24px 60px rgba(10,42,47,.28)' },
+  modaleIcone: { width: 46, height: 46, borderRadius: 14, display: 'grid', placeItems: 'center' },
+  motif: { width: '100%', height: 76, resize: 'vertical', padding: '9px 12px', borderRadius: 12, border: '1px solid #D5DEDB', fontSize: 13, fontFamily: 'inherit', marginTop: 6 },
+  annuler: { padding: '10px 18px', borderRadius: 999, border: '1px solid #E6ECEA', background: '#fff', color: '#344054', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' },
+  confirmer: { padding: '10px 20px', borderRadius: 999, border: 'none', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit' },
 };

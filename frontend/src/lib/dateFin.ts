@@ -32,8 +32,8 @@ export interface CouleurDateFin {
   badge: BadgeDateFin | null; // pastille pour la fiche uniquement
 }
 
-const VERT = '#1E8449';
-const ORANGE = '#B9770E';
+const VERT = '#079455';
+const ORANGE = '#DC6803';
 const ROUGE = '#C0392B';
 const STANDARD = '#333';
 

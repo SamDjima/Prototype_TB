@@ -29,35 +29,26 @@ export function etapeIndex(statut: string, etapes: string[] = ETAPES_PROJET): nu
 }
 
 export function WorkflowSteps({ statut, etapes = ETAPES_PROJET }: { statut: string; etapes?: string[] }) {
-  const ETAPES = etapes;
   const n = etapeIndex(statut, etapes);
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-      {ETAPES.map((_, i) => {
+    <div style={{ display: 'flex', alignItems: 'center', gap: 3 }} role="img" aria-label={`Étape ${n} sur ${etapes.length}`}>
+      {etapes.map((e, i) => {
         const done = i < n;
         const active = i === n - 1;
         return (
-          <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-            {i > 0 && (
-              <div style={{ width: 10, height: 2, background: i < n ? '#1E8449' : '#e0e0e0' }} />
-            )}
+          <div key={e} style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+            {i > 0 && <div style={{ width: 12, height: 3, borderRadius: 3, background: i < n ? '#34D399' : '#E6ECEA' }} />}
             <div
+              title={e}
               style={{
-                width: 20,
-                height: 20,
-                borderRadius: '50%',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: 9,
-                fontWeight: 600,
-                background: done ? (active ? '#1A5276' : '#1E8449') : '#f0f0f0',
-                color: done ? '#fff' : '#aaa',
-                border: done ? 'none' : '1px solid #e0e0e0',
+                width: 22, height: 22, borderRadius: '50%', display: 'grid', placeItems: 'center',
+                fontSize: 10, fontWeight: 800,
+                background: done ? (active ? '#0E7490' : '#10B981') : '#F2F4F7',
+                color: done ? '#fff' : '#98A2B3',
+                boxShadow: active ? '0 0 0 4px rgba(14,116,144,.15)' : 'none',
               }}
-              title={ETAPES[i]}
             >
-              {i + 1}
+              {done && !active ? '✓' : i + 1}
             </div>
           </div>
         );
@@ -66,47 +57,41 @@ export function WorkflowSteps({ statut, etapes = ETAPES_PROJET }: { statut: stri
   );
 }
 
-const COULEURS: Record<string, { bg: string; fg: string; border: string }> = {
-  Brouillon: { bg: '#F8FAFC', fg: '#475569', border: '#CBD5E1' },
-  'Validé tech.': { bg: '#FEF3C7', fg: '#92400E', border: '#FDE68A' },
-  'En attente NNO': { bg: '#FFEDD5', fg: '#9A3412', border: '#FED7AA' },
-  'Validé nat.': { bg: '#E0F2FE', fg: '#0369A1', border: '#BAE6FD' },
-  Actif: { bg: '#DCFCE7', fg: '#15803D', border: '#BBF7D0' },
-  'En cours': { bg: '#DCFCE7', fg: '#15803D', border: '#BBF7D0' },
-  Approuvé: { bg: '#E0F2FE', fg: '#0369A1', border: '#BAE6FD' },
-  'En recherche': { bg: '#FEF3C7', fg: '#92400E', border: '#FDE68A' },
-  Clôturé: { bg: '#F1F5F9', fg: '#334155', border: '#CBD5E1' },
-  soumis_entite: { bg: '#FEF3C7', fg: '#92400E', border: '#FDE68A' },
+// Pilules de statut : fond doux, point de couleur, sans bordure.
+const COULEURS: Record<string, { bg: string; fg: string; point: string }> = {
+  Brouillon: { bg: '#F2F4F7', fg: '#475467', point: '#98A2B3' },
+  'Validé tech.': { bg: '#FEF0C7', fg: '#93370D', point: '#F79009' },
+  'En attente NNO': { bg: '#FFEAD5', fg: '#9C2A10', point: '#EF6820' },
+  'Validé nat.': { bg: '#DFF6FB', fg: '#0E7490', point: '#06AED4' },
+  Actif: { bg: '#DCFAE6', fg: '#067647', point: '#17B26A' },
+  'En cours': { bg: '#DCFAE6', fg: '#067647', point: '#17B26A' },
+  Approuvé: { bg: '#DFF6FB', fg: '#0E7490', point: '#06AED4' },
+  'En recherche': { bg: '#FEF0C7', fg: '#93370D', point: '#F79009' },
+  Clôturé: { bg: '#F2F4F7', fg: '#344054', point: '#667085' },
+  soumis_entite: { bg: '#FEF0C7', fg: '#93370D', point: '#F79009' },
   // Mises à jour
-  brouillon: { bg: '#F8FAFC', fg: '#475569', border: '#CBD5E1' },
-  publiee: { bg: '#ECFDF5', fg: '#047857', border: '#A7F3D0' },
-  en_attente_entite: { bg: '#FEF3C7', fg: '#92400E', border: '#FDE68A' },
-  en_attente_dso: { bg: '#E0F2FE', fg: '#0369A1', border: '#BAE6FD' },
-  validee: { bg: '#DCFCE7', fg: '#15803D', border: '#BBF7D0' },
-  rejetee: { bg: '#FEE2E2', fg: '#991B1B', border: '#FECACA' },
+  brouillon: { bg: '#F2F4F7', fg: '#475467', point: '#98A2B3' },
+  publiee: { bg: '#ECFDF3', fg: '#067647', point: '#17B26A' },
+  en_attente_entite: { bg: '#FEF0C7', fg: '#93370D', point: '#F79009' },
+  en_attente_dso: { bg: '#DFF6FB', fg: '#0E7490', point: '#06AED4' },
+  validee: { bg: '#DCFAE6', fg: '#067647', point: '#17B26A' },
+  rejetee: { bg: '#FEE4E2', fg: '#B42318', point: '#F04438' },
   // États de suivi (arrêté semestriel)
-  a_jour: { bg: '#DCFCE7', fg: '#15803D', border: '#BBF7D0' },
-  a_actualiser: { bg: '#FEF3C7', fg: '#92400E', border: '#FDE68A' },
-  dormant: { bg: '#FEE2E2', fg: '#991B1B', border: '#FECACA' },
+  a_jour: { bg: '#DCFAE6', fg: '#067647', point: '#17B26A' },
+  a_actualiser: { bg: '#FEF0C7', fg: '#93370D', point: '#F79009' },
+  dormant: { bg: '#FEE4E2', fg: '#B42318', point: '#F04438' },
 };
 
 export function StatutBadge({ statut, libelle }: { statut: string; libelle?: string }) {
-  const c = COULEURS[statut] ?? { bg: '#F8FAFC', fg: '#475569', border: '#CBD5E1' };
+  const c = COULEURS[statut] ?? { bg: '#F2F4F7', fg: '#475467', point: '#98A2B3' };
   return (
     <span
       style={{
-        fontSize: 11,
-        padding: '2px 8px',
-        borderRadius: 6,
-        fontWeight: 600,
-        background: c.bg,
-        color: c.fg,
-        border: `1px solid ${c.border}`,
-        whiteSpace: 'nowrap',
-        display: 'inline-flex',
-        alignItems: 'center',
+        fontSize: 11, padding: '3px 10px 3px 8px', borderRadius: 999, fontWeight: 700,
+        background: c.bg, color: c.fg, whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6,
       }}
     >
+      <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: '50%', background: c.point, flexShrink: 0 }} />
       {libelle ?? STATUT_LABELS[statut] ?? statut}
     </span>
   );

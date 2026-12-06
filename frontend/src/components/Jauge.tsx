@@ -2,7 +2,7 @@
 // Taux = montant décaissé / montant approuvé × 100, calculé par l'appelant.
 export function Jauge({ pct, large }: { pct: number; large?: boolean }) {
   const p = Math.max(0, Math.min(100, Math.round(pct)));
-  const couleur = p >= 75 ? '#15803D' : p >= 40 ? '#D97706' : '#EA580C';
+  const couleur = p >= 75 ? '#067647' : p >= 40 ? '#D97706' : '#EA580C';
   
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: large ? 160 : 100 }}>
