@@ -259,3 +259,39 @@ Limites connues : les messages du serveur contenant une donnée variable (ex. «
 impossible : le projet est « … » ») restent en français ; les champs de date natifs suivent la
 langue du navigateur ; le manuel utilisateur reste en français.
 
+
+## 11. Lot E — exports, bilan semestriel, import Excel (6 décembre 2026)
+
+Décisions MOA du 06/12/2026 : exports réservés à l'Administrateur, au DG et au DSO ; bilan en
+page imprimable (PDF par le navigateur) avec export Excel ; import par les entités (brouillons)
+et reprise initiale par l'Administrateur.
+
+| Élément | Choix |
+| --- | --- |
+| Exports (L14) | Générés **côté serveur** (`exceljs`, `backend/src/exports/`) : `POST /api/exports` (`registre:export`), formats Excel et CSV, langue de l'interface. Chaque fichier porte une feuille « Informations » (jeu, filtres, auteur, date). CSV protégé contre l'injection de formules. **Chaque export est journalisé** (`EXPORT`, jeu, filtres, nombre de lignes). |
+| Bouton « Exporter » | Composant unique `BoutonExporter` dans l'en-tête de chaque page : registre (projets, entités), fiche projet, tableau de bord, mises à jour, demandes de NNO, administration (journal d'audit, entités), bilan. Il reprend **les filtres affichés** ; PDF = impression du navigateur, journalisée (`POST /api/exports/journal`). Masqué sans `registre:export`. |
+| Périmètre | Le serveur réapplique le périmètre RBAC : demandes de NNO avec `nno:manage`, journal d'audit avec `admin:dashboard`, entités sans coordonnées de contact et limitées aux entités validées sans `entite:manage`. |
+| Tableau de bord exporté | Recalculé côté serveur selon les mêmes règles que l'écran : valeurs figées d'un semestre clos, part du bailleur filtré, pondération par la part de la province. |
+| Bilan semestriel (L13) | `/bilan` (`bilan:read` : Admin, DG, DSO). Calculé sur les **instantanés** d'un arrêté, comparé à l'arrêté précédent : synthèse, secteurs, provinces (pondérées), bailleurs (part propre), projets. Page A4 paysage imprimable et export Excel (6 feuilles). |
+| Import Excel (L8) | `/import` (`projet:import`). Modèle téléchargeable (feuilles Projets, Financements, Provinces reliées par le code projet, listes autorisées du profil, mode d'emploi FR/EN). **Analyse à blanc** avec erreurs par feuille, ligne et colonne ; à l'exécution le serveur **refait l'analyse** et crée tout en **une transaction** (tout ou rien). Mêmes contrôles que la saisie (`creationSchema`, `controlerProjet`, NNO). |
+| Modes d'import | Déclarant / validateur : projets de **son entité** (validée), en **brouillon non soumis**, circuit habituel ensuite. Administrateur : **reprise initiale**, toutes entités, projets « Actif », **motif obligatoire**. Journal : une entrée `CREATION` par projet et une entrée `IMPORT`. |
+| Limites de fichier | `.xlsx` seulement (signature ZIP contrôlée, pas seulement l'extension), 2 Mo, 500 projets ; fichier traité **en mémoire**, jamais écrit sur disque. |
+| Semestres en anglais | S1/S2 → **H1/H2** partout (interface et exports) : `libSemestre()` dans `lib/format.ts` et `exports/libelles.ts`. |
+
+Recette du 06/12/2026 :
+
+| Contrôle | Résultat |
+| --- | --- |
+| Exports API par profil : Admin / DG / DSO autorisés ; DG refusé sur journal d'audit et NNO (403) ; déclarant et bailleur refusés (403) ; demande invalide (400), projet inconnu (404) | ✅ |
+| Exports depuis l'interface : registre filtré (2 lignes = écran), tableau de bord filtré Estuaire (9 M USD = écran), semestre clos S2 2025 filtré GCF (91,9 M USD = valeurs figées), entrée `EXPORT` au journal | ✅ |
+| Bilan : totaux provinces et bailleurs = 129,2 M USD (= synthèse), accès limité à Admin / DG / DSO, aperçu d'impression A4 | ✅ |
+| Import API et interface : erreurs par ligne (doublon, code existant, secteur inconnu, date impossible 31/02, parts ≠ 100 %, bailleur inconnu), rien d'enregistré en cas d'erreur, brouillons d'entité, reprise Admin avec motif obligatoire, messages traduits en anglais, refus d'un faux fichier et des profils sans droit | ✅ |
+| Non-régression : parcours de bout en bout (lots A–D) après `npm run db:reset` ; `npm run i18n:verifier` | ✅ |
+| `npm run build` (backend, frontend) ; `npm run lint` | ✅ (lint : 7 erreurs préexistantes) |
+
+Dépendances : `exceljs` ajouté ; `npm audit fix` appliqué. Restent **7 alertes modérées**
+(`glob` via `archiver`, `uuid`) sans correctif compatible : elles concernent des usages
+(ligne de commande de `glob`, tampon fourni à `uuid` v3/v5/v6) que la plateforme n'emploie pas.
+
+Limites connues : certains messages de validation de l'import restent génériques ; une seule
+erreur de cohérence est signalée par projet à la fois (la suivante apparaît après correction).

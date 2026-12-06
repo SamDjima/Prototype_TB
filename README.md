@@ -34,8 +34,12 @@ agadev-dashboard/
 │       ├── upload.ts         Upload disque (multer) : logos (PNG/JPG ≤ 2 Mo), PDF NNO
 │       ├── audit.ts          Journalisation dans l'historique
 │       ├── middleware/auth.ts  JWT + gardes (requireRole / requirePermission)
+│       ├── bilan.ts          Bilan semestriel calculé sur les instantanés (lot E)
+│       ├── exports/          Exports Excel / CSV côté serveur : jeux de données, libellés FR/EN (lot E)
+│       ├── import/           Import Excel : modèle, analyse ligne par ligne (lot E)
 │       ├── routes/           auth · projets · reference · suivi · notifications ·
-│       │                     entites · admin · users · referentiels
+│       │                     entites · admin · users · referentiels · nno · redd ·
+│       │                     exports · bilan · import
 │       ├── db-create.ts      Création de la base
 │       ├── migrate.ts        Exécution du schéma
 │       └── seed.ts           Données de démonstration
@@ -45,7 +49,8 @@ agadev-dashboard/
 │       ├── auth/             contexte d'authentification + types (miroir de rbac.ts)
 │       ├── components/       Layout, NotificationBell, FormulaireMaj, WorkflowSteps, ProtectedRoute, Toast…
 │       └── pages/            Dashboard · Registre · Fiche projet · Déclarer · Mises à jour
-│                             (liste + détail) · Administration (dont Entités) · Login
+│                             (liste + détail) · NNO · Bilan · Import · Administration
+│                             (dont Entités) · Login
 └── docs/                     Feuille de route BIS, plan d'implémentation
 ```
 
@@ -206,6 +211,25 @@ référence, SNSF, SIG : statut + %, cohérents). Restitution au tableau de bord
 Les **paiements basés sur les résultats** ne sont pas traités pour le moment (décision MOA du
 05/12/2026) : la table `redd_paiements` et son API existent mais ne sont exposées par aucun écran.
 
+### 6. Import Excel (lot E)
+
+Écran **« Importer depuis Excel »** (`/import`, permission `projet:import`), accessible depuis
+« Déclarer un projet » et, pour l'Administrateur, depuis l'Administration (« Reprise Excel »).
+
+1. Télécharger le **modèle** (`GET /api/import/modele`) : feuilles Projets, Financements et
+   Provinces reliées par le code projet, listes de valeurs autorisées, mode d'emploi (FR / EN).
+2. **Analyse à blanc** (`POST /api/import/analyser`) : erreurs par feuille, ligne et colonne ;
+   rien n'est enregistré.
+3. **Import** (`POST /api/import/executer`) : le serveur refait l'analyse et crée tous les projets
+   en une transaction (tout ou rien).
+
+- Déclarant / validateur : projets de **son entité**, créés en **brouillon non soumis** (circuit
+  habituel ensuite).
+- Administrateur : **reprise initiale**, toutes entités, projets intégrés « Actif », **motif
+  obligatoire**.
+- Fichier `.xlsx` (signature contrôlée), 2 Mo, 500 projets au plus, traité en mémoire. Chaque
+  projet (`CREATION`) et l'import (`IMPORT`) sont journalisés.
+
 ## Interface
 
 - **Navigation** : barre latérale repliable ; les entrées non autorisées sont grisées. Le profil
@@ -230,10 +254,27 @@ Les **paiements basés sur les résultats** ne sont pas traités pour le moment 
 ## Registre
 
 Vues **Projets**, **Membres permanents AND**, **Entités accréditées** et **Entités**.
-Filtres cumulables, tri, export CSV/Excel. Le registre affiche une **icône d'état NNO**
+Filtres cumulables, tri, export (voir ci-dessous). Le registre affiche une **icône d'état NNO**
 (non requise / attendue / fournie / validée) ; le **PDF** et ses métadonnées (dates, auteurs du
 dépôt et de la validation) ne sont accessibles qu'aux membres de l'entité du projet et au
 DSO / à l'administrateur.
+
+## Exports et bilan semestriel (lot E)
+
+- **Bouton « Exporter »** dans l'en-tête du registre (projets, entités), de la fiche projet, du
+  tableau de bord, des mises à jour, des demandes de NNO, de l'administration (journal d'audit,
+  entités) et du bilan : **Excel, CSV ou PDF** (impression), avec **les filtres affichés**.
+- Réservé à **Admin, DG et DSO** (`registre:export`). Les fichiers sont produits côté serveur
+  (`POST /api/exports`), qui réapplique le périmètre de chaque profil (journal d'audit : Admin ;
+  demandes de NNO : DSO / Admin ; entités sans coordonnées de contact hors gestionnaires).
+- Chaque export, y compris l'impression PDF (`POST /api/exports/journal`), est **journalisé**
+  (`EXPORT`). Feuille « Informations » (jeu, filtres, auteur, date) ; CSV protégé contre
+  l'injection de formules.
+- **Bilan semestriel** (`/bilan`, `GET /api/bilan?annee=&semestre=`, permission `bilan:read` :
+  Admin, DG, DSO) : synthèse d'un arrêté comparée à l'arrêté précédent, par secteur, province
+  (montants pondérés par la part), bailleur (part propre) et projet. Page imprimable A4 paysage
+  et export Excel.
+- En anglais, les semestres s'affichent **H1 / H2** (S1 / S2 en français).
 
 ## Module Administration
 

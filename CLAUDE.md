@@ -46,7 +46,7 @@ Environnement de développement principal : **Windows + PowerShell**.
 ## 3. Architecture
 
 ### 3.1 Backend — chemin d'une requête
-`index.ts` démarre Express (ESM, Express 5), monte onze routeurs sous `/api/*` (`auth`, `reference`, `projets`, `suivi`, `notifications`, `entites`, `admin`, `users`, `referentiels`, `nno`, `redd`), sert les logos d'entités statiquement depuis `/uploads/logos`, et lance l'ordonnanceur de notifications.
+`index.ts` démarre Express (ESM, Express 5), monte quatorze routeurs sous `/api/*` (`auth`, `reference`, `projets`, `suivi`, `notifications`, `entites`, `admin`, `users`, `referentiels`, `nno`, `redd`, `exports`, `bilan`, `import`), sert les logos d'entités statiquement depuis `/uploads/logos`, et lance l'ordonnanceur de notifications.
 
 L'authentification est **JWT sans état (Bearer)**. Deux middlewares de garde dans `middleware/auth.ts` protègent les routes : `requireRole(...roles)` et le plus fin `requirePermission(permission)`.
 
@@ -104,7 +104,10 @@ Les pages sous `src/pages/` (Dashboard, Registre, FicheProjet, DeclarerProjet, S
 - **USD, seule devise de la plateforme** (décision MOA du 5 décembre 2026) : saisie, stockage, affichage et exports en USD. La devise d'affichage multiple (XAF / EUR) a été retirée pour ne pas complexifier la plateforme.
 - **Libellés** (décision MOA du 5 décembre 2026) : « **AND** » (Autorité Nationale Désignée) remplace « AGADEV » dans tout texte visible ; « **GCF** » remplace « FVC » et « FVC/GCF » (code du bailleur : `GCF`). Les noms techniques ont été renommés le même jour : base `and_registre`, `statut_membre_and`, `est_gcf`, clés `and_*` du navigateur (seul le dossier `agadev-dashboard` est inchangé).
 - **Cofinancement et multi-provinces** (lot B) : `projet_financements` (une ligne par bailleur, un seul principal) et `projet_localisations` (parts en %, total 100 %, ou `projets.est_national`). **`projets.bailleur_id`, `localisation_id` et `montant_*` sont des valeurs calculées** (`ecrireFinancements` / `ecrireLocalisations` dans `financement.ts`, même transaction) : ne jamais les écrire directement. Les instantanés figent `financements` / `localisations` en JSONB.
-- **Semestres, pas trimestres** : les arrêtés sont au 30/06 et au 31/12 ; la table `suivi_trimestriel` et le type `trimestre_periode` ont été supprimés.
+- **Semestres, pas trimestres** : les arrêtés sont au 30/06 et au 31/12 ; la table `suivi_trimestriel` et le type `trimestre_periode` ont été supprimés. Libellé S1/S2 en français, **H1/H2 en anglais** : toujours passer par `libSemestre()` (`frontend/src/lib/format.ts`, `backend/src/exports/libelles.ts`).
+- **Exports** (lot E, décision MOA du 6 décembre 2026) : réservés à **Admin, DG et DSO** (`registre:export`), générés **côté serveur** (`src/exports/`, `POST /api/exports`) avec réapplication du périmètre RBAC, et **journalisés** (`EXPORT`, y compris l'impression PDF). Bouton unique `BoutonExporter` dans l'en-tête de chaque page, qui reprend les filtres affichés. Un nouvel écran de liste doit l'intégrer (jeu de données dans `exports/jeux.ts`).
+- **Bilan semestriel** (lot E) : `/bilan`, `bilan:read` (Admin, DG, DSO), calculé sur les instantanés d'un arrêté et comparé au précédent ; PDF par impression du navigateur, export Excel.
+- **Import Excel** (lot E, `projet:import`) : déclarant / validateur → brouillons non soumis de **son** entité ; Administrateur → **reprise initiale** en « Actif », toutes entités, **motif obligatoire**. Analyse à blanc puis exécution qui refait l'analyse, en une transaction (tout ou rien) ; `.xlsx` en mémoire, 2 Mo, 500 projets.
 - Comptes de démonstration : mot de passe partagé `And2026!` (ex. `admin@and.ga`, `dso@and.ga`, `declarant@environnement.ga`, `pointfocal@environnement.ga`).
 
 > 🔴 **À traiter avant toute mise en production.** Un mot de passe de démonstration en clair dans un fichier commité est une non-conformité qu'un audit relèvera immédiatement. Voir §6.
@@ -176,7 +179,7 @@ Liste vivante. À tenir à jour.
 - [x] **README obsolète** — réaligné sur le modèle BIS (lot 1, décembre 2026). `MANUEL_UTILISATION.docx` (non versionné) reste à régénérer depuis le `.md`.
 - [ ] **2FA absente** sur les profils à privilèges.
 - [ ] **Chiffrement au repos** à confirmer côté hébergement.
-- [ ] **Journalisation d'audit** à implémenter (§5.5).
+- [ ] **Journalisation d'audit** à compléter (§5.5) : transitions de workflow, corrections, exports et imports sont journalisés et le journal est exportable (lot E) ; restent les connexions échouées, l'adresse IP et l'immuabilité (append-only) du journal.
 
 ---
 
