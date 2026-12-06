@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { MotionConfig, motion } from 'motion/react';
 import { useAuth } from '../auth/AuthContext';
 import { Icone } from '../components/Icones';
 import { LogoAgadev } from '../components/LogoAgadev';
+import { API_ORIGINE } from '../api/entites';
 import '../styles/connexion.css';
 
 // Un compte de démonstration par profil conservé (rbac.ts : 7 rôles).
@@ -25,6 +26,16 @@ export function LoginPage() {
   const [erreur, setErreur] = useState<string | null>(null);
   const [chargement, setChargement] = useState(false);
   const [infoMdp, setInfoMdp] = useState(false);
+  // État réel du service (API + base), affiché en haut du panneau : null = vérification en cours.
+  const [enLigne, setEnLigne] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let actif = true;
+    fetch(`${API_ORIGINE}/api/health`)
+      .then((r) => { if (actif) setEnLigne(r.ok); })
+      .catch(() => { if (actif) setEnLigne(false); });
+    return () => { actif = false; };
+  }, []);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -79,6 +90,15 @@ export function LoginPage() {
       </section>
 
       <main className="cx-panneau">
+        <div className="cx-barre">
+          <span className={`cx-etat${enLigne === false ? ' cx-etat-hs' : ''}`} role="status">
+            <span className="cx-etat-point" aria-hidden="true" />
+            {enLigne === null ? 'Vérification…' : enLigne ? 'En ligne' : 'Service indisponible'}
+          </span>
+          <span className="cx-langue" title="Version anglaise prévue (lot D)">
+            <Icone nom="globe" taille={14} /> FR
+          </span>
+        </div>
         <motion.div className="cx-carte" initial={{ y: 14, opacity: 0.6 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.45 }}>
           <div className="cx-carte-marque"><LogoAgadev taille={44} /> <span>AND / AGADEV</span></div>
           <h2 className="cx-bienvenue">Bienvenue</h2>
@@ -125,6 +145,9 @@ export function LoginPage() {
             </div>
           </div>
         </motion.div>
+        <footer className="cx-pied">
+          © 2026 AND / AGADEV · Registre national du financement climatique · République Gabonaise
+        </footer>
       </main>
       </MotionConfig>
     </div>

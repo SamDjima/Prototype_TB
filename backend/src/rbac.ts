@@ -82,8 +82,8 @@ interface RoleDefinition {
 const LECTURE_GLOBALE: Permission[] = [
   'dashboard:read', 'registre:read', 'registre:read:all', 'bilan:read',
 ];
-// Exports (CSV / Excel / PDF) : réservés au DG et au DSO pour le moment (décision MOA, déc. 2026).
-// Les autres profils (Admin, membres d'entité, Bailleur) pourront être rouverts plus tard.
+// Exports (CSV / Excel / PDF) : réservés à l'Administrateur, au DG et au DSO pour le moment
+// (décision MOA, déc. 2026). Membres d'entité et Bailleur pourront être rouverts plus tard.
 const MEMBRE_ENTITE: Permission[] = [
   'dashboard:read', 'registre:read', 'registre:read:own', 'bilan:read',
   'entite:edit:own', 'admin:entites',
@@ -96,7 +96,7 @@ export const RBAC: Record<Role, RoleDefinition> = {
     description: 'Service informatique AND — accès total, corrections exceptionnelles documentées.',
     badge: 'Admin',
     permissions: [
-      ...LECTURE_GLOBALE,
+      ...LECTURE_GLOBALE, 'registre:export',
       'entite:create', 'entite:manage', 'entite:validate',
       'projet:edit:all', 'projet:edit:dates', 'projet:delete',
       'instantane:correct', 'nno:manage', 'redd:manage',

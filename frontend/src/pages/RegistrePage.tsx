@@ -68,17 +68,17 @@ const texteBailleurs = (p: ProjetListe): string => {
   return l.length ? l.map((x) => `${x.bailleur_code}${l.length > 1 && x.principal ? ' (principal)' : ''}`).join(', ') : (p.bailleur ?? '—');
 };
 
+// Colonnes regroupées (9 au lieu de 14) pour que le tableau tienne sans défilement
+// horizontal sur un écran courant : les informations liées sont empilées dans une cellule.
 const COLS_PROJETS = [
-  'Code projet', 'Projet', 'Secteur', 'Province', 'Bailleur', 'Montant approuvé',
-  "Partenaire d'exéc.", 'Programme', 'Code part.', 'NNO', 'Statut',
+  'Projet', 'Secteur · Province', 'Financement', 'Mise en œuvre', 'NNO', 'Statut',
   'Dates', 'Progression',
 ];
 
 // En-têtes triables → clé de tri (clic sur l'en-tête). « Dates » trie par date de début.
 const TRI_COLS: Record<string, keyof ProjetListe | undefined> = {
-  'Code projet': 'code_projet', Projet: 'nom', Secteur: 'secteur', Province: 'province',
-  Bailleur: 'bailleur', 'Montant approuvé': 'montant_approuve',
-  Dates: 'date_debut',
+  Projet: 'code_projet', 'Secteur · Province': 'secteur', Financement: 'montant_approuve',
+  'Mise en œuvre': 'partenaire_execution', Dates: 'date_debut',
 };
 
 // Liste déroulante de filtre générique.
@@ -152,7 +152,7 @@ export function RegistrePage() {
     setTri((t) => ({ col, dir: t.col === col && t.dir === 1 ? -1 : 1 }));
 
   const filtreActif = Object.values(filtres).some((v) => v !== '');
-  const peutExporter = can('admin:dashboard'); // Admin + DSO (briefing §5)
+  const peutExporter = can('registre:export'); // DG, DSO et Administrateur (décision MOA, déc. 2026)
 
   function exporterCsv() {
     const cols: [string, keyof ProjetListe | ((p: ProjetListe) => string)][] = [
@@ -234,33 +234,37 @@ export function RegistrePage() {
             <tr>
               {COLS_PROJETS.map((h, i) => {
                 const sc = TRI_COLS[h];
-                const stick = i === 0 ? S.stickTh0 : i === 1 ? S.stickTh1 : null;
+                const stick = i === 0 ? S.stickTh0 : null;
                 return (
                   <th key={h} style={{ ...S.th, ...(sc ? { cursor: 'pointer' } : {}), ...(stick ?? {}) }} onClick={sc ? () => trier(sc) : undefined}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>{h}{sc && tri.col === sc && <Icone nom={tri.dir === 1 ? 'trierHaut' : 'trierBas'} taille={12} />}</span>
                   </th>
                 );
               })}
-              {colonneActions && <th style={S.th}>Actions</th>}
+              {colonneActions && <th style={{ ...S.th, ...S.stickThD }}>Actions</th>}
             </tr>
           </thead>
           <tbody>
             {projetsTries.map((p) => (
                 <tr key={p.id}>
-                  <td style={{ ...S.td, ...S.stickTd0 }}><span style={S.pid}>{p.code_projet}</span></td>
-                  <td style={{ ...S.td, ...S.stickTd1 }}>
+                  <td style={{ ...S.td, ...S.stickTd0 }}>
+                    <span style={S.pid}>{p.code_projet}</span>
                     <button style={S.lienNom} onClick={() => nav(`/projets/${p.id}`)} title="Voir la fiche détaillée">
                       {p.nom}
                     </button>
                   </td>
-                  <td style={S.td}>{p.secteur}</td>
-                  <td style={S.td}>{texteProvinces(p)}</td>
-                  <td style={S.td}>{texteBailleurs(p)}</td>
-                  <td style={S.td}>{formatMontant(p.montant_approuve, true)}</td>
-                  <td style={S.td}>{p.partenaire_execution ?? '—'}</td>
-                  <td style={S.td}>{p.programme ?? '—'}</td>
-                  <td style={S.td}>
-                    {p.code_partenaire ? <span style={S.code}>{p.code_partenaire}</span> : '—'}
+                  <td style={{ ...S.td, ...S.celluleTexte }}>
+                    <div style={S.ligne1}>{p.secteur}</div>
+                    <div style={S.ligne2}>{texteProvinces(p)}</div>
+                  </td>
+                  <td style={{ ...S.td, ...S.celluleTexte }}>
+                    <div style={{ ...S.ligne1, fontWeight: 700, whiteSpace: 'nowrap' }}>{formatMontant(p.montant_approuve, true)}</div>
+                    <div style={S.ligne2}>{texteBailleurs(p)}</div>
+                  </td>
+                  <td style={{ ...S.td, ...S.celluleTexte }}>
+                    <div style={S.ligne1}>{p.partenaire_execution ?? '—'}</div>
+                    {p.programme && <div style={S.ligne2}>{p.programme}</div>}
+                    {p.code_partenaire && <span style={{ ...S.code, display: 'inline-block', marginTop: 4 }}>{p.code_partenaire}</span>}
                   </td>
                   <td style={{ ...S.td, textAlign: 'center' }}>
                     <NnoIcon requise={p.nno_requise} validee={p.nno_validee} fournie={p.nno_fournie} />
@@ -274,7 +278,7 @@ export function RegistrePage() {
                     </div>
                   </td>
                   <td style={S.td}><Jauge pct={tauxDecaissement(p.montant_decaisse, p.montant_approuve)} /></td>
-                  <td style={S.td}>
+                  <td style={{ ...S.td, ...S.stickTdD }}>
                     <ActionsIcones
                       onVoir={() => nav(`/projets/${p.id}`)}
                       onModifier={() => nav(`/projets/${p.id}?action=1`)}
@@ -398,11 +402,15 @@ const S: Record<string, React.CSSProperties> = {
   exportBtn: ui.btnSucces,
   compteur: { fontSize: 12, color: C.doux, marginBottom: 10, fontWeight: 600 },
   cadre: { border: `1px solid ${C.ligne}`, borderRadius: 16, overflowX: 'auto' },
-  // Colonnes fixes (sticky) au scroll horizontal : ID national + Projet (§5).
-  stickTd0: { position: 'sticky', left: 0, zIndex: 2, background: '#FFFFFF', minWidth: 120 },
-  stickTd1: { position: 'sticky', left: 120, zIndex: 2, background: '#FFFFFF', minWidth: 200, boxShadow: '6px 0 8px -6px rgba(16,24,40,.12)' },
-  stickTh0: { position: 'sticky', left: 0, zIndex: 4, minWidth: 120 },
-  stickTh1: { position: 'sticky', left: 120, zIndex: 4, minWidth: 200, boxShadow: '6px 0 8px -6px rgba(16,24,40,.12)' },
+  // Colonnes fixes (sticky) au scroll horizontal (écrans étroits) : Projet (ID national + nom, §5)
+  // à gauche, Actions à droite — toujours visibles.
+  stickTd0: { position: 'sticky', left: 0, zIndex: 2, background: '#FFFFFF', minWidth: 210, maxWidth: 260, boxShadow: '6px 0 8px -6px rgba(16,24,40,.12)' },
+  stickTh0: { position: 'sticky', left: 0, zIndex: 4, minWidth: 210, boxShadow: '6px 0 8px -6px rgba(16,24,40,.12)' },
+  stickTdD: { position: 'sticky', right: 0, zIndex: 2, background: '#FFFFFF', boxShadow: '-6px 0 8px -6px rgba(16,24,40,.12)' },
+  stickThD: { position: 'sticky', right: 0, zIndex: 4, boxShadow: '-6px 0 8px -6px rgba(16,24,40,.12)' },
+  celluleTexte: { minWidth: 130, maxWidth: 210 },
+  ligne1: { fontSize: 12.5, color: C.encre, lineHeight: 1.4 },
+  ligne2: { fontSize: 11.5, color: C.doux, lineHeight: 1.4, marginTop: 2 },
   tab: ui.onglet,
   tabActive: ui.ongletActif,
   tabCount: ui.compteur,
@@ -413,7 +421,7 @@ const S: Record<string, React.CSSProperties> = {
   dateHaut: { whiteSpace: 'nowrap', fontSize: 12.5, lineHeight: 1.5, color: C.encre },
   dateBas: { whiteSpace: 'nowrap', fontSize: 11.5, lineHeight: 1.5, color: C.doux, fontWeight: 600 },
   pid: ui.code,
-  lienNom: { ...ui.lien, color: C.encre, fontSize: 12.5, textAlign: 'left' },
+  lienNom: { ...ui.lien, display: 'block', color: C.encre, fontSize: 12.5, textAlign: 'left', marginTop: 5, lineHeight: 1.35 },
   code: { ...ui.code, color: C.violet, background: C.violetClair },
   actionBtn: ui.btnMini,
 };

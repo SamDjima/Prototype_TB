@@ -27,10 +27,30 @@
 }
 .cx-points li svg { color: #6EE7B7; }
 
-.cx-panneau { display: flex; align-items: center; justify-content: center; padding: 32px 24px; }
+.cx-panneau {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 84px 40px 72px;
+  /* Trame de points discrète + halo menthe en haut à droite */
+  background:
+    radial-gradient(60% 45% at 100% 0%, rgba(110, 231, 183, .22) 0%, transparent 70%),
+    radial-gradient(50% 40% at 0% 100%, rgba(14, 116, 144, .08) 0%, transparent 70%),
+    radial-gradient(circle, #C9D6D2 1.1px, transparent 1.4px) 0 0 / 22px 22px,
+    #F6F9F8;
+}
+.cx-barre { position: absolute; top: 22px; right: 28px; display: flex; gap: 8px; }
+.cx-etat, .cx-langue {
+  display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 14px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 700; background: #fff; box-shadow: 0 1px 2px rgba(16, 24, 40, .05);
+}
+.cx-etat { color: #067647; border: 1px solid #A6F4C5; background: #ECFDF3; }
+.cx-etat-point { width: 7px; height: 7px; border-radius: 50%; background: #12B76A; box-shadow: 0 0 0 3px rgba(18, 183, 106, .18); }
+.cx-etat-hs { color: #B42318; border-color: #FECDCA; background: #FEF3F2; }
+.cx-etat-hs .cx-etat-point { background: #D92D20; box-shadow: 0 0 0 3px rgba(217, 45, 32, .18); }
+.cx-langue { color: #344054; border: 1px solid #E6ECEA; }
+.cx-pied { position: absolute; bottom: 22px; left: 0; right: 0; text-align: center; font-size: 11.5px; color: #667085; padding: 0 16px; }
 .cx-carte {
-  width: 100%; max-width: 420px; background: #fff; border-radius: 24px; padding: 34px 32px;
-  border: 1px solid #E6ECEA; box-shadow: 0 24px 60px rgba(10, 42, 47, .1);
+  position: relative; width: 100%; max-width: 540px; background: #fff; border-radius: 26px; padding: 42px 46px;
+  border: 1px solid #E6ECEA; box-shadow: 0 30px 70px rgba(10, 42, 47, .1), 0 2px 6px rgba(10, 42, 47, .04);
 }
 .cx-carte-marque { display: none; align-items: center; gap: 10px; margin-bottom: 18px; font-size: 15px; font-weight: 800; letter-spacing: .6px; color: #0A2A2F; }
 .cx-bienvenue { font-size: 26px; font-weight: 800; color: #101828; letter-spacing: -.4px; }
@@ -72,4 +92,6 @@
   .cx-visuel { display: none; }
   .cx-carte-marque { display: flex; }
   .cx-carte { padding: 28px 22px; }
+  .cx-panneau { padding: 72px 16px 64px; }
+  .cx-barre { right: 16px; top: 16px; }
 }

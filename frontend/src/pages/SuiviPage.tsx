@@ -14,6 +14,15 @@ import { S, fmtDate } from '../components/stylesSuivi';
 
 const STATUTS = ['brouillon', 'publiee', 'en_attente_entite', 'en_attente_dso', 'validee', 'rejetee'];
 type Onglet = 'a-traiter' | 'toutes';
+// Période affichée (onglet « Toutes ») : rien n'est supprimé, les plus anciennes passent en archives.
+type Periode = '12m' | 'archives' | 'tout';
+
+// Date limite des 12 derniers mois (AAAA-MM-JJ), comparée à la date d'effet.
+function ilYa12Mois(): string {
+  const d = new Date();
+  d.setFullYear(d.getFullYear() - 1);
+  return d.toISOString().slice(0, 10);
+}
 
 export function SuiviPage() {
   const { can, user } = useAuth();
@@ -28,6 +37,8 @@ export function SuiviPage() {
   const [projets, setProjets] = useState<ProjetSuivable[]>([]);
   const formOuvert = params.get('nouvelle') !== null;
   const projetFiltre = params.get('projet') ?? undefined;
+  // Par défaut : 12 derniers mois ; tout l'historique quand on arrive filtré sur un projet.
+  const [periode, setPeriode] = useState<Periode>(projetFiltre ? 'tout' : '12m');
 
   const charger = useCallback(() => {
     const req = onglet === 'a-traiter'
@@ -56,8 +67,15 @@ export function SuiviPage() {
     return null;
   };
 
+  // Filtre de période (onglet « Toutes » uniquement ; « À traiter » montre tout ce qui attend).
+  const limite = ilYa12Mois();
+  const nbArchives = liste.filter((m) => m.date_effet < limite).length;
+  const listeAffichee = onglet === 'a-traiter' || periode === 'tout'
+    ? liste
+    : liste.filter((m) => (periode === '12m' ? m.date_effet >= limite : m.date_effet < limite));
+
   // 12 lignes par page ; retour en page 1 à chaque changement d'onglet ou de filtre.
-  const pag = usePagination(liste, 12);
+  const pag = usePagination(listeAffichee, 12);
 
   return (
     <div className="page">
@@ -90,6 +108,13 @@ export function SuiviPage() {
             <select style={S.fSelect} value={statut} onChange={(e) => { setStatut(e.target.value); pag.allerA(1); }} aria-label="Filtrer par statut">
               <option value="">Tous statuts</option>
               {STATUTS.map((s) => <option key={s} value={s}>{STATUT_LABELS[s]}</option>)}
+            </select>
+          )}
+          {onglet === 'toutes' && (
+            <select style={S.fSelect} value={periode} onChange={(e) => { setPeriode(e.target.value as Periode); pag.allerA(1); }} aria-label="Période">
+              <option value="12m">12 derniers mois</option>
+              <option value="archives">Archives (plus de 12 mois) · {nbArchives}</option>
+              <option value="tout">Tout l'historique</option>
             </select>
           )}
           {projetFiltre && (
@@ -130,8 +155,12 @@ export function SuiviPage() {
                 </tr>
               );
             })}
-            {!chargement && liste.length === 0 && (
-              <tr><td style={S.td} colSpan={7}>{onglet === 'a-traiter' ? 'Rien à traiter pour le moment.' : 'Aucune mise à jour.'}</td></tr>
+            {!chargement && listeAffichee.length === 0 && (
+              <tr><td style={S.td} colSpan={7}>
+                {onglet === 'a-traiter' ? 'Rien à traiter pour le moment.'
+                  : periode === '12m' && nbArchives > 0 ? 'Aucune mise à jour sur les 12 derniers mois — voir les archives.'
+                  : 'Aucune mise à jour.'}
+              </td></tr>
             )}
             {chargement && <tr><td style={S.td} colSpan={7}>Chargement…</td></tr>}
           </tbody>
