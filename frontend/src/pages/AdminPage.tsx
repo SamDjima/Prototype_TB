@@ -18,6 +18,8 @@ import { ParametresAdmin, ReddAdmin } from './AdminLotC';
 import { EnTetePage } from '../components/EnTetePage';
 import { Icone, type NomIcone } from '../components/Icones';
 import { StatutBadge } from '../components/WorkflowSteps';
+import { Pagination } from '../components/Pagination';
+import { usePagination } from '../lib/pagination';
 import { ui } from '../styles/theme';
 
 const estRoleEntite = (r: string) => ROLES_ENTITE.includes(r as Role);
@@ -44,16 +46,19 @@ export function AdminPage() {
   return (
     <div className="page">
       <EnTetePage icone="admin" surtitre="Administration" titre="Pilotage de la plateforme"
-        sous="Journal d’audit, comptes, entités, référentiels et paramètres. Chaque modification est journalisée.">
-        <div style={S.tabs} role="tablist">
-          {visibles.map((o) => (
-            <button key={o.cle} role="tab" aria-selected={actif === o.cle} onClick={() => setOnglet(o.cle)}
-              style={{ ...S.tab, ...(actif === o.cle ? S.tabActive : {}) }}>
-              <Icone nom={o.icone} taille={15} /> {o.label}
+        sous="Journal d’audit, comptes, entités, référentiels et paramètres. Chaque modification est journalisée." />
+      {/* Onglets dans une barre blanche dédiée, sous le bandeau : plus lisibles que sur fond sombre. */}
+      <nav style={S.barreOnglets} role="tablist" aria-label="Sections de l'administration">
+        {visibles.map((o) => {
+          const sel = actif === o.cle;
+          return (
+            <button key={o.cle} role="tab" aria-selected={sel} onClick={() => setOnglet(o.cle)}
+              style={{ ...S.tab, ...(sel ? S.tabActive : {}) }}>
+              <Icone nom={o.icone} taille={15} style={{ color: sel ? '#6EE7B7' : '#0E7490' }} /> {o.label}
             </button>
-          ))}
-        </div>
-      </EnTetePage>
+          );
+        })}
+      </nav>
       {actif === 'audit' && <JournalAudit />}
       {actif === 'users' && <Users moiId={user?.id ?? ''} />}
       {actif === 'entites' && <EntitesPage />}
@@ -69,10 +74,11 @@ export function AdminPage() {
 function JournalAudit() {
   const [alertes, setAlertes] = useState<Alerte[]>([]);
   const [audit, setAudit] = useState<AuditEntree[]>([]);
+  const pagAudit = usePagination(audit, 15);
 
   useEffect(() => {
     adminApi.alertes().then(setAlertes).catch(() => {});
-    adminApi.audit(50).then(setAudit).catch(() => {});
+    adminApi.audit(200).then(setAudit).catch(() => {}); // 200 = plafond serveur
   }, []);
 
   return (
@@ -99,11 +105,11 @@ function JournalAudit() {
       </div>
 
       <div style={S.card}>
-        <div style={S.cardTitle}>Journal d'audit ({audit.length})</div>
+        <div style={S.cardTitle}>Journal d'audit · {audit.length} dernières entrées</div>
         <table style={S.table}>
           <thead><tr>{['Date', 'Acteur', 'Action', 'Table', 'Statut'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
           <tbody>
-            {audit.map((e) => (
+            {pagAudit.visibles.map((e) => (
               <tr key={e.id}>
                 <td style={S.td}>{new Date(e.cree_le).toLocaleString('fr-FR')}</td>
                 <td style={S.td}>{e.prenom || e.nom ? `${e.prenom ?? ''} ${e.nom ?? ''}`.trim() : (e.email ?? 'Système')}</td>
@@ -115,6 +121,7 @@ function JournalAudit() {
             {audit.length === 0 && <tr><td style={S.td} colSpan={5}>Aucune entrée.</td></tr>}
           </tbody>
         </table>
+        <Pagination etat={pagAudit} libelle="entrée(s)" />
       </div>
     </>
   );
@@ -410,12 +417,15 @@ function Provinces() {
 const S: Record<string, React.CSSProperties> = {
   wrap: { display: 'flex', flexDirection: 'column', gap: 18 },
   // Onglets principaux posés sur l'en-tête sombre (pilules translucides).
-  tabs: { display: 'flex', gap: 6, flexWrap: 'wrap' },
-  tab: {
-    display: 'inline-flex', alignItems: 'center', gap: 7, padding: '8px 14px', borderRadius: 999, fontSize: 12.5, fontWeight: 600,
-    color: 'rgba(255,255,255,.82)', background: 'rgba(255,255,255,.12)', border: '1px solid rgba(255,255,255,.18)', cursor: 'pointer', fontFamily: 'inherit',
+  barreOnglets: {
+    display: 'flex', gap: 6, flexWrap: 'wrap', padding: 8, background: '#fff', borderRadius: 18,
+    border: '1px solid #E6ECEA', boxShadow: '0 1px 2px rgba(16,24,40,.03), 0 8px 24px rgba(16,24,40,.03)',
   },
-  tabActive: { background: '#6EE7B7', color: '#053B2E', borderColor: '#6EE7B7', fontWeight: 800 },
+  tab: {
+    display: 'inline-flex', alignItems: 'center', gap: 8, padding: '9px 16px', borderRadius: 12, fontSize: 13, fontWeight: 600,
+    color: '#344054', background: 'transparent', border: '1px solid transparent', cursor: 'pointer', fontFamily: 'inherit',
+  },
+  tabActive: { background: '#0A2A2F', color: '#fff', border: '1px solid #0A2A2F', fontWeight: 700, boxShadow: '0 4px 12px rgba(10,42,47,.18)' },
   subtabs: { ...ui.onglets, marginBottom: 14 },
   subtab: { ...ui.onglet, padding: '7px 14px', fontSize: 12 },
   subtabActive: ui.ongletActif,

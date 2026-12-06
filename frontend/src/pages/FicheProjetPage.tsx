@@ -179,6 +179,7 @@ export function FicheProjetPage() {
 
   const aCircuit = !!(projet.auteur_nom || projet.valide_entite_nom || projet.valide_nat_nom);
   const aResultats = !!(projet.resultats_attendus || projet.recommandations || projet.sources_biblio);
+  const aNno = !!(projet.nno_requise && voitNno);
 
   return (
     <div className="page">
@@ -303,43 +304,67 @@ export function FicheProjetPage() {
         </div>
       </div>
 
-      {projet.nno_requise && voitNno && (
-        <div style={S.card}>
-          <div style={S.titre}>Lettre de non-objection (NNO)</div>
-          <Ligne k="Statut" v={projet.nno_validee ? 'Accordée — lettre signée du DSO' : demandeOuverte ? `Demande ${demandeOuverte.numero} : ${LIBELLE_STATUT_NNO[demandeOuverte.statut].toLowerCase()}` : 'Aucune demande en cours'} />
-          {demandesNno.length > 0 && (
-            <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {demandesNno.map((d) => (
-                <div key={d.id} style={{ fontSize: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <a href={`/nno/${d.id}`} onClick={(e) => { e.preventDefault(); nav(`/nno/${d.id}`); }} style={{ color: '#0E7490', fontWeight: 600 }}>{d.numero}</a>
-                  <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: COULEUR_STATUT_NNO[d.statut].bg, color: COULEUR_STATUT_NNO[d.statut].fg }}>
-                    {LIBELLE_STATUT_NNO[d.statut]}
-                  </span>
-                  <span style={{ color: '#64748B' }}>déposée le {formatDate(d.soumise_le)}{d.en_retard ? ' · en retard' : ''}</span>
-                </div>
-              ))}
+      {/* NNO et Actions disponibles côte à côte (une colonne si un seul bloc, ou sur écran étroit) */}
+      {(aNno || aDesActions) && (
+        <div style={aNno && aDesActions ? S.cols2 : undefined}>
+        {aNno && (
+          <div style={{ ...S.card, height: '100%' }}>
+            <div style={S.titre}>Lettre de non-objection (NNO)</div>
+            <Ligne k="Statut" v={projet.nno_validee ? 'Accordée — lettre signée du DSO' : demandeOuverte ? `Demande ${demandeOuverte.numero} : ${LIBELLE_STATUT_NNO[demandeOuverte.statut].toLowerCase()}` : 'Aucune demande en cours'} />
+            {demandesNno.length > 0 && (
+              <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                {demandesNno.map((d) => (
+                  <div key={d.id} style={{ fontSize: 12, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <a href={`/nno/${d.id}`} onClick={(e) => { e.preventDefault(); nav(`/nno/${d.id}`); }} style={{ color: '#0E7490', fontWeight: 600 }}>{d.numero}</a>
+                    <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: COULEUR_STATUT_NNO[d.statut].bg, color: COULEUR_STATUT_NNO[d.statut].fg }}>
+                      {LIBELLE_STATUT_NNO[d.statut]}
+                    </span>
+                    <span style={{ color: '#64748B' }}>déposée le {formatDate(d.soumise_le)}{d.en_retard ? ' · en retard' : ''}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+              {demandeNnoPossible && (
+                <button style={{ ...S.actionBtn, background: '#079455' }} onClick={() => nav(`/nno/nouvelle?projet=${projet.id}`)}>Demander la NNO</button>
+              )}
+              {projet.nno_fournie && <button style={{ ...S.actionBtn, background: '#0E7490' }} onClick={telechargerNno}>Télécharger la lettre (PDF)</button>}
+              {deposeNno && (
+                <label style={{ ...S.actionBtn, background: '#475467' }}>
+                  {projet.nno_fournie ? 'Remplacer la lettre (secours)' : 'Déposer la lettre (secours)'}
+                  <input type="file" accept="application/pdf" style={{ display: 'none' }} onChange={(e) => uploadNno(e.target.files?.[0])} />
+                </label>
+              )}
+              {deposeNno && projet.nno_fournie && !projet.nno_validee && (
+                <button style={{ ...S.actionBtn, background: '#D92D20' }} onClick={supprimerNno}>Retirer</button>
+              )}
+              {gereNno && projet.nno_fournie && (
+                <button style={{ ...S.actionBtn, background: projet.nno_validee ? '#D92D20' : '#079455' }} onClick={() => validerNno(!projet.nno_validee)}>
+                  {projet.nno_validee ? 'Invalider la NNO' : 'Valider la NNO'}
+                </button>
+              )}
             </div>
-          )}
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-            {demandeNnoPossible && (
-              <button style={{ ...S.actionBtn, background: '#079455' }} onClick={() => nav(`/nno/nouvelle?projet=${projet.id}`)}>Demander la NNO</button>
-            )}
-            {projet.nno_fournie && <button style={{ ...S.actionBtn, background: '#0E7490' }} onClick={telechargerNno}>Télécharger la lettre (PDF)</button>}
-            {deposeNno && (
-              <label style={{ ...S.actionBtn, background: '#475467' }}>
-                {projet.nno_fournie ? 'Remplacer la lettre (secours)' : 'Déposer la lettre (secours)'}
-                <input type="file" accept="application/pdf" style={{ display: 'none' }} onChange={(e) => uploadNno(e.target.files?.[0])} />
-              </label>
-            )}
-            {deposeNno && projet.nno_fournie && !projet.nno_validee && (
-              <button style={{ ...S.actionBtn, background: '#D92D20' }} onClick={supprimerNno}>Retirer</button>
-            )}
-            {gereNno && projet.nno_fournie && (
-              <button style={{ ...S.actionBtn, background: projet.nno_validee ? '#D92D20' : '#079455' }} onClick={() => validerNno(!projet.nno_validee)}>
-                {projet.nno_validee ? 'Invalider la NNO' : 'Valider la NNO'}
-              </button>
-            )}
           </div>
+        )}
+        {/* Panneau d'actions contextuel — selon profil et statut */}
+        {aDesActions && (
+          <div style={{ ...S.card, height: '100%', borderColor: '#B9E6F2', background: 'linear-gradient(180deg, #F0FBFD, #FFFFFF)' }} ref={actionsRef}>
+            <div style={S.titre}>Actions disponibles</div>
+            {projet.statut_registre === 'En attente NNO' && !projet.nno_validee && (
+              <div style={{ fontSize: 12, color: '#9A3412', marginBottom: 8 }}>
+                La validation nationale exige une NNO fournie et validée.
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              {actions.map((act) => (
+                <button key={`${act.action}-${act.label}`} disabled={enCours} onClick={() => agir(act.action)} style={{ ...S.actionBtn, background: act.couleur }}>
+                  {act.label}
+                </button>
+              ))}
+              {peutSuppr && <button style={{ ...S.actionBtn, background: '#D92D20' }} onClick={supprimer}>Supprimer</button>}
+            </div>
+          </div>
+        )}
         </div>
       )}
 
@@ -438,25 +463,6 @@ export function FicheProjetPage() {
         </div>
       )}
 
-      {/* Panneau d'actions contextuel — selon profil et statut */}
-      {aDesActions && (
-        <div style={{ ...S.card, borderColor: '#B9E6F2', background: 'linear-gradient(180deg, #F0FBFD, #FFFFFF)' }} ref={actionsRef}>
-          <div style={S.titre}>Actions disponibles</div>
-          {projet.statut_registre === 'En attente NNO' && !projet.nno_validee && (
-            <div style={{ fontSize: 12, color: '#9A3412', marginBottom: 8 }}>
-              La validation nationale exige une NNO fournie et validée.
-            </div>
-          )}
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            {actions.map((act) => (
-              <button key={`${act.action}-${act.label}`} disabled={enCours} onClick={() => agir(act.action)} style={{ ...S.actionBtn, background: act.couleur }}>
-                {act.label}
-              </button>
-            ))}
-            {peutSuppr && <button style={{ ...S.actionBtn, background: '#D92D20' }} onClick={supprimer}>Supprimer</button>}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -531,6 +537,8 @@ const S: Record<string, React.CSSProperties> = {
   chip: { fontSize: 11.5, padding: '3px 10px', borderRadius: 999, fontWeight: 600, background: 'rgba(255,255,255,.12)', color: '#fff', border: '1px solid rgba(255,255,255,.2)' },
   desc: { ...ui.carte, padding: '14px 20px', fontSize: 13.5, color: C.texte, lineHeight: 1.65 },
   cols: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 18 },
+  // Deux colonnes strictes (NNO | Actions), repli sur une colonne sous 760 px via auto-fit.
+  cols2: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: 18, alignItems: 'stretch' },
   card: ui.carte,
   titre: { ...ui.carteTitre, margin: '4px 0 10px', paddingBottom: 8, borderBottom: `1px solid ${C.ligne}` },
   ligne: { display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 12.5, padding: '8px 0', borderBottom: `1px solid ${C.ligne}` },

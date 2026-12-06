@@ -64,6 +64,10 @@ export function EntitesPage() {
     setForm((f) => ({ ...f, [k]: v }));
   }
 
+  // Bloc Validateur facultatif, mais complet dès qu'un champ est saisi.
+  const validateurEntame = [form.point_focal_nom, form.point_focal_prenom, form.point_focal_email, form.point_focal_tel]
+    .some((v) => v.trim() !== '');
+
   function fermerForm() { setForm(VIDE); setLogo(null); setFormOuvert(false); setEditId(null); }
 
   // Charge une entité dans le formulaire pour édition (Mod 19).
@@ -231,7 +235,8 @@ export function EntitesPage() {
             </F>
           </div>
 
-          <div style={S.secTitle}>Référent technique</div>
+          <div style={S.secTitle}>Déclarant de l'entité</div>
+          <div style={S.aide}>Personne qui déclare et met à jour les projets de l'entité (qualité « point focal » ou « référent projet » au choix de l'entité). Les comptes de connexion sont créés séparément par l'administrateur.</div>
           <div style={S.grid}>
             <F label="Nom" req><input style={S.input} value={form.referent_technique_nom} onChange={(e) => set('referent_technique_nom', e.target.value)} required /></F>
             <F label="Prénom" req><input style={S.input} value={form.referent_technique_prenom} onChange={(e) => set('referent_technique_prenom', e.target.value)} required /></F>
@@ -239,12 +244,13 @@ export function EntitesPage() {
             <F label="Téléphone" req><input style={S.input} value={form.referent_technique_tel} onChange={(e) => set('referent_technique_tel', e.target.value)} required /></F>
           </div>
 
-          <div style={S.secTitle}>Point focal projet</div>
+          <div style={S.secTitle}>Validateur de l'entité <span style={{ fontWeight: 500, color: '#667085' }}>(facultatif)</span></div>
+          <div style={S.aide}>Double contrôle interne avant le DSO. Binôme recommandé ; laissez vide si l'entité ne compte qu'une personne (envoi direct au DSO).</div>
           <div style={S.grid}>
-            <F label="Nom" req><input style={S.input} value={form.point_focal_nom} onChange={(e) => set('point_focal_nom', e.target.value)} required /></F>
-            <F label="Prénom" req><input style={S.input} value={form.point_focal_prenom} onChange={(e) => set('point_focal_prenom', e.target.value)} required /></F>
-            <F label="Email" req><input type="email" style={S.input} value={form.point_focal_email} onChange={(e) => set('point_focal_email', e.target.value)} required /></F>
-            <F label="Téléphone" req><input style={S.input} value={form.point_focal_tel} onChange={(e) => set('point_focal_tel', e.target.value)} required /></F>
+            <F label="Nom"><input style={S.input} value={form.point_focal_nom} onChange={(e) => set('point_focal_nom', e.target.value)} required={validateurEntame} /></F>
+            <F label="Prénom"><input style={S.input} value={form.point_focal_prenom} onChange={(e) => set('point_focal_prenom', e.target.value)} required={validateurEntame} /></F>
+            <F label="Email"><input type="email" style={S.input} value={form.point_focal_email} onChange={(e) => set('point_focal_email', e.target.value)} required={validateurEntame} /></F>
+            <F label="Téléphone"><input style={S.input} value={form.point_focal_tel} onChange={(e) => set('point_focal_tel', e.target.value)} required={validateurEntame} /></F>
           </div>
 
           <div style={S.secTitle}>Logo (optionnel · PNG/JPG ≤ 2 Mo)</div>
@@ -393,19 +399,24 @@ function LectureSectorielle({ e, secteurs, onEnregistrer }: {
   const [ids, setIds] = useState<number[]>(e.secteurs_lecture);
   const basculer = (id: number) => setIds((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
   return (
-    <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid #E5E7EB', fontSize: 12 }}>
-      <label style={{ fontWeight: 600 }}>
-        <input type="checkbox" checked={active} onChange={(ev) => setActive(ev.target.checked)} /> Lecture sectorielle
+    <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #E6ECEA', fontSize: 12, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        <input type="checkbox" checked={active} onChange={(ev) => setActive(ev.target.checked)} />
+        <span style={{ fontWeight: 700, color: '#101828' }}>Lecture sectorielle</span>
+        <span style={{ color: '#667085' }}>— lecture des projets actifs des secteurs cochés, sans droit de validation</span>
       </label>
-      <span style={{ color: '#888' }}> — lecture des projets actifs des secteurs cochés, sans droit de validation</span>
       {active && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, margin: '6px 0' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px' }}>
           {secteurs.map((s) => (
-            <label key={s.id}><input type="checkbox" checked={ids.includes(s.id)} onChange={() => basculer(s.id)} /> {s.nom}</label>
+            <label key={s.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+              <input type="checkbox" checked={ids.includes(s.id)} onChange={() => basculer(s.id)} /> {s.nom}
+            </label>
           ))}
         </div>
       )}
-      <button style={{ ...S.primary, marginTop: 6 }} onClick={() => onEnregistrer(active, active ? ids : [])}>Enregistrer</button>
+      <button style={S.primary} onClick={() => onEnregistrer(active, active ? ids : [])}>
+        <Icone nom="enregistrer" taille={14} /> Enregistrer
+      </button>
     </div>
   );
 }
@@ -445,6 +456,7 @@ const S: Record<string, React.CSSProperties> = {
   resetBtn: { ...ui.btnMini, height: 38, padding: '0 14px', color: C.rougeFonce, borderColor: '#FECDCA', background: C.rougeClair },
   form: { ...ui.sousCarte, padding: '16px 18px', marginBottom: 16 },
   secTitle: { fontSize: 13, fontWeight: 800, color: C.encre, margin: '8px 0 10px', paddingBottom: 6, borderBottom: `1px solid ${C.ligne}` },
+  aide: { fontSize: 11.5, color: C.doux, margin: '-4px 0 10px', lineHeight: 1.45 },
   grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12, marginBottom: 10 },
   input: ui.input,
   primary: ui.btnPrimaire,

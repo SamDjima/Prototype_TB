@@ -43,7 +43,7 @@ const gererUpload =
 
 // GET /api/entites — liste des entités (gestion, sous-onglet Administration → Entités).
 // Périmètre : Admin/DSO (entite:manage) voient toutes les entités ; les autres profils
-// autorisés (Point focal, entite:edit:own) ne voient que leur propre entité.
+// autorisés (membres de l'entité, entite:edit:own) ne voient que leur propre entité.
 entitesRouter.get('/', authenticate, async (req, res) => {
   const user = req.user!;
   const peutTout = hasPermission(user.role, 'entite:manage');
@@ -80,25 +80,43 @@ entitesRouter.get('/:id', authenticate, async (req, res) => {
   res.json({ entite: rows[0] });
 });
 
+// Chaîne vide → champ absent (blocs facultatifs du formulaire).
+const vide = <T extends z.ZodTypeAny>(t: T) =>
+  z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), t.optional());
+
 const entiteSchema = z.object({
   nom: z.string().min(2).max(160),
   categorie: z.enum(CATEGORIES),
   ministere_tutelle: z.string().max(160).optional(),
   telephone: z.string().max(40).optional(),
   adresse: z.string().max(1000).optional(),
+  // Contacts de l'entité (noms de colonnes historiques conservés) :
+  //   referent_technique_* = Déclarant (obligatoire) ; point_focal_* = Validateur (facultatif :
+  //   une entité peut ne compter qu'une personne — mais s'il est renseigné, il l'est entièrement).
   referent_technique_nom: z.string().min(1).max(160),
   referent_technique_prenom: z.string().min(1).max(160),
   referent_technique_email: z.string().email().max(160),
   referent_technique_tel: z.string().min(1).max(40),
-  point_focal_nom: z.string().min(1).max(160),
-  point_focal_prenom: z.string().min(1).max(160),
-  point_focal_email: z.string().email().max(160),
-  point_focal_tel: z.string().min(1).max(40),
-});
+  point_focal_nom: vide(z.string().min(1).max(160)),
+  point_focal_prenom: vide(z.string().min(1).max(160)),
+  point_focal_email: vide(z.string().email().max(160)),
+  point_focal_tel: vide(z.string().min(1).max(40)),
+}).refine(
+  (d) => {
+    const n = [d.point_focal_nom, d.point_focal_prenom, d.point_focal_email, d.point_focal_tel].filter(Boolean).length;
+    return n === 0 || n === 4;
+  },
+  { message: 'Validateur : renseignez nom, prénom, email et téléphone, ou laissez le bloc vide.', path: ['point_focal_nom'] },
+);
 
 function colonnesEntite(d: z.infer<typeof entiteSchema>): { cols: string[]; vals: unknown[] } {
   const type = TYPE_PAR_CATEGORIE[d.categorie] ?? 'Secteur privé';
-  const referentPrincipal = `${d.point_focal_prenom} ${d.point_focal_nom}`.trim();
+  // Contact principal : le Validateur s'il existe, sinon le Déclarant.
+  const aValidateur = !!d.point_focal_email;
+  const referentPrincipal = aValidateur
+    ? `${d.point_focal_prenom} ${d.point_focal_nom}`.trim()
+    : `${d.referent_technique_prenom} ${d.referent_technique_nom}`.trim();
+  const emailPrincipal = aValidateur ? d.point_focal_email : d.referent_technique_email;
   return {
     cols: [
       'nom', 'type', 'categorie', 'ministere_tutelle', 'email', 'telephone', 'referent_principal',
@@ -106,9 +124,9 @@ function colonnesEntite(d: z.infer<typeof entiteSchema>): { cols: string[]; vals
       'point_focal_nom', 'point_focal_prenom', 'point_focal_email', 'point_focal_tel', 'adresse',
     ],
     vals: [
-      d.nom, type, d.categorie, d.ministere_tutelle ?? null, d.point_focal_email, d.telephone ?? null, referentPrincipal,
+      d.nom, type, d.categorie, d.ministere_tutelle ?? null, emailPrincipal, d.telephone ?? null, referentPrincipal,
       d.referent_technique_nom, d.referent_technique_prenom, d.referent_technique_email, d.referent_technique_tel,
-      d.point_focal_nom, d.point_focal_prenom, d.point_focal_email, d.point_focal_tel, d.adresse ?? null,
+      d.point_focal_nom ?? null, d.point_focal_prenom ?? null, d.point_focal_email ?? null, d.point_focal_tel ?? null, d.adresse ?? null,
     ],
   };
 }
@@ -155,7 +173,7 @@ entitesRouter.post('/', authenticate, requirePermission('entite:create'), async 
 
 // PUT /api/entites/:id — modifier une entité.
 // Admin/DSO (entite:manage) : toute entité, sans re-validation.
-// PF/Référent (entite:edit:own) : leur entité uniquement ; la modification repasse
+// Membres de l'entité (entite:edit:own) : leur entité uniquement ; la modification repasse
 // l'entité en statut « En attente » pour revalidation DSO (Mod 19, version légère).
 entitesRouter.put('/:id', authenticate, async (req, res) => {
   const user = req.user!;
@@ -251,7 +269,7 @@ entitesRouter.post(
 );
 
 // POST /api/entites/:id/statut — DSO/Admin valide (ou remet en attente) l'entité.
-// Une entité éditée par un PF/Référent repasse en « En attente » et disparaît du
+// Une entité éditée par un membre de l'entité repasse en « En attente » et disparaît du
 // registre (les vues filtrent statut = 'Validée') tant que le DSO ne l'a pas revalidée.
 const statutSchema = z.object({ statut: z.enum(['Validée', 'En attente']) });
 entitesRouter.post('/:id/statut', authenticate, requirePermission('entite:validate'), async (req, res) => {
