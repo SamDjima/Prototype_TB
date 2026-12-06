@@ -7,6 +7,8 @@ import { StatutBadge, STATUT_LABELS } from '../components/WorkflowSteps';
 import { FormulaireMaj } from '../components/FormulaireMaj';
 import { EnTetePage } from '../components/EnTetePage';
 import { Icone } from '../components/Icones';
+import { Pagination } from '../components/Pagination';
+import { usePagination } from '../lib/pagination';
 import { ui } from '../styles/theme';
 import { S, fmtDate } from '../components/stylesSuivi';
 
@@ -54,6 +56,9 @@ export function SuiviPage() {
     return null;
   };
 
+  // 12 lignes par page ; retour en page 1 à chaque changement d'onglet ou de filtre.
+  const pag = usePagination(liste, 12);
+
   return (
     <div className="page">
       <EnTetePage icone="maj" surtitre="Suivi" titre="Mises à jour des projets"
@@ -74,15 +79,15 @@ export function SuiviPage() {
       <div style={S.card}>
         <div style={S.filtres}>
           {(peutSaisir || peutValider) && (
-            <button style={{ ...S.onglet, ...(onglet === 'a-traiter' ? S.ongletActif : {}) }} onClick={() => setOnglet('a-traiter')}>
+            <button style={{ ...S.onglet, ...(onglet === 'a-traiter' ? S.ongletActif : {}) }} onClick={() => { setOnglet('a-traiter'); pag.allerA(1); }}>
               À traiter
             </button>
           )}
-          <button style={{ ...S.onglet, ...(onglet === 'toutes' ? S.ongletActif : {}) }} onClick={() => setOnglet('toutes')}>
+          <button style={{ ...S.onglet, ...(onglet === 'toutes' ? S.ongletActif : {}) }} onClick={() => { setOnglet('toutes'); pag.allerA(1); }}>
             Toutes les mises à jour
           </button>
           {onglet === 'toutes' && (
-            <select style={S.fSelect} value={statut} onChange={(e) => setStatut(e.target.value)} aria-label="Filtrer par statut">
+            <select style={S.fSelect} value={statut} onChange={(e) => { setStatut(e.target.value); pag.allerA(1); }} aria-label="Filtrer par statut">
               <option value="">Tous statuts</option>
               {STATUTS.map((s) => <option key={s} value={s}>{STATUT_LABELS[s]}</option>)}
             </select>
@@ -99,7 +104,7 @@ export function SuiviPage() {
             <tr>{['Projet', "Date d'effet", 'Semestre', 'Type', 'Statut', 'Auteur', ''].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr>
           </thead>
           <tbody>
-            {liste.map((m) => {
+            {pag.visibles.map((m) => {
               const attendue = actionAttendue(m);
               return (
                 <tr key={m.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/suivi/${m.id}`)}>
@@ -131,6 +136,7 @@ export function SuiviPage() {
             {chargement && <tr><td style={S.td} colSpan={7}>Chargement…</td></tr>}
           </tbody>
         </table>
+        <Pagination etat={pag} libelle="mise(s) à jour" />
       </div>
     </div>
   );

@@ -191,6 +191,7 @@ projetsRouter.get('/:id', authenticate, requirePermission('registre:read'), asyn
             l.province, l.chef_lieu, i.nom AS institution_nom,
             (p.date_soumission IS NOT NULL) AS soumis,
             ua.prenom || ' ' || ua.nom AS auteur_nom,
+            ua.email AS auteur_email, ua.telephone AS auteur_tel, ua.fonction AS auteur_fonction,
             ue.prenom || ' ' || ue.nom AS valide_entite_nom,
             un.prenom || ' ' || un.nom AS valide_nat_nom,
             ur.prenom || ' ' || ur.nom AS rejete_nom,
@@ -223,7 +224,7 @@ projetsRouter.get('/:id', authenticate, requirePermission('registre:read'), asyn
   const projet = masquerNnoInterne(rows[0] as Record<string, unknown>, user.role, membre);
   // Bailleur et Consultation ne voient que le registre : pas d'historique interne du circuit.
   if (!hasPermission(user.role, 'registre:read:all') && !membre) {
-    for (const k of ['motif_rejet', 'rejete_par', 'rejete_nom', 'date_rejet', 'cree_par', 'auteur_nom']) delete projet[k];
+    for (const k of ['motif_rejet', 'rejete_par', 'rejete_nom', 'date_rejet', 'cree_par', 'auteur_nom', 'auteur_email', 'auteur_tel', 'auteur_fonction']) delete projet[k];
   }
   // Mises à jour du projet : les profils sans lien avec le circuit ne voient que les publiées / validées.
   const voitCircuit = hasPermission(user.role, 'registre:read:all') || membre;

@@ -19,6 +19,8 @@ import { formatMontant, formatNombre, formatDate } from '../lib/format';
 import { DateFin } from '../components/DateFin';
 import { EnTetePage } from '../components/EnTetePage';
 import { Icone } from '../components/Icones';
+import { Pagination } from '../components/Pagination';
+import { usePagination } from '../lib/pagination';
 import { C, ui } from '../styles/theme';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
@@ -57,6 +59,7 @@ export function FicheProjetPage() {
   const toast = useToast();
   const [projet, setProjet] = useState<ProjetDetail | null>(null);
   const [majs, setMajs] = useState<MajProjet[]>([]);
+  const pagMajs = usePagination(majs, 4); // historique des mises à jour : 4 lignes par page
   const [instantanes, setInstantanes] = useState<InstantaneProjet[]>([]);
   const [membre, setMembre] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -174,6 +177,9 @@ export function FicheProjetPage() {
   const aDesActions = actions.length > 0 || peutSuppr;
   const libelleRegistre = projet.statut_registre === 'Brouillon' && projet.soumis ? "Soumis à l'entité" : undefined;
 
+  const aCircuit = !!(projet.auteur_nom || projet.valide_entite_nom || projet.valide_nat_nom);
+  const aResultats = !!(projet.resultats_attendus || projet.recommandations || projet.sources_biblio);
+
   return (
     <div className="page">
       <EnTetePage icone="dossier" retour={{ vers: '/registre', libelle: 'Retour au registre' }}
@@ -246,6 +252,16 @@ export function FicheProjetPage() {
             onSave={(v) => majDate('date_fin_prevue', v)}
             render={() => <DateFin date={projet.date_fin_prevue} statutProjet={projet.statut_projet} prolonge={projet.prolonge} />}
           />
+          {/* Déclarant : auteur de la déclaration (masqué pour Bailleur / Consultation, comme le circuit). */}
+          {projet.auteur_nom && (
+            <>
+              <div style={{ ...S.titre, marginTop: 16 }}>Déclarant</div>
+              <Ligne k="Nom" v={projet.auteur_nom} />
+              {projet.auteur_fonction && <Ligne k="Fonction" v={projet.auteur_fonction} />}
+              <Ligne k="Contact" v={projet.auteur_tel ?? '—'} />
+              <Ligne k="Email" v={projet.auteur_email ?? '—'} />
+            </>
+          )}
         </div>
 
         <div style={S.card}>
@@ -286,17 +302,6 @@ export function FicheProjetPage() {
           <Ligne k="Email" v={projet.referent_email ?? '—'} />
         </div>
       </div>
-
-      {(projet.auteur_nom || projet.valide_entite_nom || projet.valide_nat_nom) && (
-        <div style={S.card}>
-          <div style={S.titre}>Circuit</div>
-          <Ligne k="Déclaré par" v={projet.auteur_nom ?? '—'} />
-          {projet.validateur_designe_nom && <Ligne k="Validateur désigné" v={projet.validateur_designe_nom} />}
-          <Ligne k="Validation entité" v={projet.valide_entite_nom ?? (projet.sans_validation_entite ? 'Sans objet' : '—')} />
-          <Ligne k="Validation DSO" v={projet.valide_nat_nom ?? '—'} />
-          <Ligne k="Intégration au registre" v={formatDate(projet.date_publication ?? null)} />
-        </div>
-      )}
 
       {projet.nno_requise && voitNno && (
         <div style={S.card}>
@@ -368,7 +373,7 @@ export function FicheProjetPage() {
         <table style={S.table}>
           <thead><tr>{["Date d'effet", 'Semestre', 'Type', 'Statut', 'Auteur', 'Avancement'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
           <tbody>
-            {majs.map((m) => (
+            {pagMajs.visibles.map((m) => (
               <tr key={m.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/suivi/${m.id}`)}>
                 <td style={S.td}>{formatDate(m.date_effet)}</td>
                 <td style={S.td}>S{m.semestre} {m.annee}</td>
@@ -381,6 +386,7 @@ export function FicheProjetPage() {
             {majs.length === 0 && <tr><td style={S.td} colSpan={6}>Aucune mise à jour pour ce projet.</td></tr>}
           </tbody>
         </table>
+        <Pagination etat={pagMajs} libelle="mise(s) à jour" />
       </div>
 
       {instantanes.length > 0 && (
@@ -407,13 +413,28 @@ export function FicheProjetPage() {
         </div>
       )}
 
-      {/* Résultats & Documentation — masqué si les trois champs sont vides */}
-      {(projet.resultats_attendus || projet.recommandations || projet.sources_biblio) && (
-        <div style={S.card}>
-          <div style={S.titre}>Résultats & Documentation</div>
-          {projet.resultats_attendus && <BlocTexte k="Résultats attendus" v={projet.resultats_attendus} />}
-          {projet.recommandations && <BlocTexte k="Recommandations" v={projet.recommandations} />}
-          {projet.sources_biblio && <BlocTexte k="Sources / Bibliographie" v={projet.sources_biblio} />}
+      {/* Circuit et Résultats & Documentation côte à côte (une colonne si un seul bloc, ou sur écran étroit) */}
+      {(aCircuit || aResultats) && (
+        <div style={aCircuit && aResultats ? S.cols : undefined}>
+        {aCircuit && (
+          <div style={{ ...S.card, height: '100%' }}>
+            <div style={S.titre}>Circuit</div>
+            <Ligne k="Déclaré par" v={projet.auteur_nom ?? '—'} />
+            {projet.validateur_designe_nom && <Ligne k="Validateur désigné" v={projet.validateur_designe_nom} />}
+            <Ligne k="Validation entité" v={projet.valide_entite_nom ?? (projet.sans_validation_entite ? 'Sans objet' : '—')} />
+            <Ligne k="Validation DSO" v={projet.valide_nat_nom ?? '—'} />
+            <Ligne k="Intégration au registre" v={formatDate(projet.date_publication ?? null)} />
+          </div>
+        )}
+        {/* Résultats & Documentation — masqué si les trois champs sont vides */}
+        {aResultats && (
+          <div style={{ ...S.card, height: '100%' }}>
+            <div style={S.titre}>Résultats & Documentation</div>
+            {projet.resultats_attendus && <BlocTexte k="Résultats attendus" v={projet.resultats_attendus} />}
+            {projet.recommandations && <BlocTexte k="Recommandations" v={projet.recommandations} />}
+            {projet.sources_biblio && <BlocTexte k="Sources / Bibliographie" v={projet.sources_biblio} />}
+          </div>
+        )}
         </div>
       )}
 

@@ -114,6 +114,9 @@ export interface ProjetDetail {
   sans_validation_entite: boolean;
   cree_par?: string | null;
   auteur_nom?: string | null;
+  auteur_email?: string | null;
+  auteur_tel?: string | null;
+  auteur_fonction?: string | null;
   validateur_designe_nom: string | null;
   valide_entite_nom: string | null;
   valide_nat_nom: string | null;

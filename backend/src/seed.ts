@@ -221,12 +221,14 @@ async function seed(): Promise<void> {
       [7, 'Diallo', 'Ahmed', 'bailleur@gcfund.org', 'bailleur', null, 'Représentant GCF', 9, 1],
       [13, 'Partenaire', 'Observateur', 'consultation@and.ga', 'consultation', null, 'Observateur (lecture seule)', null, null],
     ];
+    const telDemo = (bid: number) => `+241 07 40 ${String(10 + bid).padStart(2, '0')} ${String(20 + bid).padStart(2, '0')}`;
     const userById: Record<number, string> = {};
     for (const [bid, nom, prenom, email, role, qualite, fonction, ent, bail] of utilisateurs) {
       const { rows } = await client.query(
-        `INSERT INTO utilisateurs (nom, prenom, email, mot_de_passe_hash, role, qualite, fonction, institution_id, bailleur_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
-        [nom, prenom, email, hash, role, qualite, fonction, ent ? entiteId[ent] : null, bail ? bailleurById[bail] : null],
+        `INSERT INTO utilisateurs (nom, prenom, email, mot_de_passe_hash, role, qualite, fonction, telephone, institution_id, bailleur_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+        // Téléphone fictif de démonstration (affiché comme contact du déclarant sur la fiche projet).
+        [nom, prenom, email, hash, role, qualite, fonction, telDemo(bid), ent ? entiteId[ent] : null, bail ? bailleurById[bail] : null],
       );
       userById[bid] = rows[0].id;
     }
