@@ -1,4 +1,5 @@
 import { Icone } from './Icones';
+import { t } from '../i18n';
 // Deux icônes d'action standard (briefing Mod 6/16/21), utilisées dans le Registre,
 // la file d'attente DSO et le module Entités :
 //   Œil    → vue lecture (fiche + actions disponibles en bas selon profil)
@@ -9,8 +10,8 @@ export function ActionsIcones({
   onVoir,
   onModifier,
   peutModifier = true,
-  titreVoir = 'Voir la fiche',
-  titreModifier = 'Modifier / valider',
+  titreVoir = t('Voir la fiche'),
+  titreModifier = t('Modifier / valider'),
 }: {
   onVoir: () => void;
   onModifier?: () => void;

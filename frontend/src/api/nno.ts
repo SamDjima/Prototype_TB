@@ -1,14 +1,15 @@
 import { api } from './client';
+import { t } from '../i18n';
 
 // Demandes de NNO (lot C) — circuit entité → DSO ; les PDF ne sont jamais publics.
 export type StatutDemandeNno = 'soumise' | 'en_instruction' | 'complement_demande' | 'accordee' | 'refusee';
 
 export const LIBELLE_STATUT_NNO: Record<StatutDemandeNno, string> = {
-  soumise: 'Soumise',
-  en_instruction: 'En instruction',
-  complement_demande: 'Complément demandé',
-  accordee: 'Accordée',
-  refusee: 'Refusée',
+  soumise: t('Soumise'),
+  en_instruction: t('En instruction'),
+  complement_demande: t('Complément demandé'),
+  accordee: t('Accordée'),
+  refusee: t('Refusée'),
 };
 export const COULEUR_STATUT_NNO: Record<StatutDemandeNno, { bg: string; fg: string }> = {
   soumise: { bg: '#E0F2FE', fg: '#0E7490' },
@@ -107,10 +108,10 @@ export const nnoApi = {
 // --- REDD+ ---------------------------------------------------------------------------
 export type StatutElementRedd = 'non_demarre' | 'en_cours' | 'finalise' | 'soumis_ccnucc';
 export const LIBELLE_STATUT_REDD: Record<StatutElementRedd, string> = {
-  non_demarre: 'Non démarré',
-  en_cours: 'En cours',
-  finalise: 'Finalisé',
-  soumis_ccnucc: 'Soumis à la CCNUCC',
+  non_demarre: t('Non démarré'),
+  en_cours: t('En cours'),
+  finalise: t('Finalisé'),
+  soumis_ccnucc: t('Soumis à la CCNUCC'),
 };
 export interface ElementRedd {
   id: number;

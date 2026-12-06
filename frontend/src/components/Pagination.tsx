@@ -2,6 +2,7 @@
 // Masquée lorsque la liste tient sur une seule page.
 import { Icone } from './Icones';
 import type { usePagination } from '../lib/pagination';
+import { t } from '../i18n';
 
 type Etat = Pick<ReturnType<typeof usePagination>, 'page' | 'nbPages' | 'total' | 'debut' | 'parPage' | 'allerA'>;
 
@@ -10,10 +11,10 @@ export function Pagination({ etat, libelle = 'élément(s)' }: { etat: Etat; lib
   if (nbPages <= 1) return null;
   const fin = Math.min(debut + parPage, total);
   return (
-    <nav className="pagination" aria-label="Pagination">
+    <nav className="pagination" aria-label={t('Pagination')}>
       <span className="pagination-info">{debut + 1}–{fin} sur {total} {libelle}</span>
       <div className="pagination-boutons">
-        <button type="button" onClick={() => allerA(page - 1)} disabled={page === 1} aria-label="Page précédente">
+        <button type="button" onClick={() => allerA(page - 1)} disabled={page === 1} aria-label={t('Page précédente')}>
           <Icone nom="chevronG" taille={14} />
         </button>
         {pagesAffichees(page, nbPages).map((p, i) => p === null
@@ -22,7 +23,7 @@ export function Pagination({ etat, libelle = 'élément(s)' }: { etat: Etat; lib
             <button type="button" key={p} onClick={() => allerA(p)} aria-current={p === page ? 'page' : undefined}
               className={p === page ? 'pagination-active' : undefined}>{p}</button>
           ))}
-        <button type="button" onClick={() => allerA(page + 1)} disabled={page === nbPages} aria-label="Page suivante">
+        <button type="button" onClick={() => allerA(page + 1)} disabled={page === nbPages} aria-label={t('Page suivante')}>
           <Icone nom="chevronD" taille={14} />
         </button>
       </div>

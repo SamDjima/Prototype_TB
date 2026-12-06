@@ -6,16 +6,18 @@ import { Icone } from '../components/Icones';
 import { LogoAgadev } from '../components/LogoAgadev';
 import { API_ORIGINE } from '../api/entites';
 import '../styles/connexion.css';
+import { t } from '../i18n';
+import { SelecteurLangue } from '../components/SelecteurLangue';
 
 // Un compte de démonstration par profil conservé (rbac.ts : 7 rôles).
 const COMPTES_DEMO = [
-  { email: 'admin@and.ga', libelle: 'Administrateur', detail: 'Service informatique AND' },
-  { email: 'dg@and.ga', libelle: 'DG AND', detail: 'Direction générale' },
-  { email: 'dso@and.ga', libelle: 'DSO', detail: 'Cellule AND' },
-  { email: 'declarant@environnement.ga', libelle: 'Déclarant', detail: 'Min. Environnement' },
-  { email: 'pointfocal@environnement.ga', libelle: 'Validateur', detail: 'Min. Environnement' },
-  { email: 'bailleur@gcfund.org', libelle: 'Bailleur', detail: 'GCF' },
-  { email: 'consultation@and.ga', libelle: 'Consultation', detail: 'Lecture seule' },
+  { email: 'admin@and.ga', libelle: t('Administrateur'), detail: t('Service informatique AND') },
+  { email: 'dg@and.ga', libelle: t('DG AND'), detail: t('Direction générale') },
+  { email: 'dso@and.ga', libelle: 'DSO', detail: t('Cellule AND') },
+  { email: 'declarant@environnement.ga', libelle: t('Déclarant'), detail: t('Min. Environnement') },
+  { email: 'pointfocal@environnement.ga', libelle: t('Validateur'), detail: t('Min. Environnement') },
+  { email: 'bailleur@gcfund.org', libelle: t('Bailleur'), detail: 'GCF' },
+  { email: 'consultation@and.ga', libelle: t('Consultation'), detail: t('Lecture seule') },
 ];
 
 export function LoginPage() {
@@ -45,7 +47,7 @@ export function LoginPage() {
       await login(email, motDePasse);
       navigate('/');
     } catch {
-      setErreur('Identifiants invalides.');
+      setErreur(t('Identifiants invalides.'));
     } finally {
       setChargement(false);
     }
@@ -78,13 +80,13 @@ export function LoginPage() {
           ))}
         </svg>
         <motion.div className="cx-texte" initial={{ y: 12, opacity: 0.6 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.5 }}>
-          <div className="cx-marque"><LogoAgadev taille={48} /> <span>AND <span className="cx-marque-sep">/</span> AGADEV</span></div>
-          <h1 className="cx-titre"><span className="cx-proto">Prototype</span> Registre national du financement climatique</h1>
-          <p className="cx-accroche">Autorité Nationale Désignée · République Gabonaise</p>
+          <div className="cx-marque"><LogoAgadev taille={48} /> <span>AND <span className="cx-marque-sep">/</span> {t('AGADEV')}</span></div>
+          <h1 className="cx-titre"><span className="cx-proto">{t('Prototype')}</span> {t('Registre national du financement climatique')}</h1>
+          <p className="cx-accroche">{t('Autorité Nationale Désignée · République Gabonaise')}</p>
           <ul className="cx-points">
-            <li><Icone nom="registre" taille={18} /> Déclarer et suivre les projets climat</li>
-            <li><Icone nom="nno" taille={18} /> Instruire les lettres de non-objection</li>
-            <li><Icone nom="tendance" taille={18} /> Piloter les financements et l’impact</li>
+            <li><Icone nom="registre" taille={18} /> {t('Déclarer et suivre les projets climat')}</li>
+            <li><Icone nom="nno" taille={18} /> {t('Instruire les lettres de non-objection')}</li>
+            <li><Icone nom="tendance" taille={18} /> {t('Piloter les financements et l’impact')}</li>
           </ul>
         </motion.div>
       </section>
@@ -93,47 +95,44 @@ export function LoginPage() {
         <div className="cx-barre">
           <span className={`cx-etat${enLigne === false ? ' cx-etat-hs' : ''}`} role="status">
             <span className="cx-etat-point" aria-hidden="true" />
-            {enLigne === null ? 'Vérification…' : enLigne ? 'En ligne' : 'Service indisponible'}
+            {enLigne === null ? t('Vérification…') : enLigne ? t('En ligne') : t('Service indisponible')}
           </span>
-          <span className="cx-langue" title="Version anglaise prévue (lot D)">
-            <Icone nom="globe" taille={14} /> FR
-          </span>
+          <SelecteurLangue />
         </div>
         <motion.div className="cx-carte" initial={{ y: 14, opacity: 0.6 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.45 }}>
-          <div className="cx-carte-marque"><LogoAgadev taille={44} /> <span>AND / AGADEV</span></div>
-          <h2 className="cx-bienvenue">Bienvenue</h2>
-          <p className="cx-consigne">Connectez-vous avec votre compte institutionnel.</p>
+          <div className="cx-carte-marque"><LogoAgadev taille={44} /> <span>{t('AND / AGADEV')}</span></div>
+          <h2 className="cx-bienvenue">{t('Bienvenue')}</h2>
+          <p className="cx-consigne">{t('Connectez-vous avec votre compte institutionnel.')}</p>
 
           <form onSubmit={handleSubmit}>
-            <label className="cx-label" htmlFor="cx-email">Email</label>
+            <label className="cx-label" htmlFor="cx-email">{t('Email')}</label>
             <div className="cx-champ">
               <Icone nom="utilisateur" taille={16} />
               <input id="cx-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
-                placeholder="prenom@institution.ga" autoComplete="username" required />
+                placeholder={t('prenom@institution.ga')} autoComplete="username" required />
             </div>
-            <label className="cx-label" htmlFor="cx-mdp">Mot de passe</label>
+            <label className="cx-label" htmlFor="cx-mdp">{t('Mot de passe')}</label>
             <div className="cx-champ">
               <Icone nom="cadenas" taille={16} />
               <input id="cx-mdp" type="password" value={motDePasse} onChange={(e) => setMotDePasse(e.target.value)}
                 autoComplete="current-password" required />
             </div>
             <div style={{ textAlign: 'right', marginTop: 8 }}>
-              <button type="button" className="cx-lien" onClick={() => setInfoMdp((v) => !v)}>Mot de passe oublié ?</button>
+              <button type="button" className="cx-lien" onClick={() => setInfoMdp((v) => !v)}>{t('Mot de passe oublié ?')}</button>
             </div>
             {infoMdp && (
               <div className="cx-info">
-                La réinitialisation du mot de passe sera disponible prochainement. En attendant,
-                contactez l'administrateur AND pour réinitialiser votre accès.
+                {t("La réinitialisation du mot de passe sera disponible prochainement. En attendant, contactez l'administrateur AND pour réinitialiser votre accès.")}
               </div>
             )}
             {erreur && <div className="cx-erreur" role="alert"><Icone nom="alerte" taille={15} /> {erreur}</div>}
             <button className="cx-bouton" type="submit" disabled={chargement}>
-              {chargement ? 'Connexion…' : <>Se connecter <Icone nom="fleche" taille={16} /></>}
+              {chargement ? t('Connexion…') : <>{t('Se connecter')} <Icone nom="fleche" taille={16} /></>}
             </button>
           </form>
 
           <div className="cx-demo">
-            <div className="cx-demo-titre">Comptes de démonstration · mot de passe And2026!</div>
+            <div className="cx-demo-titre">{t('Comptes de démonstration · mot de passe And2026!')}</div>
             <div className="cx-demo-grille">
               {COMPTES_DEMO.map((c) => (
                 <button key={c.email} type="button" className={`cx-demo-btn${email === c.email ? ' cx-demo-actif' : ''}`}
@@ -146,7 +145,7 @@ export function LoginPage() {
           </div>
         </motion.div>
         <footer className="cx-pied">
-          © 2026 AND / AGADEV · Registre national du financement climatique · République Gabonaise
+          {t('© 2026 AND / AGADEV · Registre national du financement climatique · République Gabonaise')}
         </footer>
       </main>
       </MotionConfig>

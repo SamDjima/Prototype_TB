@@ -1,21 +1,22 @@
 // Étapes des deux circuits (Feuille de route BIS §6, §7).
 // Projet : Brouillon (soumis à l'entité) → Validé tech. → [En attente NNO] → Validé nat. → Actif.
+import { t } from '../i18n';
 export const ETAPES_PROJET = ['Brouillon', 'Validé tech.', 'Validé nat.', 'Actif'];
 // Mise à jour : brouillon → validation entité → validation DSO → validée.
 export const ETAPES_MAJ = ['brouillon', 'en_attente_entite', 'en_attente_dso', 'validee'];
 
 // Libellés des statuts de mise à jour et des états de suivi.
 export const STATUT_LABELS: Record<string, string> = {
-  brouillon: 'Brouillon',
-  publiee: 'Publiée (champs libres)',
-  en_attente_entite: 'En attente — entité',
-  en_attente_dso: 'En attente — DSO',
-  validee: 'Validée',
-  rejetee: 'Rejetée',
-  a_jour: 'À jour',
-  a_actualiser: 'À actualiser',
-  dormant: 'Dormant',
-  soumis_entite: "Soumis à l'entité",
+  brouillon: t('Brouillon'),
+  publiee: t('Publiée (champs libres)'),
+  en_attente_entite: t('En attente — entité'),
+  en_attente_dso: t('En attente — DSO'),
+  validee: t('Validée'),
+  rejetee: t('Rejetée'),
+  a_jour: t('À jour'),
+  a_actualiser: t('À actualiser'),
+  dormant: t('Dormant'),
+  soumis_entite: t("Soumis à l'entité"),
 };
 
 export function etapeIndex(statut: string, etapes: string[] = ETAPES_PROJET): number {
@@ -92,7 +93,7 @@ export function StatutBadge({ statut, libelle }: { statut: string; libelle?: str
       }}
     >
       <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: '50%', background: c.point, flexShrink: 0 }} />
-      {libelle ?? STATUT_LABELS[statut] ?? statut}
+      {libelle ?? STATUT_LABELS[statut] ?? t(statut)}
     </span>
   );
 }

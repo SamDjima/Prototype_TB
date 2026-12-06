@@ -12,6 +12,7 @@ import { LogoEntite } from '../components/LogoEntite';
 import { Icone } from '../components/Icones';
 import { C, ui } from '../styles/theme';
 import { projetsApi } from '../api/projets';
+import { t } from '../i18n';
 
 type Secteur = { id: number; nom: string };
 
@@ -54,7 +55,7 @@ export function EntitesPage() {
   const [editId, setEditId] = useState<string | null>(null); // entité en cours d'édition (Mod 19)
 
   const charger = useCallback(() => {
-    entitesApi.liste().then(setEntites).catch(() => setErreur('Impossible de charger les entités.'));
+    entitesApi.liste().then(setEntites).catch(() => setErreur(t('Impossible de charger les entités.')));
   }, []);
   useEffect(() => charger(), [charger]);
   const [secteurs, setSecteurs] = useState<Secteur[]>([]);
@@ -86,7 +87,7 @@ export function EntitesPage() {
       setEditId(ent.id);
       setFormOuvert(true);
       setSel(null);
-    } catch { toast.erreur("Impossible de charger l'entité."); }
+    } catch { toast.erreur(t("Impossible de charger l'entité.")); }
   }
 
   async function soumettre(e: FormEvent) {
@@ -98,7 +99,7 @@ export function EntitesPage() {
       if (editId) {
         const r = await entitesApi.modifier(editId, form);
         if (logo) await entitesApi.uploadLogo(editId, logo);
-        toast.succes(r.revalidationRequise ? 'Modification enregistrée — soumise à validation DSO.' : 'Entité mise à jour.');
+        toast.succes(r.revalidationRequise ? t('Modification enregistrée — soumise à validation DSO.') : t('Entité mise à jour.'));
       } else {
         const { id } = await entitesApi.creer(form);
         if (logo) await entitesApi.uploadLogo(id, logo);
@@ -108,7 +109,7 @@ export function EntitesPage() {
       charger();
     } catch (e2) {
       const err = e2 as { response?: { data?: { error?: string } } };
-      const msg = err.response?.data?.error ?? "Échec de l'enregistrement de l'entité.";
+      const msg = err.response?.data?.error ?? t("Échec de l'enregistrement de l'entité.");
       setErreur(msg);
       toast.erreur(msg);
     } finally {
@@ -120,10 +121,10 @@ export function EntitesPage() {
     setErreur(null);
     try {
       await entitesApi.validation(ent.id, { [champ]: valeur });
-      toast.succes(`Statut « ${LIBELLE_STATUT[champ]} » mis à jour.`);
+      toast.succes(t('Statut « {v1} » mis à jour.', { v1: LIBELLE_STATUT[champ] }));
       charger();
     } catch {
-      toast.erreur('Échec de la validation.');
+      toast.erreur(t('Échec de la validation.'));
     }
   }
 
@@ -131,10 +132,10 @@ export function EntitesPage() {
   async function majLecture(ent: EntiteListe, active: boolean, secteurIds: number[]) {
     try {
       await entitesApi.lectureSectorielle(ent.id, { active, secteur_ids: secteurIds });
-      toast.succes('Lecture sectorielle mise à jour.');
+      toast.succes(t('Lecture sectorielle mise à jour.'));
       charger();
     } catch {
-      toast.erreur('Échec de la mise à jour de la lecture sectorielle.');
+      toast.erreur(t('Échec de la mise à jour de la lecture sectorielle.'));
     }
   }
 
@@ -142,28 +143,28 @@ export function EntitesPage() {
     setErreur(null);
     try {
       await entitesApi.validerStatut(ent.id, 'Validée');
-      toast.succes(`Entité « ${ent.nom} » validée — prise en compte dans le registre.`);
+      toast.succes(t('Entité « {nom} » validée — prise en compte dans le registre.', { nom: ent.nom }));
       charger();
     } catch {
-      toast.erreur("Échec de la validation de l'entité.");
+      toast.erreur(t("Échec de la validation de l'entité."));
     }
   }
 
   async function supprimer(ent: EntiteListe) {
     const r = await toast.confirmer({
-      titre: "Supprimer l'entité",
-      message: `Supprimer « ${ent.nom} » ? Impossible si elle est référencée par un projet.`,
-      danger: true, labelConfirmer: 'Supprimer',
+      titre: t("Supprimer l'entité"),
+      message: t('Supprimer « {nom} » ? Impossible si elle est référencée par un projet.', { nom: ent.nom }),
+      danger: true, labelConfirmer: t('Supprimer'),
     });
     if (!r.ok) return;
     setErreur(null);
     try {
       await entitesApi.supprimer(ent.id);
-      toast.succes('Entité supprimée.');
+      toast.succes(t('Entité supprimée.'));
       charger();
     } catch (e) {
       const err = e as { response?: { data?: { error?: string } } };
-      toast.erreur(err.response?.data?.error ?? 'Suppression impossible (entité référencée).');
+      toast.erreur(err.response?.data?.error ?? t('Suppression impossible (entité référencée).'));
     }
   }
 
@@ -180,10 +181,10 @@ export function EntitesPage() {
   return (
     <div style={S.card}>
       <div style={S.head}>
-        <div style={S.cardTitle}>Entités · {entitesFiltres.length}{filtreActif ? ` / ${entites.length}` : ''}</div>
+        <div style={S.cardTitle}>{t('Entités ·')} {entitesFiltres.length}{filtreActif ? ` / ${entites.length}` : ''}</div>
         {peutCreer && !editId && (
           <button style={S.primary} onClick={() => (formOuvert ? fermerForm() : setFormOuvert(true))}>
-            {formOuvert ? 'Fermer' : '+ Nouvelle entité'}
+            {formOuvert ? t('Fermer') : t('+ Nouvelle entité')}
           </button>
         )}
       </div>
@@ -191,19 +192,19 @@ export function EntitesPage() {
       {/* Filtres (Mod 20) — accessibles à tous les profils du module */}
       <div style={S.filtres}>
         <select style={S.fSelect} value={fCat} onChange={(e) => setFCat(e.target.value)}>
-          <option value="">Catégorie (toutes)</option>
+          <option value="">{t('Catégorie (toutes)')}</option>
           {categories.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
         <select style={S.fSelect} value={fMembre} onChange={(e) => setFMembre(e.target.value)}>
-          <option value="">Membre AND (tous)</option>
-          <option value="oui">Membre</option>
-          <option value="non">Non membre</option>
+          <option value="">{t('Membre AND (tous)')}</option>
+          <option value="oui">{t('Membre')}</option>
+          <option value="non">{t('Non membre')}</option>
         </select>
         <select style={S.fSelect} value={fBailleur} onChange={(e) => setFBailleur(e.target.value)}>
-          <option value="">Bailleur (tous)</option>
-          <option value="oui">Bailleurs de fonds</option>
+          <option value="">{t('Bailleur (tous)')}</option>
+          <option value="oui">{t('Bailleurs de fonds')}</option>
         </select>
-        {filtreActif && <button style={S.resetBtn} onClick={() => { setFCat(''); setFMembre(''); setFBailleur(''); }}>Réinitialiser ×</button>}
+        {filtreActif && <button style={S.resetBtn} onClick={() => { setFCat(''); setFMembre(''); setFBailleur(''); }}>{t('Réinitialiser ×')}</button>}
       </div>
 
       {erreur && <div style={S.error}>{erreur}</div>}
@@ -212,54 +213,54 @@ export function EntitesPage() {
       {formOuvert && (peutCreer || editId) && (
         <form onSubmit={soumettre} style={S.form}>
           <div style={S.secTitle}>
-            {editId ? 'Modifier l’entité' : "Identification de l'entité"}
-            {editId && !peutValider && <span style={{ fontWeight: 400, color: '#888' }}> — la modification sera soumise à validation DSO</span>}
+            {editId ? t('Modifier l’entité') : t("Identification de l'entité")}
+            {editId && !peutValider && <span style={{ fontWeight: 400, color: '#888' }}> {t('— la modification sera soumise à validation DSO')}</span>}
           </div>
           <div style={S.grid}>
-            <F label="Nom" req full>
+            <F label={t('Nom')} req full>
               <input style={S.input} value={form.nom} onChange={(e) => set('nom', e.target.value)} required minLength={2} />
             </F>
-            <F label="Catégorie / appartenance" req>
+            <F label={t('Catégorie / appartenance')} req>
               <select style={S.input} value={form.categorie} onChange={(e) => set('categorie', e.target.value)}>
-                {CATEGORIES_ENTITE.map((c) => <option key={c}>{c}</option>)}
+                {CATEGORIES_ENTITE.map((c) => <option key={c} value={c}>{t(c)}</option>)}
               </select>
             </F>
-            <F label="Ministère de tutelle">
+            <F label={t('Ministère de tutelle')}>
               <input style={S.input} value={form.ministere_tutelle} onChange={(e) => set('ministere_tutelle', e.target.value)} />
             </F>
-            <F label="Téléphone (standard)">
+            <F label={t('Téléphone (standard)')}>
               <input style={S.input} value={form.telephone} onChange={(e) => set('telephone', e.target.value)} />
             </F>
-            <F label="Adresse / coordonnées" full>
+            <F label={t('Adresse / coordonnées')} full>
               <input style={S.input} value={form.adresse} onChange={(e) => set('adresse', e.target.value)} />
             </F>
           </div>
 
-          <div style={S.secTitle}>Déclarant de l'entité</div>
-          <div style={S.aide}>Personne qui déclare et met à jour les projets de l'entité (qualité « point focal » ou « référent projet » au choix de l'entité). Les comptes de connexion sont créés séparément par l'administrateur.</div>
+          <div style={S.secTitle}>{t("Déclarant de l'entité")}</div>
+          <div style={S.aide}>{t("Personne qui déclare et met à jour les projets de l'entité (qualité « point focal » ou « référent projet » au choix de l'entité). Les comptes de connexion sont créés séparément par l'administrateur.")}</div>
           <div style={S.grid}>
-            <F label="Nom" req><input style={S.input} value={form.referent_technique_nom} onChange={(e) => set('referent_technique_nom', e.target.value)} required /></F>
-            <F label="Prénom" req><input style={S.input} value={form.referent_technique_prenom} onChange={(e) => set('referent_technique_prenom', e.target.value)} required /></F>
-            <F label="Email" req><input type="email" style={S.input} value={form.referent_technique_email} onChange={(e) => set('referent_technique_email', e.target.value)} required /></F>
-            <F label="Téléphone" req><input style={S.input} value={form.referent_technique_tel} onChange={(e) => set('referent_technique_tel', e.target.value)} required /></F>
+            <F label={t('Nom')} req><input style={S.input} value={form.referent_technique_nom} onChange={(e) => set('referent_technique_nom', e.target.value)} required /></F>
+            <F label={t('Prénom')} req><input style={S.input} value={form.referent_technique_prenom} onChange={(e) => set('referent_technique_prenom', e.target.value)} required /></F>
+            <F label={t('Email')} req><input type="email" style={S.input} value={form.referent_technique_email} onChange={(e) => set('referent_technique_email', e.target.value)} required /></F>
+            <F label={t('Téléphone')} req><input style={S.input} value={form.referent_technique_tel} onChange={(e) => set('referent_technique_tel', e.target.value)} required /></F>
           </div>
 
-          <div style={S.secTitle}>Validateur de l'entité <span style={{ fontWeight: 500, color: '#667085' }}>(facultatif)</span></div>
-          <div style={S.aide}>Double contrôle interne avant le DSO. Binôme recommandé ; laissez vide si l'entité ne compte qu'une personne (envoi direct au DSO).</div>
+          <div style={S.secTitle}>{t("Validateur de l'entité")} <span style={{ fontWeight: 500, color: '#667085' }}>{t('(facultatif)')}</span></div>
+          <div style={S.aide}>{t("Double contrôle interne avant le DSO. Binôme recommandé ; laissez vide si l'entité ne compte qu'une personne (envoi direct au DSO).")}</div>
           <div style={S.grid}>
-            <F label="Nom"><input style={S.input} value={form.point_focal_nom} onChange={(e) => set('point_focal_nom', e.target.value)} required={validateurEntame} /></F>
-            <F label="Prénom"><input style={S.input} value={form.point_focal_prenom} onChange={(e) => set('point_focal_prenom', e.target.value)} required={validateurEntame} /></F>
-            <F label="Email"><input type="email" style={S.input} value={form.point_focal_email} onChange={(e) => set('point_focal_email', e.target.value)} required={validateurEntame} /></F>
-            <F label="Téléphone"><input style={S.input} value={form.point_focal_tel} onChange={(e) => set('point_focal_tel', e.target.value)} required={validateurEntame} /></F>
+            <F label={t('Nom')}><input style={S.input} value={form.point_focal_nom} onChange={(e) => set('point_focal_nom', e.target.value)} required={validateurEntame} /></F>
+            <F label={t('Prénom')}><input style={S.input} value={form.point_focal_prenom} onChange={(e) => set('point_focal_prenom', e.target.value)} required={validateurEntame} /></F>
+            <F label={t('Email')}><input type="email" style={S.input} value={form.point_focal_email} onChange={(e) => set('point_focal_email', e.target.value)} required={validateurEntame} /></F>
+            <F label={t('Téléphone')}><input style={S.input} value={form.point_focal_tel} onChange={(e) => set('point_focal_tel', e.target.value)} required={validateurEntame} /></F>
           </div>
 
-          <div style={S.secTitle}>Logo (optionnel · PNG/JPG ≤ 2 Mo)</div>
+          <div style={S.secTitle}>{t('Logo (optionnel · PNG/JPG ≤ 2 Mo)')}</div>
           <input type="file" accept="image/png,image/jpeg" onChange={(e) => setLogo(e.target.files?.[0] ?? null)} style={{ fontSize: 12, marginBottom: 12 }} />
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-            <button type="button" style={S.resetBtn} onClick={fermerForm}>Annuler</button>
+            <button type="button" style={S.resetBtn} onClick={fermerForm}>{t('Annuler')}</button>
             <button type="submit" style={S.primary} disabled={envoi}>
-              {envoi ? 'Envoi…' : editId ? 'Enregistrer les modifications' : "Créer l'entité"}
+              {envoi ? t('Envoi…') : editId ? t('Enregistrer les modifications') : t("Créer l'entité")}
             </button>
           </div>
         </form>
@@ -268,7 +269,7 @@ export function EntitesPage() {
       <table style={S.table}>
         <thead>
           <tr>
-            {['Logo', 'Entité', 'Catégorie', 'Membre AND', 'Accréditée', 'Actions'].map((h) => (
+            {[t('Logo'), t('Entité'), t('Catégorie'), t('Membre AND'), t('Accréditée'), t('Actions')].map((h) => (
               <th key={h} style={S.th}>{h}</th>
             ))}
           </tr>
@@ -292,7 +293,7 @@ export function EntitesPage() {
             />
           ))}
           {entitesFiltres.length === 0 && (
-            <tr><td style={S.td} colSpan={6}>{entites.length === 0 ? 'Aucune entité.' : 'Aucune entité ne correspond aux filtres.'}</td></tr>
+            <tr><td style={S.td} colSpan={6}>{entites.length === 0 ? t('Aucune entité.') : t('Aucune entité ne correspond aux filtres.')}</td></tr>
           )}
         </tbody>
       </table>
@@ -303,9 +304,9 @@ export function EntitesPage() {
 // Ligne d'entité + panneau d'actions repliable (👁️/✏️, Mod 21).
 type ChampStatut = 'membre' | 'candidate' | 'accreditee';
 const LIBELLE_STATUT: Record<ChampStatut, string> = {
-  membre: 'membre AND',
-  candidate: "candidate à l'accréditation",
-  accreditee: 'accréditée',
+  membre: t('membre AND'),
+  candidate: t("candidate à l'accréditation"),
+  accreditee: t('accréditée'),
 };
 
 function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos, peutModifier, onVoir, onModifier, onValider, onValiderStatut, onSupprimer, onEditer, secteurs, onLecture }: {
@@ -324,63 +325,63 @@ function FragmentEntite({ e, ouvert, peutValider, peutSupprimer, peutEditerInfos
         <td style={S.td}>
           <div style={{ fontWeight: 600 }}>
             {e.nom}
-            {enAttente && <span style={S.badgeAttente} title="Modifiée — en attente de validation DSO ; absente du registre"><Icone nom="sablier" taille={11} /> En attente</span>}
+            {enAttente && <span style={S.badgeAttente} title={t('Modifiée — en attente de validation DSO ; absente du registre')}><Icone nom="sablier" taille={11} /> {t('En attente')}</span>}
             {sansMembre && (
-              <span style={S.badgeAttente} title="Aucun déclarant ni validateur actif : l'entité ne peut ni déclarer ni mettre à jour ses projets">
-                <Icone nom="alerte" taille={11} /> Aucun membre
+              <span style={S.badgeAttente} title={t("Aucun déclarant ni validateur actif : l'entité ne peut ni déclarer ni mettre à jour ses projets")}>
+                <Icone nom="alerte" taille={11} /> {t('Aucun membre')}
               </span>
             )}
           </div>
           {e.ministere_tutelle && <div style={{ fontSize: 10, color: '#888' }}>{e.ministere_tutelle}</div>}
         </td>
-        <td style={S.td}>{e.categorie ?? e.type}</td>
+        <td style={S.td}>{t(e.categorie ?? e.type ?? '')}</td>
         <td style={S.td}><Pastille on={e.statut_membre_and} /></td>
         <td style={S.td}>
           {e.candidate_accreditation
-            ? <span style={{ fontSize: 11, fontWeight: 600, color: '#DC6803' }}>Candidate</span>
+            ? <span style={{ fontSize: 11, fontWeight: 600, color: '#DC6803' }}>{t('Candidate')}</span>
             : <Pastille on={e.statut_accreditee} />}
         </td>
         <td style={S.td}>
-          <ActionsIcones onVoir={onVoir} onModifier={onModifier} peutModifier={peutModifier} titreVoir="Voir l'entité" titreModifier="Valider / gérer" />
+          <ActionsIcones onVoir={onVoir} onModifier={onModifier} peutModifier={peutModifier} titreVoir={t("Voir l'entité")} titreModifier={t('Valider / gérer')} />
         </td>
       </tr>
       {ouvert && (
         <tr>
           <td colSpan={6} style={{ ...S.td, background: '#F9FBFD' }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 12, marginBottom: peutModifier ? 10 : 0 }}>
-              <div><strong>Statut :</strong> {e.statut ?? '—'}</div>
-              <div><strong>Catégorie :</strong> {e.categorie ?? e.type}</div>
-              <div><strong>Membre AND :</strong> {e.statut_membre_and ? 'Oui' : 'Non'}</div>
-              <div><strong>Accréditée :</strong> {e.statut_accreditee ? 'Oui' : e.candidate_accreditation ? 'Candidate' : 'Non'}</div>
-              <div><strong>Membres actifs :</strong> {e.nb_membres} · <strong>Projets :</strong> {e.nb_projets}</div>
-              <div><strong>Lecture sectorielle :</strong> {e.lecture_sectorielle
-                ? secteurs.filter((s) => e.secteurs_lecture.includes(s.id)).map((s) => s.nom).join(', ') || 'activée'
+              <div><strong>{t('Statut :')}</strong> {e.statut ?? '—'}</div>
+              <div><strong>{t('Catégorie :')}</strong> {e.categorie ?? e.type}</div>
+              <div><strong>{t('Membre AND :')}</strong> {e.statut_membre_and ? t('Oui') : t('Non')}</div>
+              <div><strong>{t('Accréditée :')}</strong> {e.statut_accreditee ? t('Oui') : e.candidate_accreditation ? t('Candidate') : t('Non')}</div>
+              <div><strong>{t('Membres actifs :')}</strong> {e.nb_membres} · <strong>{t('Projets :')}</strong> {e.nb_projets}</div>
+              <div><strong>{t('Lecture sectorielle :')}</strong> {e.lecture_sectorielle
+                ? secteurs.filter((s) => e.secteurs_lecture.includes(s.id)).map((s) => s.nom).join(', ') || t('activée')
                 : 'non'}</div>
             </div>
             {peutModifier && (
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {peutEditerInfos && <button style={S.primary} onClick={onEditer}>Modifier les informations</button>}
+                {peutEditerInfos && <button style={S.primary} onClick={onEditer}>{t('Modifier les informations')}</button>}
                 {peutValider && enAttente && (
-                  <button style={S.valider} onClick={onValiderStatut} title="Valider l'entité pour la publier au registre">
-                    <Icone nom="coche" taille={14} /> Valider l'entité (mise en ligne)
+                  <button style={S.valider} onClick={onValiderStatut} title={t("Valider l'entité pour la publier au registre")}>
+                    <Icone nom="coche" taille={14} /> {t("Valider l'entité (mise en ligne)")}
                   </button>
                 )}
                 {peutValider && (
                   <>
                     <button style={btn(e.statut_membre_and)} onClick={() => onValider('membre', !e.statut_membre_and)}>
-                      {e.statut_membre_and ? 'Retirer membre' : 'Valider membre'}
+                      {e.statut_membre_and ? t('Retirer membre') : t('Valider membre')}
                     </button>
                     {!e.statut_accreditee && (
                       <button style={btn(e.candidate_accreditation)} onClick={() => onValider('candidate', !e.candidate_accreditation)}>
-                        {e.candidate_accreditation ? 'Retirer candidature' : 'Candidate à l’accréditation'}
+                        {e.candidate_accreditation ? t('Retirer candidature') : t('Candidate à l’accréditation')}
                       </button>
                     )}
                     <button style={btn(e.statut_accreditee)} onClick={() => onValider('accreditee', !e.statut_accreditee)}>
-                      {e.statut_accreditee ? 'Retirer accréd.' : 'Accréditer'}
+                      {e.statut_accreditee ? t('Retirer accréd.') : t('Accréditer')}
                     </button>
                   </>
                 )}
-                {peutSupprimer && <button style={S.danger} onClick={onSupprimer}>Supprimer</button>}
+                {peutSupprimer && <button style={S.danger} onClick={onSupprimer}>{t('Supprimer')}</button>}
               </div>
             )}
             {peutValider && secteurs.length > 0 && <LectureSectorielle e={e} secteurs={secteurs} onEnregistrer={onLecture} />}
@@ -402,8 +403,8 @@ function LectureSectorielle({ e, secteurs, onEnregistrer }: {
     <div style={{ marginTop: 12, paddingTop: 12, borderTop: '1px solid #E6ECEA', fontSize: 12, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8 }}>
       <label style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
         <input type="checkbox" checked={active} onChange={(ev) => setActive(ev.target.checked)} />
-        <span style={{ fontWeight: 700, color: '#101828' }}>Lecture sectorielle</span>
-        <span style={{ color: '#667085' }}>— lecture des projets actifs des secteurs cochés, sans droit de validation</span>
+        <span style={{ fontWeight: 700, color: '#101828' }}>{t('Lecture sectorielle')}</span>
+        <span style={{ color: '#667085' }}>{t('— lecture des projets actifs des secteurs cochés, sans droit de validation')}</span>
       </label>
       {active && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px' }}>
@@ -415,7 +416,7 @@ function LectureSectorielle({ e, secteurs, onEnregistrer }: {
         </div>
       )}
       <button style={S.primary} onClick={() => onEnregistrer(active, active ? ids : [])}>
-        <Icone nom="enregistrer" taille={14} /> Enregistrer
+        <Icone nom="enregistrer" taille={14} /> {t('Enregistrer')}
       </button>
     </div>
   );
@@ -424,7 +425,7 @@ function LectureSectorielle({ e, secteurs, onEnregistrer }: {
 function Pastille({ on }: { on: boolean }) {
   return (
     <span style={{ ...ui.pastille, background: on ? '#DCFAE6' : '#F2F4F7', color: on ? '#067647' : '#98A2B3' }}>
-      {on ? 'Oui' : 'Non'}
+      {on ? t('Oui') : t('Non')}
     </span>
   );
 }

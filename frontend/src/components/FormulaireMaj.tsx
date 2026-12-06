@@ -15,6 +15,7 @@ import {
 } from '../lib/financement';
 import { useToast } from './Toast';
 import { PASTILLE_LIBRE, PASTILLE_VALIDATION, S, fmtDate, fmtNombre } from './stylesSuivi';
+import { t } from '../i18n';
 
 type TypeChamp = 'date' | 'nombre' | 'entier' | 'texte' | 'zone' | 'liste' | 'oui-non';
 // Champs scalaires (financements et localisations ont leurs propres éditeurs).
@@ -34,7 +35,7 @@ const cleLignes = (l: LigneSaisie[]) =>
 const STATUTS = ['Idée', 'Concept note', 'En recherche', 'Approuvé', 'En cours', 'Clôturé'];
 
 function definitions(ref: DonneesReference | null) {
-  const opt = (l: string[]) => l.map((x) => ({ v: x, l: x }));
+  const opt = (l: string[]) => l.map((x) => ({ v: x, l: t(x) }));
   const libres: DefChamp[] = [
     { k: 'avancement_pct', type: 'nombre' },
     { k: 'date_debut', type: 'date' },
@@ -53,7 +54,7 @@ function definitions(ref: DonneesReference | null) {
   ];
   const valides: DefChamp[] = [
     { k: 'statut_projet', type: 'liste', options: opt(STATUTS) },
-    { k: 'pipeline', type: 'liste', options: [{ v: 'actif_finance', l: 'Actif financé' }, { v: 'amont_non_finance', l: 'Amont non financé' }] },
+    { k: 'pipeline', type: 'liste', options: [{ v: 'actif_finance', l: t('Actif financé') }, { v: 'amont_non_finance', l: t('Amont non financé') }] },
     { k: 'secteur_id', type: 'liste', options: (ref?.secteurs ?? []).map((s) => ({ v: String(s.id), l: s.nom })) },
     { k: 'type_action', type: 'liste', options: opt(['Adaptation', 'Atténuation', 'Transversal']) },
     { k: 'est_gcf', type: 'oui-non' },
@@ -87,10 +88,10 @@ function afficherCourant(def: DefChamp, v: unknown): string {
   if (v === null || v === undefined || v === '') return '—';
   if (def.type === 'nombre' || def.type === 'entier') return fmtNombre(v);
   if (def.type === 'date') return fmtDate(v);
-  if (def.type === 'oui-non') return v ? 'Oui' : 'Non';
+  if (def.type === 'oui-non') return v ? t('Oui') : t('Non');
   if (def.type === 'liste') return def.options?.find((o) => o.v === String(v))?.l ?? String(v);
-  const t = String(v);
-  return t.length > 60 ? `${t.slice(0, 60)}…` : t;
+  const tx = String(v);
+  return tx.length > 60 ? `${tx.slice(0, 60)}…` : tx;
 }
 
 export interface FormulaireMajProps {
@@ -169,7 +170,7 @@ export function FormulaireMaj({ projets, initial, projetInitial, onTermine, onAn
       }));
     }
     if (locModifie) valeurs.localisations = loc;
-    const vide = (t: string) => (t.trim() === '' ? null : t.trim());
+    const vide = (tx: string) => (tx.trim() === '' ? null : tx.trim());
     return {
       date_effet: dateEffet,
       valeurs,
@@ -192,7 +193,7 @@ export function FormulaireMaj({ projets, initial, projetInitial, onTermine, onAn
     const contenu = construire();
     if (!Object.keys(contenu.valeurs).length && !contenu.mrv && !contenu.narration_avancement
         && !contenu.narration_difficultes && !contenu.narration_mesures) {
-      toast.erreur('Aucune modification à enregistrer.');
+      toast.erreur(t('Aucune modification à enregistrer.'));
       return;
     }
     setEnvoi(true);
@@ -203,10 +204,10 @@ export function FormulaireMaj({ projets, initial, projetInitial, onTermine, onAn
       if (soumettre) {
         const r = await suiviApi.transition(id, 'soumettre');
         toast.succes(r.information ?? (r.mise_a_jour.statut === 'publiee'
-          ? 'Mise à jour publiée.'
-          : 'Mise à jour soumise à validation.'));
+          ? t('Mise à jour publiée.')
+          : t('Mise à jour soumise à validation.')));
       } else {
-        toast.succes('Brouillon enregistré.');
+        toast.succes(t('Brouillon enregistré.'));
       }
       onTermine(id);
     } catch (err) {
@@ -223,7 +224,7 @@ export function FormulaireMaj({ projets, initial, projetInitial, onTermine, onAn
     let entree;
     if (d.type === 'zone') entree = <textarea style={{ ...style, minHeight: 60 }} value={val} onChange={(e) => set(e.target.value)} />;
     else if (d.type === 'liste' || d.type === 'oui-non') {
-      const options = d.type === 'oui-non' ? [{ v: 'oui', l: 'Oui' }, { v: 'non', l: 'Non' }] : d.options ?? [];
+      const options = d.type === 'oui-non' ? [{ v: 'oui', l: t('Oui') }, { v: 'non', l: t('Non') }] : d.options ?? [];
       entree = (
         <select style={style} value={val} onChange={(e) => set(e.target.value)}>
           <option value="">—</option>
@@ -238,7 +239,7 @@ export function FormulaireMaj({ projets, initial, projetInitial, onTermine, onAn
           step={d.type === 'entier' ? 1 : type === 'number' ? 'any' : undefined} />
       );
     }
-    const courant = `Valeur validée : ${afficherCourant(d, projet?.[d.k])}`;
+    const courant = t('Valeur validée : {v1}', { v1: afficherCourant(d, projet?.[d.k]) });
     return (
       <div key={d.k} style={{ display: 'flex', flexDirection: 'column', gap: 3, gridColumn: d.type === 'zone' ? '1 / -1' : undefined }}>
         <label style={S.label}>{LIBELLES_CHAMPS[d.k] ?? d.k}</label>
@@ -258,67 +259,66 @@ export function FormulaireMaj({ projets, initial, projetInitial, onTermine, onAn
   return (
     <form style={S.card} onSubmit={(e) => enregistrer(e, false)}>
       <div style={S.head}>
-        <div style={S.cardTitle}>{initial ? 'Modifier la mise à jour' : 'Nouvelle mise à jour'}</div>
-        <button type="button" style={S.btn} onClick={onAnnuler}>Fermer</button>
+        <div style={S.cardTitle}>{initial ? t('Modifier la mise à jour') : t('Nouvelle mise à jour')}</div>
+        <button type="button" style={S.btn} onClick={onAnnuler}>{t('Fermer')}</button>
       </div>
 
       <div style={S.grid}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <label style={S.label}>Projet *</label>
+          <label style={S.label}>{t('Projet *')}</label>
           <select style={S.input} value={projetId} onChange={(e) => setProjetId(e.target.value)} required disabled={!!initial}>
-            <option value="">— Choisir un projet actif de votre entité —</option>
+            <option value="">{t('— Choisir un projet actif de votre entité —')}</option>
             {projets.map((p) => <option key={p.id} value={p.id}>{p.code_projet} — {p.nom}</option>)}
           </select>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <label style={S.label}>Date d'effet *</label>
+          <label style={S.label}>{t("Date d'effet *")}</label>
           <input style={S.input} type="date" value={dateEffet} max={new Date().toISOString().slice(0, 10)}
             onChange={(e) => setDateEffet(e.target.value)} required />
-          <span style={S.actuel}>Date à laquelle la situation décrite est constatée (rattache la mise à jour à son semestre).</span>
+          <span style={S.actuel}>{t('Date à laquelle la situation décrite est constatée (rattache la mise à jour à son semestre).')}</span>
         </div>
       </div>
 
       {projets.length === 0 && (
-        <div style={{ ...S.notice, marginTop: 12 }}>Aucun projet actif dans votre entité : seul un projet intégré au registre peut être mis à jour.</div>
+        <div style={{ ...S.notice, marginTop: 12 }}>{t('Aucun projet actif dans votre entité : seul un projet intégré au registre peut être mis à jour.')}</div>
       )}
 
       {projet && (
         <>
-          <div style={S.secTitle}>Avancement et informations <span style={PASTILLE_LIBRE}>Publié immédiatement</span></div>
-          <div style={S.secAide}>Ces champs ne changent pas les indicateurs nationaux : ils sont publiés dès l'envoi, sans validation.</div>
+          <div style={S.secTitle}>{t('Avancement et informations')} <span style={PASTILLE_LIBRE}>{t('Publié immédiatement')}</span></div>
+          <div style={S.secAide}>{t("Ces champs ne changent pas les indicateurs nationaux : ils sont publiés dès l'envoi, sans validation.")}</div>
           <div style={S.grid}>{defs.libres.map(champ)}</div>
 
-          <div style={S.secTitle}>Financement et classification <span style={PASTILLE_VALIDATION}>Soumis à validation</span></div>
-          <div style={S.secAide}>Montants en USD. Validation par un validateur de l'entité puis par le DSO avant d'entrer dans le registre.</div>
+          <div style={S.secTitle}>{t('Financement et classification')} <span style={PASTILLE_VALIDATION}>{t('Soumis à validation')}</span></div>
+          <div style={S.secAide}>{t("Montants en USD. Validation par un validateur de l'entité puis par le DSO avant d'entrer dans le registre.")}</div>
           <label style={{ ...S.label, display: 'block', marginTop: 6 }}>
-            {LIBELLES_CHAMPS.financements}{finModifie ? ' — modifié' : ''}
+            {LIBELLES_CHAMPS.financements}{finModifie ? t(' — modifié') : ''}
           </label>
           {ref && (
             <EditeurFinancements lignes={lignes} onChange={setLignes} reference={ref} modeMaj cumuls={cumuls} />
           )}
-          <span style={S.actuel}>Ajoutez ou retirez un cofinanceur, changez le principal ; le décaissement saisi s'ajoute au cumul de chaque bailleur.</span>
+          <span style={S.actuel}>{t("Ajoutez ou retirez un cofinanceur, changez le principal ; le décaissement saisi s'ajoute au cumul de chaque bailleur.")}</span>
           {bailleurGcf && !projet.nno_validee && (
             <div style={{ ...S.notice, marginTop: 10 }}>
-              Un bailleur soumis à NNO figure parmi les bailleurs : une lettre de non-objection (NNO) est exigée. La mise
-              à jour ne pourra être validée par le DSO qu'une fois la NNO du projet accordée (demande de NNO depuis la fiche projet).
+              {t("Un bailleur soumis à NNO figure parmi les bailleurs : une lettre de non-objection (NNO) est exigée. La mise à jour ne pourra être validée par le DSO qu'une fois la NNO du projet accordée (demande de NNO depuis la fiche projet).")}
             </div>
           )}
           <label style={{ ...S.label, display: 'block', marginTop: 12 }}>
-            {LIBELLES_CHAMPS.localisations}{locModifie ? ' — modifié' : ''}
+            {LIBELLES_CHAMPS.localisations}{locModifie ? t(' — modifié') : ''}
           </label>
           {ref && <EditeurLocalisations valeur={loc} onChange={setLoc} reference={ref} />}
           <div style={{ ...S.grid, marginTop: 12 }}>{defs.valides.map(champ)}</div>
 
-          <div style={S.secTitle}>Indicateurs MRV <span style={PASTILLE_VALIDATION}>Soumis à validation</span></div>
-          <div style={S.secAide}>Valeurs cumulées à la date d'effet.</div>
+          <div style={S.secTitle}>{t('Indicateurs MRV')} <span style={PASTILLE_VALIDATION}>{t('Soumis à validation')}</span></div>
+          <div style={S.secAide}>{t("Valeurs cumulées à la date d'effet.")}</div>
           <div style={S.grid}>{defs.mrv.map(champ)}</div>
 
-          <div style={S.secTitle}>Narration</div>
+          <div style={S.secTitle}>{t('Narration')}</div>
           <div style={S.grid}>
             {([
-              ['narration_avancement', 'Avancement de la période'],
-              ['narration_difficultes', 'Difficultés rencontrées'],
-              ['narration_mesures', 'Mesures correctives'],
+              ['narration_avancement', t('Avancement de la période')],
+              ['narration_difficultes', t('Difficultés rencontrées')],
+              ['narration_mesures', t('Mesures correctives')],
             ] as const).map(([k, l]) => (
               <div key={k} style={{ display: 'flex', flexDirection: 'column', gap: 3, gridColumn: '1 / -1' }}>
                 <label style={S.label}>{l}</label>
@@ -329,17 +329,17 @@ export function FormulaireMaj({ projets, initial, projetInitial, onTermine, onAn
 
           <div style={{ ...(nbValides > 0 ? S.notice : S.info), marginTop: 14 }}>
             {nbValides > 0
-              ? `${nbValides} champ(s) soumis à validation modifié(s) : la mise à jour suivra le circuit de validation. `
-                + 'Les champs libres seront appliqués avec elle.'
+              ? t('{nbValides} champ(s) soumis à validation modifié(s) : la mise à jour suivra le circuit de validation. ', { nbValides })
+                + t('Les champs libres seront appliqués avec elle.')
               : nbLibres > 0
-                ? `${nbLibres} champ(s) libre(s) modifié(s) : la mise à jour sera publiée immédiatement.`
-                : 'Aucun champ modifié pour l’instant (une narration seule est publiée immédiatement).'}
+                ? t('{nbLibres} champ(s) libre(s) modifié(s) : la mise à jour sera publiée immédiatement.', { nbLibres })
+                : t('Aucun champ modifié pour l’instant (une narration seule est publiée immédiatement).')}
           </div>
 
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-            <button type="submit" style={S.btn} disabled={envoi}>Enregistrer le brouillon</button>
+            <button type="submit" style={S.btn} disabled={envoi}>{t('Enregistrer le brouillon')}</button>
             <button type="button" style={S.primary} disabled={envoi} onClick={(e) => enregistrer(e, true)}>
-              {nbValides > 0 ? 'Enregistrer et soumettre' : 'Enregistrer et publier'}
+              {nbValides > 0 ? t('Enregistrer et soumettre') : t('Enregistrer et publier')}
             </button>
           </div>
         </>

@@ -16,6 +16,7 @@
 // « Finalisé » = statut_projet === 'Clôturé' uniquement (décision D2 : « Archivé »
 // reste réservé aux rapports de suivi et n'existe pas pour un projet).
 // =============================================================================
+import { t } from '../i18n';
 
 export type EtatDateFin = 'aucune' | 'a_venir' | 'termine' | 'retard' | 'prolonge';
 
@@ -51,7 +52,7 @@ export function evaluerDateFin(
 
   // Clôturé : prioritaire, quel que soit l'état de la date.
   if (estFinalise(statutProjet)) {
-    return { etat: 'termine', couleur: VERT, badge: { label: 'Clôturé', icone: '✅', bg: '#EAFAF1', color: VERT } };
+    return { etat: 'termine', couleur: VERT, badge: { label: t('Clôturé'), icone: '✅', bg: '#EAFAF1', color: VERT } };
   }
 
   const fin = new Date(dateFin.slice(0, 10) + 'T00:00:00');
@@ -60,12 +61,12 @@ export function evaluerDateFin(
 
   // Date non dépassée : texte standard en liste, badge « Dans les temps » en fiche.
   if (!depassee) {
-    return { etat: 'a_venir', couleur: STANDARD, badge: { label: 'Dans les temps', icone: '✅', bg: '#EAFAF1', color: VERT } };
+    return { etat: 'a_venir', couleur: STANDARD, badge: { label: t('Dans les temps'), icone: '✅', bg: '#EAFAF1', color: VERT } };
   }
   if (prolonge) {
-    return { etat: 'prolonge', couleur: ORANGE, badge: { label: 'Prolongé', icone: '🟠', bg: '#FDEBD0', color: ORANGE } };
+    return { etat: 'prolonge', couleur: ORANGE, badge: { label: t('Prolongé'), icone: '🟠', bg: '#FDEBD0', color: ORANGE } };
   }
-  return { etat: 'retard', couleur: ROUGE, badge: { label: 'Retard', icone: '🔴', bg: '#FDEDEC', color: ROUGE } };
+  return { etat: 'retard', couleur: ROUGE, badge: { label: t('Retard'), icone: '🔴', bg: '#FDEDEC', color: ROUGE } };
 }
 
 // Compte « en retard » pour les Tâches en attente (rouge uniquement — D6).

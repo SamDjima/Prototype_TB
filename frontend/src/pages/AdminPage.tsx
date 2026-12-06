@@ -21,9 +21,10 @@ import { StatutBadge } from '../components/WorkflowSteps';
 import { Pagination } from '../components/Pagination';
 import { usePagination } from '../lib/pagination';
 import { ui } from '../styles/theme';
+import { t, locale } from '../i18n';
 
 const estRoleEntite = (r: string) => ROLES_ENTITE.includes(r as Role);
-const erreurApi = (e: unknown, defaut = 'Échec.') =>
+const erreurApi = (e: unknown, defaut = t('Échec.')) =>
   (e as { response?: { data?: { error?: string } } }).response?.data?.error ?? defaut;
 type Onglet = 'audit' | 'users' | 'referentiels' | 'provinces' | 'entites' | 'parametres' | 'redd';
 
@@ -32,12 +33,12 @@ export function AdminPage() {
   const [onglet, setOnglet] = useState<Onglet>('audit');
 
   const onglets: { cle: Onglet; label: string; icone: NomIcone; visible: boolean }[] = [
-    { cle: 'audit', label: 'Journal d’audit', icone: 'liste', visible: can('admin:dashboard') },
-    { cle: 'users', label: 'Utilisateurs', icone: 'personnes', visible: can('admin:users') },
-    { cle: 'entites', label: 'Entités', icone: 'batiment', visible: can('admin:entites') },
-    { cle: 'referentiels', label: 'Référentiels', icone: 'registre', visible: can('referentiel:manage') },
-    { cle: 'provinces', label: 'Zones géographiques / Provinces', icone: 'globe', visible: can('referentiel:manage') },
-    { cle: 'parametres', label: 'Paramètres', icone: 'admin', visible: can('referentiel:manage') },
+    { cle: 'audit', label: t('Journal d’audit'), icone: 'liste', visible: can('admin:dashboard') },
+    { cle: 'users', label: t('Utilisateurs'), icone: 'personnes', visible: can('admin:users') },
+    { cle: 'entites', label: t('Entités'), icone: 'batiment', visible: can('admin:entites') },
+    { cle: 'referentiels', label: t('Référentiels'), icone: 'registre', visible: can('referentiel:manage') },
+    { cle: 'provinces', label: t('Zones géographiques / Provinces'), icone: 'globe', visible: can('referentiel:manage') },
+    { cle: 'parametres', label: t('Paramètres'), icone: 'admin', visible: can('referentiel:manage') },
     { cle: 'redd', label: 'REDD+', icone: 'arbre', visible: can('redd:manage') },
   ];
   const visibles = onglets.filter((o) => o.visible);
@@ -45,10 +46,10 @@ export function AdminPage() {
 
   return (
     <div className="page">
-      <EnTetePage icone="admin" surtitre="Administration" titre="Pilotage de la plateforme"
-        sous="Journal d’audit, comptes, entités, référentiels et paramètres. Chaque modification est journalisée." />
+      <EnTetePage icone="admin" surtitre={t('Administration')} titre={t('Pilotage de la plateforme')}
+        sous={t('Journal d’audit, comptes, entités, référentiels et paramètres. Chaque modification est journalisée.')} />
       {/* Onglets dans une barre blanche dédiée, sous le bandeau : plus lisibles que sur fond sombre. */}
-      <nav style={S.barreOnglets} role="tablist" aria-label="Sections de l'administration">
+      <nav style={S.barreOnglets} role="tablist" aria-label={t("Sections de l'administration")}>
         {visibles.map((o) => {
           const sel = actif === o.cle;
           return (
@@ -84,9 +85,9 @@ function JournalAudit() {
   return (
     <>
       <div style={S.card}>
-        <div style={{ ...S.cardTitle, display: 'flex', alignItems: 'center', gap: 8 }}><Icone nom="alerte" taille={17} style={{ color: '#DC6803' }} /> Alertes — projets à actualiser ou dormants ({alertes.length})</div>
+        <div style={{ ...S.cardTitle, display: 'flex', alignItems: 'center', gap: 8 }}><Icone nom="alerte" taille={17} style={{ color: '#DC6803' }} /> {t('Alertes — projets à actualiser ou dormants (')}{alertes.length})</div>
         <table style={S.table}>
-          <thead><tr>{['Code projet', 'Projet', 'Entité', 'État', 'Dernière mise à jour validée'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+          <thead><tr>{[t('Code projet'), t('Projet'), t('Entité'), t('État'), t('Dernière mise à jour validée')].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
           <tbody>
             {alertes.map((a) => (
               <tr key={a.id}>
@@ -96,32 +97,32 @@ function JournalAudit() {
                 <td style={S.td}>
                   <StatutBadge statut={a.etat === 'dormant' ? 'dormant' : 'a_actualiser'} />
                 </td>
-                <td style={S.td}>{a.derniere_validation ? new Date(a.derniere_validation).toLocaleDateString('fr-FR') : 'jamais'}</td>
+                <td style={S.td}>{a.derniere_validation ? new Date(a.derniere_validation).toLocaleDateString(locale()) : t('jamais')}</td>
               </tr>
             ))}
-            {alertes.length === 0 && <tr><td style={S.td} colSpan={5}>Aucune alerte.</td></tr>}
+            {alertes.length === 0 && <tr><td style={S.td} colSpan={5}>{t('Aucune alerte.')}</td></tr>}
           </tbody>
         </table>
       </div>
 
       <div style={S.card}>
-        <div style={S.cardTitle}>Journal d'audit · {audit.length} dernières entrées</div>
+        <div style={S.cardTitle}>{t("Journal d'audit ·")} {audit.length} {t('dernières entrées')}</div>
         <table style={S.table}>
-          <thead><tr>{['Date', 'Acteur', 'Action', 'Table', 'Statut'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+          <thead><tr>{[t('Date'), t('Acteur'), t('Action'), t('Table'), t('Statut')].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
           <tbody>
             {pagAudit.visibles.map((e) => (
               <tr key={e.id}>
-                <td style={S.td}>{new Date(e.cree_le).toLocaleString('fr-FR')}</td>
-                <td style={S.td}>{e.prenom || e.nom ? `${e.prenom ?? ''} ${e.nom ?? ''}`.trim() : (e.email ?? 'Système')}</td>
+                <td style={S.td}>{new Date(e.cree_le).toLocaleString(locale())}</td>
+                <td style={S.td}>{e.prenom || e.nom ? `${e.prenom ?? ''} ${e.nom ?? ''}`.trim() : (e.email ?? t('Système'))}</td>
                 <td style={S.td}>{e.action}</td>
                 <td style={S.td}>{e.table_concernee}</td>
-                <td style={S.td}>{[e.ancien_statut, e.nouveau_statut].filter(Boolean).join(' → ') || '—'}</td>
+                <td style={S.td}>{[e.ancien_statut, e.nouveau_statut].filter(Boolean).map((s) => t(String(s))).join(' → ') || '—'}</td>
               </tr>
             ))}
-            {audit.length === 0 && <tr><td style={S.td} colSpan={5}>Aucune entrée.</td></tr>}
+            {audit.length === 0 && <tr><td style={S.td} colSpan={5}>{t('Aucune entrée.')}</td></tr>}
           </tbody>
         </table>
-        <Pagination etat={pagAudit} libelle="entrée(s)" />
+        <Pagination etat={pagAudit} libelle={t('entrée(s)')} />
       </div>
     </>
   );
@@ -167,59 +168,59 @@ function Users({ moiId }: { moiId: string }) {
   const toggleActif = (u: Utilisateur) => maj(u, { actif: !u.actif });
   const changerRole = (u: Utilisateur, role: string) => maj(u, { role });
   async function reset(u: Utilisateur) {
-    const mdp = window.prompt(`Nouveau mot de passe pour ${u.email} (≥ 6 caractères) :`);
+    const mdp = window.prompt(t('Nouveau mot de passe pour {email} (≥ 6 caractères) :', { email: u.email }));
     if (!mdp) return;
-    try { await adminApi.resetMdp(u.id, mdp); setMsg({ t: 'ok', m: 'Mot de passe réinitialisé.' }); }
-    catch { setMsg({ t: 'err', m: 'Échec (6 caractères min).' }); }
+    try { await adminApi.resetMdp(u.id, mdp); setMsg({ t: 'ok', m: t('Mot de passe réinitialisé.') }); }
+    catch { setMsg({ t: 'err', m: t('Échec (6 caractères min).') }); }
   }
   async function suppr(u: Utilisateur) {
-    const r = await toast.confirmer({ titre: 'Supprimer le compte', message: `Supprimer définitivement le compte ${u.email} ?`, danger: true, labelConfirmer: 'Supprimer' });
+    const r = await toast.confirmer({ titre: t('Supprimer le compte'), message: t('Supprimer définitivement le compte {email} ?', { email: u.email }), danger: true, labelConfirmer: t('Supprimer') });
     if (!r.ok) return;
-    try { await adminApi.supprimerUser(u.id); toast.succes('Compte supprimé.'); charger(); }
-    catch (e) { toast.erreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Échec.'); }
+    try { await adminApi.supprimerUser(u.id); toast.succes(t('Compte supprimé.')); charger(); }
+    catch (e) { toast.erreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? t('Échec.')); }
   }
 
   return (
     <div style={S.card}>
       <div style={S.head}>
-        <div style={S.cardTitle}>Comptes · {users.length}</div>
-        <button style={S.primary} onClick={() => setOuvert((o) => !o)}>{ouvert ? 'Fermer' : '+ Nouveau compte'}</button>
+        <div style={S.cardTitle}>{t('Comptes ·')} {users.length}</div>
+        <button style={S.primary} onClick={() => setOuvert((o) => !o)}>{ouvert ? t('Fermer') : t('+ Nouveau compte')}</button>
       </div>
       {msg && <div style={msg.t === 'ok' ? S.success : S.error}>{msg.m}</div>}
 
       {ouvert && (
         <form onSubmit={creer} style={S.form}>
           <div style={S.grid}>
-            <input style={S.input} placeholder="Nom" value={form.nom} onChange={(e) => setForm({ ...form, nom: e.target.value })} required />
-            <input style={S.input} placeholder="Prénom" value={form.prenom} onChange={(e) => setForm({ ...form, prenom: e.target.value })} required />
-            <input style={S.input} type="email" placeholder="Email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+            <input style={S.input} placeholder={t('Nom')} value={form.nom} onChange={(e) => setForm({ ...form, nom: e.target.value })} required />
+            <input style={S.input} placeholder={t('Prénom')} value={form.prenom} onChange={(e) => setForm({ ...form, prenom: e.target.value })} required />
+            <input style={S.input} type="email" placeholder={t('Email')} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
             <select style={S.input} value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
               {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
             </select>
-            <input style={S.input} placeholder="Fonction" value={form.fonction} onChange={(e) => setForm({ ...form, fonction: e.target.value })} />
+            <input style={S.input} placeholder={t('Fonction')} value={form.fonction} onChange={(e) => setForm({ ...form, fonction: e.target.value })} />
             {estRoleEntite(form.role) && (
               <>
                 <select style={S.input} value={form.institution_id ?? ''} required onChange={(e) => setForm({ ...form, institution_id: e.target.value || null })}>
-                  <option value="">— Entité de rattachement —</option>
+                  <option value="">{t('— Entité de rattachement —')}</option>
                   {entites.map((en) => <option key={en.id} value={en.id}>{en.nom}</option>)}
                 </select>
                 <select style={S.input} value={form.qualite ?? ''} onChange={(e) => setForm({ ...form, qualite: e.target.value || null })}>
-                  <option value="">— Qualité —</option>
-                  {QUALITES.map((q) => <option key={q} value={q}>{q}</option>)}
+                  <option value="">{t('— Qualité —')}</option>
+                  {QUALITES.map((q) => <option key={q} value={q}>{t(q)}</option>)}
                 </select>
               </>
             )}
-            <input style={S.input} type="password" placeholder="Mot de passe (≥ 6)" value={form.motDePasse} onChange={(e) => setForm({ ...form, motDePasse: e.target.value })} required minLength={6} />
+            <input style={S.input} type="password" placeholder={t('Mot de passe (≥ 6)')} value={form.motDePasse} onChange={(e) => setForm({ ...form, motDePasse: e.target.value })} required minLength={6} />
           </div>
           {form.role === 'bailleur' && (
-            <input style={{ ...S.input, marginTop: 8 }} type="number" placeholder="ID bailleur (obligatoire pour le rôle bailleur)" onChange={(e) => setForm({ ...form, bailleur_id: Number(e.target.value) || null })} />
+            <input style={{ ...S.input, marginTop: 8 }} type="number" placeholder={t('ID bailleur (obligatoire pour le rôle bailleur)')} onChange={(e) => setForm({ ...form, bailleur_id: Number(e.target.value) || null })} />
           )}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}><button style={S.primary} type="submit">Créer</button></div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}><button style={S.primary} type="submit">{t('Créer')}</button></div>
         </form>
       )}
 
       <table style={S.table}>
-        <thead><tr>{['Nom', 'Email', 'Rôle', 'Entité / qualité', 'Actif', 'Dernière connexion', 'Actions'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+        <thead><tr>{[t('Nom'), t('Email'), t('Rôle'), t('Entité / qualité'), t('Actif'), t('Dernière connexion'), t('Actions')].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
         <tbody>
           {users.map((u) => (
             <tr key={u.id}>
@@ -234,18 +235,18 @@ function Users({ moiId }: { moiId: string }) {
                 {u.institution_nom ?? u.bailleur_nom ?? '—'}
                 {estRoleEntite(u.role) && (
                   <select value={u.qualite ?? ''} onChange={(e) => maj(u, { qualite: e.target.value || null })} style={{ ...S.miniSelect, display: 'block', marginTop: 2 }}>
-                    <option value="">— Qualité —</option>
-                    {QUALITES.map((q) => <option key={q} value={q}>{q}</option>)}
+                    <option value="">{t('— Qualité —')}</option>
+                    {QUALITES.map((q) => <option key={q} value={q}>{t(q)}</option>)}
                   </select>
                 )}
               </td>
-              <td style={S.td}><span style={{ ...ui.pastille, background: u.actif ? '#DCFAE6' : '#F2F4F7', color: u.actif ? '#067647' : '#98A2B3' }}>{u.actif ? 'Actif' : 'Inactif'}</span></td>
-              <td style={S.td}>{u.derniere_connexion ? new Date(u.derniere_connexion).toLocaleString('fr-FR') : '—'}</td>
+              <td style={S.td}><span style={{ ...ui.pastille, background: u.actif ? '#DCFAE6' : '#F2F4F7', color: u.actif ? '#067647' : '#98A2B3' }}>{u.actif ? t('Actif') : t('Inactif')}</span></td>
+              <td style={S.td}>{u.derniere_connexion ? new Date(u.derniere_connexion).toLocaleString(locale()) : '—'}</td>
               <td style={S.td}>
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                  <button style={S.mini} onClick={() => toggleActif(u)}>{u.actif ? 'Désactiver' : 'Activer'}</button>
-                  <button style={S.mini} onClick={() => reset(u)}>Reset MDP</button>
-                  {u.id !== moiId && <button style={S.miniDanger} onClick={() => suppr(u)}>Suppr.</button>}
+                  <button style={S.mini} onClick={() => toggleActif(u)}>{u.actif ? t('Désactiver') : t('Activer')}</button>
+                  <button style={S.mini} onClick={() => reset(u)}>{t('Reset MDP')}</button>
+                  {u.id !== moiId && <button style={S.miniDanger} onClick={() => suppr(u)}>{t('Suppr.')}</button>}
                 </div>
               </td>
             </tr>
@@ -258,10 +259,10 @@ function Users({ moiId }: { moiId: string }) {
 
 // ---------------------------------------------------------------- Référentiels
 const REF_TABLES: { cle: RefTable; label: string }[] = [
-  { cle: 'bailleurs', label: 'Bailleurs' },
-  { cle: 'secteurs', label: 'Secteurs' },
-  { cle: 'programmes', label: 'Programmes' },
-  { cle: 'partenaires_execution', label: "Partenaires d'exécution" },
+  { cle: 'bailleurs', label: t('Bailleurs') },
+  { cle: 'secteurs', label: t('Secteurs') },
+  { cle: 'programmes', label: t('Programmes') },
+  { cle: 'partenaires_execution', label: t("Partenaires d'exécution") },
 ];
 
 function Referentiels() {
@@ -279,47 +280,47 @@ function Referentiels() {
     e.preventDefault();
     setMsg(null);
     try { await adminApi.refCreer(table, { nom, code: code || undefined }); setNom(''); setCode(''); charger(); }
-    catch (e2) { setMsg((e2 as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Échec.'); }
+    catch (e2) { setMsg((e2 as { response?: { data?: { error?: string } } }).response?.data?.error ?? t('Échec.')); }
   }
   async function toggle(it: RefItem) { await adminApi.refMaj(table, it.id, { actif: !it.actif }).catch(() => {}); charger(); }
   // Liste des bailleurs soumis à NNO : règle non rétroactive (n'affecte pas les projets déjà financés).
   async function toggleNno(it: RefItem) {
     const r = await toast.confirmer({
-      titre: it.nno_requise ? 'Retirer de la liste NNO' : 'Soumettre à NNO',
+      titre: it.nno_requise ? t('Retirer de la liste NNO') : t('Soumettre à NNO'),
       message: it.nno_requise
-        ? `« ${it.nom} » n'exigera plus de NNO pour les nouveaux financements.`
-        : `Les projets qui ajouteront « ${it.nom} » parmi leurs bailleurs devront obtenir une NNO. Les projets existants ne sont pas affectés.`,
-      labelConfirmer: 'Confirmer',
+        ? t("« {nom} » n'exigera plus de NNO pour les nouveaux financements.", { nom: it.nom })
+        : t('Les projets qui ajouteront « {nom} » parmi leurs bailleurs devront obtenir une NNO. Les projets existants ne sont pas affectés.', { nom: it.nom }),
+      labelConfirmer: t('Confirmer'),
     });
     if (!r.ok) return;
-    try { await adminApi.refMaj(table, it.id, { nno_requise: !it.nno_requise }); toast.succes('Liste des bailleurs à NNO mise à jour.'); charger(); }
+    try { await adminApi.refMaj(table, it.id, { nno_requise: !it.nno_requise }); toast.succes(t('Liste des bailleurs à NNO mise à jour.')); charger(); }
     catch (e) { toast.erreur(erreurApi(e)); }
   }
-  const colonnes = table === 'bailleurs' ? ['Code', 'Nom', 'Type', 'Ordre', 'NNO', 'Actif', ''] : ['Code', 'Nom', 'Type', 'Ordre', 'Actif', ''];
+  const colonnes = (table === 'bailleurs' ? ['Code', 'Nom', 'Type', 'Ordre', 'NNO', 'Actif', ''] : ['Code', 'Nom', 'Type', 'Ordre', 'Actif', '']).map((c) => (c ? t(c) : c));
   async function suppr(it: RefItem) {
     const r = await toast.confirmer({
-      titre: 'Supprimer le référentiel',
-      message: `Supprimer « ${it.nom} » ? S'il est utilisé par des projets, désactivez-le plutôt que de le supprimer.`,
-      danger: true, labelConfirmer: 'Supprimer',
+      titre: t('Supprimer le référentiel'),
+      message: t("Supprimer « {nom} » ? S'il est utilisé par des projets, désactivez-le plutôt que de le supprimer.", { nom: it.nom }),
+      danger: true, labelConfirmer: t('Supprimer'),
     });
     if (!r.ok) return;
-    try { await adminApi.refSuppr(table, it.id); toast.succes('Référentiel supprimé.'); charger(); }
-    catch (e) { toast.erreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Référentiel utilisé : désactivez-le plutôt.'); }
+    try { await adminApi.refSuppr(table, it.id); toast.succes(t('Référentiel supprimé.')); charger(); }
+    catch (e) { toast.erreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? t('Référentiel utilisé : désactivez-le plutôt.')); }
   }
 
   return (
     <div style={S.card}>
       <div style={S.subtabs}>
-        {REF_TABLES.map((t) => (
-          <button key={t.cle} onClick={() => setTable(t.cle)} style={{ ...S.subtab, ...(table === t.cle ? S.subtabActive : {}) }}>{t.label}</button>
+        {REF_TABLES.map((tx) => (
+          <button key={tx.cle} onClick={() => setTable(tx.cle)} style={{ ...S.subtab, ...(table === tx.cle ? S.subtabActive : {}) }}>{tx.label}</button>
         ))}
       </div>
       {msg && <div style={S.error}>{msg}</div>}
 
       <form onSubmit={ajouter} style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-        <input style={{ ...S.input, maxWidth: 120 }} placeholder="Code" value={code} onChange={(e) => setCode(e.target.value)} />
-        <input style={{ ...S.input, flex: 1, minWidth: 180 }} placeholder="Nom" value={nom} onChange={(e) => setNom(e.target.value)} required />
-        <button style={S.primary} type="submit">Ajouter</button>
+        <input style={{ ...S.input, maxWidth: 120 }} placeholder={t('Code')} value={code} onChange={(e) => setCode(e.target.value)} />
+        <input style={{ ...S.input, flex: 1, minWidth: 180 }} placeholder={t('Nom')} value={nom} onChange={(e) => setNom(e.target.value)} required />
+        <button style={S.primary} type="submit">{t('Ajouter')}</button>
       </form>
 
       <table style={S.table}>
@@ -333,21 +334,21 @@ function Referentiels() {
               <td style={S.td}>{it.ordre ?? 0}</td>
               {table === 'bailleurs' && (
                 <td style={S.td}>
-                  <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center', fontSize: 11, cursor: 'pointer' }} title="Bailleur exigeant une lettre de non-objection">
-                    <input type="checkbox" checked={!!it.nno_requise} onChange={() => toggleNno(it)} /> soumis à NNO
+                  <label style={{ display: 'inline-flex', gap: 4, alignItems: 'center', fontSize: 11, cursor: 'pointer' }} title={t('Bailleur exigeant une lettre de non-objection')}>
+                    <input type="checkbox" checked={!!it.nno_requise} onChange={() => toggleNno(it)} /> {t('soumis à NNO')}
                   </label>
                 </td>
               )}
-              <td style={S.td}><span style={{ ...ui.pastille, background: it.actif ? '#DCFAE6' : '#F2F4F7', color: it.actif ? '#067647' : '#98A2B3' }}>{it.actif ? 'Actif' : 'Inactif'}</span></td>
+              <td style={S.td}><span style={{ ...ui.pastille, background: it.actif ? '#DCFAE6' : '#F2F4F7', color: it.actif ? '#067647' : '#98A2B3' }}>{it.actif ? t('Actif') : t('Inactif')}</span></td>
               <td style={S.td}>
                 <div style={{ display: 'flex', gap: 4 }}>
-                  <button style={S.mini} onClick={() => toggle(it)}>{it.actif ? 'Désactiver' : 'Activer'}</button>
-                  <button style={S.miniDanger} onClick={() => suppr(it)}>Suppr.</button>
+                  <button style={S.mini} onClick={() => toggle(it)}>{it.actif ? t('Désactiver') : t('Activer')}</button>
+                  <button style={S.miniDanger} onClick={() => suppr(it)}>{t('Suppr.')}</button>
                 </div>
               </td>
             </tr>
           ))}
-          {items.length === 0 && <tr><td style={S.td} colSpan={colonnes.length}>Aucune entrée.</td></tr>}
+          {items.length === 0 && <tr><td style={S.td} colSpan={colonnes.length}>{t('Aucune entrée.')}</td></tr>}
         </tbody>
       </table>
     </div>
@@ -367,32 +368,32 @@ function Provinces() {
   function reset() { setForm({ province: '', code: '', chef_lieu: '' }); setEditId(null); }
   async function soumettre(e: FormEvent) {
     e.preventDefault();
-    if (!form.province || !form.code || !form.chef_lieu) { toast.erreur('Province, code et chef-lieu sont requis.'); return; }
+    if (!form.province || !form.code || !form.chef_lieu) { toast.erreur(t('Province, code et chef-lieu sont requis.')); return; }
     try {
-      if (editId) { await adminApi.provMaj(editId, form); toast.succes('Province modifiée.'); }
-      else { await adminApi.provCreer(form); toast.succes('Province ajoutée.'); }
+      if (editId) { await adminApi.provMaj(editId, form); toast.succes(t('Province modifiée.')); }
+      else { await adminApi.provCreer(form); toast.succes(t('Province ajoutée.')); }
       reset(); charger();
-    } catch (e2) { toast.erreur((e2 as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Échec.'); }
+    } catch (e2) { toast.erreur((e2 as { response?: { data?: { error?: string } } }).response?.data?.error ?? t('Échec.')); }
   }
   async function supprimer(p: Province) {
-    const r = await toast.confirmer({ titre: 'Supprimer la province', message: `Supprimer « ${p.province} » ? Impossible si des projets y sont rattachés.`, danger: true, labelConfirmer: 'Supprimer' });
+    const r = await toast.confirmer({ titre: t('Supprimer la province'), message: t('Supprimer « {province} » ? Impossible si des projets y sont rattachés.', { province: p.province }), danger: true, labelConfirmer: t('Supprimer') });
     if (!r.ok) return;
-    try { await adminApi.provSuppr(p.id); toast.succes('Province supprimée.'); charger(); }
-    catch (e) { toast.erreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'Province référencée : suppression impossible.'); }
+    try { await adminApi.provSuppr(p.id); toast.succes(t('Province supprimée.')); charger(); }
+    catch (e) { toast.erreur((e as { response?: { data?: { error?: string } } }).response?.data?.error ?? t('Province référencée : suppression impossible.')); }
   }
 
   return (
     <div style={S.card}>
-      <div style={S.cardTitle}>Provinces · {items.length} <span style={{ fontWeight: 400, color: '#888' }}>— alimentent le sélecteur « Province » de la déclaration</span></div>
+      <div style={S.cardTitle}>{t('Provinces ·')} {items.length} <span style={{ fontWeight: 400, color: '#888' }}>{t('— alimentent le sélecteur « Province » de la déclaration')}</span></div>
       <form onSubmit={soumettre} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 12 }}>
-        <input style={S.input} placeholder="Province" value={form.province} onChange={(e) => setForm({ ...form, province: e.target.value })} />
-        <input style={{ ...S.input, maxWidth: 90 }} placeholder="Code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
-        <input style={S.input} placeholder="Chef-lieu" value={form.chef_lieu} onChange={(e) => setForm({ ...form, chef_lieu: e.target.value })} />
-        <button type="submit" style={S.primary}>{editId ? 'Modifier' : 'Ajouter'}</button>
-        {editId && <button type="button" style={S.mini} onClick={reset}>Annuler</button>}
+        <input style={S.input} placeholder={t('Province')} value={form.province} onChange={(e) => setForm({ ...form, province: e.target.value })} />
+        <input style={{ ...S.input, maxWidth: 90 }} placeholder={t('Code')} value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
+        <input style={S.input} placeholder={t('Chef-lieu')} value={form.chef_lieu} onChange={(e) => setForm({ ...form, chef_lieu: e.target.value })} />
+        <button type="submit" style={S.primary}>{editId ? t('Modifier') : t('Ajouter')}</button>
+        {editId && <button type="button" style={S.mini} onClick={reset}>{t('Annuler')}</button>}
       </form>
       <table style={S.table}>
-        <thead><tr>{['Province', 'Code', 'Chef-lieu', 'Actions'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+        <thead><tr>{[t('Province'), t('Code'), t('Chef-lieu'), t('Actions')].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
         <tbody>
           {items.map((p) => (
             <tr key={p.id}>
@@ -401,13 +402,13 @@ function Provinces() {
               <td style={S.td}>{p.chef_lieu}</td>
               <td style={S.td}>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  <button style={S.mini} onClick={() => { setForm({ province: p.province, code: p.code, chef_lieu: p.chef_lieu }); setEditId(p.id); }}>Modifier</button>
-                  <button style={S.miniDanger} onClick={() => supprimer(p)}>Supprimer</button>
+                  <button style={S.mini} onClick={() => { setForm({ province: p.province, code: p.code, chef_lieu: p.chef_lieu }); setEditId(p.id); }}>{t('Modifier')}</button>
+                  <button style={S.miniDanger} onClick={() => supprimer(p)}>{t('Supprimer')}</button>
                 </div>
               </td>
             </tr>
           ))}
-          {items.length === 0 && <tr><td style={S.td} colSpan={4}>Aucune province.</td></tr>}
+          {items.length === 0 && <tr><td style={S.td} colSpan={4}>{t('Aucune province.')}</td></tr>}
         </tbody>
       </table>
     </div>

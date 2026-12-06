@@ -22,6 +22,7 @@ import { Icone } from '../components/Icones';
 import { Pagination } from '../components/Pagination';
 import { usePagination } from '../lib/pagination';
 import { C, ui } from '../styles/theme';
+import { t } from '../i18n';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Legend);
 const enM = (v: number | string) => Math.round((Number(v) / 1_000_000) * 10) / 10;
@@ -35,18 +36,18 @@ const optCourbe: ChartOptions<'line'> = {
 interface ActionDispo { action: ActionWorkflow; label: string; couleur: string; }
 function actionsDisponibles(p: ProjetDetail, ctx: { estAuteur: boolean; membre: boolean; can: (x: Permission) => boolean }): ActionDispo[] {
   const a: ActionDispo[] = [];
-  const rejeter = { action: 'rejeter' as const, label: 'Rejeter', couleur: '#D92D20' };
+  const rejeter = { action: 'rejeter' as const, label: t('Rejeter'), couleur: '#D92D20' };
   if (p.statut_registre === 'Brouillon' && !p.soumis && ctx.estAuteur && ctx.can('projet:create')) {
-    a.push({ action: 'soumettre', label: 'Soumettre', couleur: '#0E7490' });
+    a.push({ action: 'soumettre', label: t('Soumettre'), couleur: '#0E7490' });
   }
   if (p.statut_registre === 'Brouillon' && p.soumis && !ctx.estAuteur && ctx.membre && ctx.can('projet:validate:tech')) {
-    a.push({ action: 'valider-tech', label: 'Valider (entité)', couleur: '#0E7490' }, rejeter);
+    a.push({ action: 'valider-tech', label: t('Valider (entité)'), couleur: '#0E7490' }, rejeter);
   }
   if ((p.statut_registre === 'Validé tech.' || p.statut_registre === 'En attente NNO') && ctx.can('projet:validate:nat')) {
-    a.push({ action: 'valider-nat', label: 'Valider (DSO)', couleur: '#6C3483' }, rejeter);
+    a.push({ action: 'valider-nat', label: t('Valider (DSO)'), couleur: '#6C3483' }, rejeter);
   }
   if (p.statut_registre === 'Validé nat.' && ctx.can('projet:validate:nat')) {
-    a.push({ action: 'publier', label: 'Intégrer au registre', couleur: '#079455' }, rejeter);
+    a.push({ action: 'publier', label: t('Intégrer au registre'), couleur: '#079455' }, rejeter);
   }
   return a;
 }
@@ -78,7 +79,7 @@ export function FicheProjetPage() {
           nnoApi.liste(d.projet.id).then(setDemandesNno).catch(() => setDemandesNno([]));
         }
       })
-      .catch((e) => setErreur(e?.response?.data?.error ?? 'Projet introuvable.'));
+      .catch((e) => setErreur(e?.response?.data?.error ?? t('Projet introuvable.')));
   }, [id, lecteurNno]);
   useEffect(() => charger(), [charger]);
 
@@ -93,51 +94,51 @@ export function FicheProjetPage() {
     if (!id) return;
     let commentaire: string | undefined;
     if (action === 'rejeter') {
-      const r = await toast.confirmer({ titre: 'Rejeter le projet', message: `Renvoyer « ${projet?.nom} » à son auteur ?`, danger: true, champMotif: true, motifLabel: 'Motif du rejet (obligatoire)', labelConfirmer: 'Rejeter' });
+      const r = await toast.confirmer({ titre: t('Rejeter le projet'), message: t('Renvoyer « {nom} » à son auteur ?', { nom: projet?.nom }), danger: true, champMotif: true, motifLabel: t('Motif du rejet (obligatoire)'), labelConfirmer: t('Rejeter') });
       if (!r.ok) return;
       commentaire = r.motif;
     }
     setEnCours(true);
     try {
       const r = await projetsApi.transition(id, action, commentaire);
-      toast.succes(r.information ?? 'Projet mis à jour.');
+      toast.succes(r.information ?? t('Projet mis à jour.'));
       charger();
     } catch (e) {
-      toast.erreur(msgErreur(e, 'Action refusée.'));
+      toast.erreur(msgErreur(e, t('Action refusée.')));
     } finally { setEnCours(false); }
   }
   async function uploadNno(file?: File | null) {
     if (!file || !id) return;
-    try { await projetsApi.deposerNno(id, file); toast.succes('Lettre NNO déposée.'); charger(); }
-    catch (e) { toast.erreur(msgErreur(e, 'Échec du dépôt de la NNO.')); }
+    try { await projetsApi.deposerNno(id, file); toast.succes(t('Lettre NNO déposée.')); charger(); }
+    catch (e) { toast.erreur(msgErreur(e, t('Échec du dépôt de la NNO.'))); }
   }
   async function supprimerNno() {
     if (!id) return;
-    const r = await toast.confirmer({ titre: 'Retirer la NNO', message: 'Retirer la lettre NNO déposée ?', danger: true, labelConfirmer: 'Retirer' });
+    const r = await toast.confirmer({ titre: t('Retirer la NNO'), message: t('Retirer la lettre NNO déposée ?'), danger: true, labelConfirmer: t('Retirer') });
     if (!r.ok) return;
-    try { await projetsApi.supprimerNno(id); toast.succes('Lettre NNO retirée.'); charger(); }
-    catch (e) { toast.erreur(msgErreur(e, 'Échec.')); }
+    try { await projetsApi.supprimerNno(id); toast.succes(t('Lettre NNO retirée.')); charger(); }
+    catch (e) { toast.erreur(msgErreur(e, t('Échec.'))); }
   }
   async function telechargerNno() {
     if (!id || !projet) return;
     try { await projetsApi.telechargerNno(id, `NNO-${projet.code_projet}.pdf`); }
-    catch (e) { toast.erreur(msgErreur(e, 'Téléchargement impossible.')); }
+    catch (e) { toast.erreur(msgErreur(e, t('Téléchargement impossible.'))); }
   }
   async function validerNno(valide: boolean) {
     if (!id) return;
     if (!valide) {
-      const r = await toast.confirmer({ titre: 'Invalider la NNO', message: 'Retirer la validation de la lettre NNO ?', danger: true, labelConfirmer: 'Invalider' });
+      const r = await toast.confirmer({ titre: t('Invalider la NNO'), message: t('Retirer la validation de la lettre NNO ?'), danger: true, labelConfirmer: t('Invalider') });
       if (!r.ok) return;
     }
-    try { await adminApi.validerNno(id, valide); toast.succes(valide ? 'NNO validée.' : 'Validation de la NNO retirée.'); charger(); }
-    catch (e) { toast.erreur(msgErreur(e, 'Échec de la validation NNO.')); }
+    try { await adminApi.validerNno(id, valide); toast.succes(valide ? t('NNO validée.') : t('Validation de la NNO retirée.')); charger(); }
+    catch (e) { toast.erreur(msgErreur(e, t('Échec de la validation NNO.'))); }
   }
   async function supprimer() {
     if (!id) return;
-    const r = await toast.confirmer({ titre: 'Supprimer le projet', message: `Supprimer définitivement « ${projet?.nom} » ?`, danger: true, champMotif: true, labelConfirmer: 'Supprimer' });
+    const r = await toast.confirmer({ titre: t('Supprimer le projet'), message: t('Supprimer définitivement « {nom} » ?', { nom: projet?.nom }), danger: true, champMotif: true, labelConfirmer: t('Supprimer') });
     if (!r.ok || !r.motif) return;
-    try { await adminApi.supprimerProjet(id, r.motif); toast.succes('Projet supprimé.'); nav('/registre'); }
-    catch (e) { toast.erreur(msgErreur(e, 'Suppression impossible.')); }
+    try { await adminApi.supprimerProjet(id, r.motif); toast.succes(t('Projet supprimé.')); nav('/registre'); }
+    catch (e) { toast.erreur(msgErreur(e, t('Suppression impossible.'))); }
   }
   // Mise à jour opérationnelle d'une date (hors circuit). Relance en erreur pour que
   // l'éditeur inline reste ouvert si le serveur refuse.
@@ -145,10 +146,10 @@ export function FicheProjetPage() {
     if (!id) return;
     try {
       await projetsApi.majDates(id, { [champ]: valeur });
-      toast.succes('Date mise à jour — journal d’audit enregistré.');
+      toast.succes(t('Date mise à jour — journal d’audit enregistré.'));
       charger();
     } catch (e) {
-      toast.erreur(msgErreur(e, 'Échec de la mise à jour.'));
+      toast.erreur(msgErreur(e, t('Échec de la mise à jour.')));
       throw e;
     }
   }
@@ -157,11 +158,11 @@ export function FicheProjetPage() {
     return (
       <div style={S.card}>
         <div style={S.error}><Icone nom="alerte" taille={16} /> {erreur}</div>
-        <button style={S.retour} onClick={() => nav('/registre')}><Icone nom="chevronG" taille={14} /> Retour au registre</button>
+        <button style={S.retour} onClick={() => nav('/registre')}><Icone nom="chevronG" taille={14} /> {t('Retour au registre')}</button>
       </div>
     );
   }
-  if (!projet) return <div style={{ color: '#667085', padding: '1rem' }}>Chargement de la fiche…</div>;
+  if (!projet) return <div style={{ color: '#667085', padding: '1rem' }}>{t('Chargement de la fiche…')}</div>;
 
   const estAuteur = projet.cree_par === user?.id;
   const taux = tauxDecaissement(projet.montant_decaisse, projet.montant_approuve);
@@ -177,7 +178,7 @@ export function FicheProjetPage() {
   // L'auteur corrige son brouillon non soumis (création ou retour après rejet) avant de le soumettre.
   const peutModifierBrouillon = estAuteur && can('projet:create') && projet.statut_registre === 'Brouillon' && !projet.soumis;
   const aDesActions = actions.length > 0 || peutSuppr || peutModifierBrouillon;
-  const libelleRegistre = projet.statut_registre === 'Brouillon' && projet.soumis ? "Soumis à l'entité" : undefined;
+  const libelleRegistre = projet.statut_registre === 'Brouillon' && projet.soumis ? t("Soumis à l'entité") : undefined;
 
   const aCircuit = !!(projet.auteur_nom || projet.valide_entite_nom || projet.valide_nat_nom);
   const aResultats = !!(projet.resultats_attendus || projet.recommandations || projet.sources_biblio);
@@ -185,62 +186,62 @@ export function FicheProjetPage() {
 
   return (
     <div className="page">
-      <EnTetePage icone="dossier" retour={{ vers: '/registre', libelle: 'Retour au registre' }}
+      <EnTetePage icone="dossier" retour={{ vers: '/registre', libelle: t('Retour au registre') }}
         surtitre={`${projet.code_projet} · ${projet.institution_nom}`} titre={projet.nom}
         actions={aDesActions ? (
           <button className="ep-principal" onClick={() => actionsRef.current?.scrollIntoView({ behavior: 'smooth' })}>
-            <Icone nom="eclair" taille={15} /> Actions disponibles
+            <Icone nom="eclair" taille={15} /> {t('Actions disponibles')}
           </button>
         ) : undefined}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <StatutBadge statut={libelleRegistre ? 'soumis_entite' : projet.statut_registre} libelle={libelleRegistre} />
             {projet.statut_registre === 'Actif' && projet.etat_suivi && <StatutBadge statut={projet.etat_suivi} />}
-            <span style={S.chip}>{projet.statut_projet}</span>
+            <span style={S.chip}>{t(projet.statut_projet)}</span>
             <span style={S.chip}>{projet.secteur_nom}</span>
             {projet.est_national
-              ? <span style={S.chip}>National</span>
+              ? <span style={S.chip}>{t('National')}</span>
               : (projet.localisations?.provinces ?? []).map((x) => (
                 <span key={x.localisation_id} style={S.chip}>
                   {x.province}{(projet.localisations?.provinces.length ?? 0) > 1 ? ` · ${Number(x.part_pct)} %` : ''}
                 </span>
               ))}
-            <span style={S.chip}>{projet.pipeline === 'actif_finance' ? 'Actif (financé)' : 'Amont (non financé)'}</span>
+            <span style={S.chip}>{projet.pipeline === 'actif_finance' ? t('Actif (financé)') : t('Amont (non financé)')}</span>
             {projet.est_gcf && <span style={{ ...S.chip, background: '#EDE5FE', color: '#5B21B6', borderColor: '#EDE5FE' }}>GCF</span>}
             {projet.est_redd && <span style={{ ...S.chip, background: '#D1FAE5', color: '#065F46', borderColor: '#D1FAE5' }}>REDD+</span>}
             {projet.nno_requise && (
               <span style={{ ...S.chip, background: '#FEF0C7', color: '#93370D', borderColor: '#FEF0C7', display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                title={projet.nno_fournie ? 'Lettre de non-objection fournie' : 'Lettre de non-objection attendue'}>
-                <Icone nom="nno" taille={13} /> NNO {projet.nno_validee ? 'validée' : projet.nno_fournie ? 'fournie — à vérifier' : 'attendue'}
+                title={projet.nno_fournie ? t('Lettre de non-objection fournie') : t('Lettre de non-objection attendue')}>
+                <Icone nom="nno" taille={13} /> NNO {projet.nno_validee ? t('validée') : projet.nno_fournie ? t('fournie — à vérifier') : 'attendue'}
               </span>
             )}
           </div>
           <div style={{ minWidth: 220 }}>
-            <div style={{ fontSize: 11, color: 'rgba(255,255,255,.65)', marginBottom: 6, fontWeight: 600 }}>Circuit de déclaration</div>
+            <div style={{ fontSize: 11, color: 'rgba(255,255,255,.65)', marginBottom: 6, fontWeight: 600 }}>{t('Circuit de déclaration')}</div>
             <WorkflowSteps statut={projet.statut_registre} etapes={ETAPES_PROJET} />
-            {projet.sans_validation_entite && <div style={{ fontSize: 11, color: '#FDE68A', marginTop: 4 }}>Sans validation entité</div>}
+            {projet.sans_validation_entite && <div style={{ fontSize: 11, color: '#FDE68A', marginTop: 4 }}>{t('Sans validation entité')}</div>}
           </div>
         </div>
       </EnTetePage>
 
       {projet.statut_registre === 'Brouillon' && projet.motif_rejet && (
-        <div style={S.error}>Rejeté{projet.rejete_nom ? ` par ${projet.rejete_nom}` : ''} — {projet.motif_rejet}</div>
+        <div style={S.error}>{t('Rejeté')}{projet.rejete_nom ? ` par ${projet.rejete_nom}` : ''} — {projet.motif_rejet}</div>
       )}
       {projet.description && <div style={S.desc}>{projet.description}</div>}
 
       <div style={S.cols}>
         <div style={S.card}>
-          <div style={S.titre}>Identification</div>
-          <Ligne k="Code projet" v={projet.code_projet} />
-          <Ligne k={(projet.financements?.length ?? 0) > 1 ? 'Bailleur principal' : 'Bailleur'} v={projet.bailleur_nom ?? '—'} />
-          <Ligne k="Entité déclarante" v={projet.institution_nom} />
-          <Ligne k="Bénéficiaire" v={projet.beneficiaire ?? '—'} />
-          <Ligne k="Type d'action" v={projet.type_action ?? '—'} />
-          <Ligne k="Programme" v={projet.programme ?? '—'} />
-          <Ligne k="Partenaire d'exécution" v={projet.partenaire_execution ?? '—'} />
-          <Ligne k="Code partenaire" v={projet.code_partenaire ?? '—'} />
+          <div style={S.titre}>{t('Identification')}</div>
+          <Ligne k={t('Code projet')} v={projet.code_projet} />
+          <Ligne k={(projet.financements?.length ?? 0) > 1 ? t('Bailleur principal') : t('Bailleur')} v={projet.bailleur_nom ?? '—'} />
+          <Ligne k={t('Entité déclarante')} v={projet.institution_nom} />
+          <Ligne k={t('Bénéficiaire')} v={projet.beneficiaire ?? '—'} />
+          <Ligne k={t("Type d'action")} v={projet.type_action ? t(projet.type_action) : '—'} />
+          <Ligne k={t('Programme')} v={projet.programme ?? '—'} />
+          <Ligne k={t("Partenaire d'exécution")} v={projet.partenaire_execution ?? '—'} />
+          <Ligne k={t('Code partenaire')} v={projet.code_partenaire ?? '—'} />
           <DateEditable
-            label="Date de début"
+            label={t('Date de début')}
             value={projet.date_debut}
             max={projet.date_fin_prevue ?? undefined}
             editable={peutEditerDates}
@@ -248,7 +249,7 @@ export function FicheProjetPage() {
             render={() => <span style={{ fontWeight: 500, color: '#101828' }}>{formatDate(projet.date_debut)}</span>}
           />
           <DateEditable
-            label="Date de fin prévisionnelle"
+            label={t('Date de fin prévisionnelle')}
             value={projet.date_fin_prevue}
             min={projet.date_debut ?? undefined}
             editable={peutEditerDates}
@@ -258,35 +259,35 @@ export function FicheProjetPage() {
           {/* Déclarant : auteur de la déclaration (masqué pour Bailleur / Consultation, comme le circuit). */}
           {projet.auteur_nom && (
             <>
-              <div style={{ ...S.titre, marginTop: 16 }}>Déclarant</div>
-              <Ligne k="Nom" v={projet.auteur_nom} />
-              {projet.auteur_fonction && <Ligne k="Fonction" v={projet.auteur_fonction} />}
-              <Ligne k="Contact" v={projet.auteur_tel ?? '—'} />
-              <Ligne k="Email" v={projet.auteur_email ?? '—'} />
+              <div style={{ ...S.titre, marginTop: 16 }}>{t('Déclarant')}</div>
+              <Ligne k={t('Nom')} v={projet.auteur_nom} />
+              {projet.auteur_fonction && <Ligne k={t('Fonction')} v={projet.auteur_fonction} />}
+              <Ligne k={t('Contact')} v={projet.auteur_tel ?? '—'} />
+              <Ligne k={t('Email')} v={projet.auteur_email ?? '—'} />
             </>
           )}
         </div>
 
         <div style={S.card}>
-          <div style={S.titre}>Financement (USD) et résultats</div>
-          <Ligne k="Engagé" v={formatMontant(projet.montant_engage)} />
-          <Ligne k="Approuvé" v={formatMontant(projet.montant_approuve)} />
-          <Ligne k="Décaissé (cumul)" v={formatMontant(projet.montant_decaisse)} />
+          <div style={S.titre}>{t('Financement (USD) et résultats')}</div>
+          <Ligne k={t('Engagé')} v={formatMontant(projet.montant_engage)} />
+          <Ligne k={t('Approuvé')} v={formatMontant(projet.montant_approuve)} />
+          <Ligne k={t('Décaissé (cumul)')} v={formatMontant(projet.montant_decaisse)} />
           <div style={{ margin: '8px 0' }}><Jauge pct={taux} large /></div>
           {(projet.financements?.length ?? 0) > 1 && (
             <table style={{ ...ui.table, fontSize: 11.5, margin: '4px 0 10px' }}>
               <caption style={{ textAlign: 'left', fontSize: 11, color: '#64748B', marginBottom: 4 }}>
-                Cofinancement — part de chaque bailleur (le total du projet est leur somme)
+                {t('Cofinancement — part de chaque bailleur (le total du projet est leur somme)')}
               </caption>
               <thead>
-                <tr>{['Bailleur', 'Engagé', 'Approuvé', 'Décaissé'].map((h) => (
+                <tr>{[t('Bailleur'), t('Engagé'), t('Approuvé'), t('Décaissé')].map((h) => (
                   <th key={h} style={{ ...ui.th, padding: '6px 8px' }}>{h}</th>
                 ))}</tr>
               </thead>
               <tbody>
                 {projet.financements.map((l) => (
                   <tr key={l.bailleur_id}>
-                    <td style={{ padding: '6px 8px', borderBottom: '1px solid #F0F3F2' }} title={l.bailleur_nom}>{l.bailleur_code}{l.principal ? ' (principal)' : ''}</td>
+                    <td style={{ padding: '6px 8px', borderBottom: '1px solid #F0F3F2' }} title={l.bailleur_nom}>{l.bailleur_code}{l.principal ? ` (${t('principal')})` : ''}</td>
                     <td style={{ padding: '6px 8px', borderBottom: '1px solid #F0F3F2' }}>{formatMontant(l.montant_engage, true)}</td>
                     <td style={{ padding: '6px 8px', borderBottom: '1px solid #F0F3F2' }}>{formatMontant(l.montant_approuve, true)}</td>
                     <td style={{ padding: '6px 8px', borderBottom: '1px solid #F0F3F2' }}>{formatMontant(l.montant_decaisse, true)}</td>
@@ -295,14 +296,14 @@ export function FicheProjetPage() {
               </tbody>
             </table>
           )}
-          <Ligne k="Avancement" v={`${Number(projet.avancement_pct ?? 0)} %`} />
-          <Ligne k="CO₂ évité (tCO₂e)" v={formatNombre(projet.co2_evite_tco2 ?? 0)} />
-          <Ligne k="Superficie (ha)" v={formatNombre(projet.superficie_ha ?? 0)} />
-          <Ligne k="Bénéficiaires directs" v={`${formatNombre(projet.beneficiaires_directs ?? 0)} (dont ${formatNombre(projet.beneficiaires_femmes ?? 0)} femmes)`} />
-          <div style={S.titre}>Référent projet</div>
-          <Ligne k="Nom" v={projet.referent_nom ?? '—'} />
-          <Ligne k="Contact" v={projet.referent_tel ?? '—'} />
-          <Ligne k="Email" v={projet.referent_email ?? '—'} />
+          <Ligne k={t('Avancement')} v={`${Number(projet.avancement_pct ?? 0)} %`} />
+          <Ligne k={t('CO₂ évité (tCO₂e)')} v={formatNombre(projet.co2_evite_tco2 ?? 0)} />
+          <Ligne k={t('Superficie (ha)')} v={formatNombre(projet.superficie_ha ?? 0)} />
+          <Ligne k={t('Bénéficiaires directs')} v={t('{total} (dont {femmes} femmes)', { total: formatNombre(projet.beneficiaires_directs ?? 0), femmes: formatNombre(projet.beneficiaires_femmes ?? 0) })} />
+          <div style={S.titre}>{t('Référent projet')}</div>
+          <Ligne k={t('Nom')} v={projet.referent_nom ?? '—'} />
+          <Ligne k={t('Contact')} v={projet.referent_tel ?? '—'} />
+          <Ligne k={t('Email')} v={projet.referent_email ?? '—'} />
         </div>
       </div>
 
@@ -311,8 +312,8 @@ export function FicheProjetPage() {
         <div style={aNno && aDesActions ? S.cols2 : undefined}>
         {aNno && (
           <div style={{ ...S.card, height: '100%' }}>
-            <div style={S.titre}>Lettre de non-objection (NNO)</div>
-            <Ligne k="Statut" v={projet.nno_validee ? 'Accordée — lettre signée du DSO' : demandeOuverte ? `Demande ${demandeOuverte.numero} : ${LIBELLE_STATUT_NNO[demandeOuverte.statut].toLowerCase()}` : 'Aucune demande en cours'} />
+            <div style={S.titre}>{t('Lettre de non-objection (NNO)')}</div>
+            <Ligne k={t('Statut')} v={projet.nno_validee ? t('Accordée — lettre signée du DSO') : demandeOuverte ? t('Demande {numero} : {statut}', { numero: demandeOuverte.numero, statut: LIBELLE_STATUT_NNO[demandeOuverte.statut].toLowerCase() }) : t('Aucune demande en cours')} />
             {demandesNno.length > 0 && (
               <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
                 {demandesNno.map((d) => (
@@ -321,28 +322,28 @@ export function FicheProjetPage() {
                     <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 999, background: COULEUR_STATUT_NNO[d.statut].bg, color: COULEUR_STATUT_NNO[d.statut].fg }}>
                       {LIBELLE_STATUT_NNO[d.statut]}
                     </span>
-                    <span style={{ color: '#64748B' }}>déposée le {formatDate(d.soumise_le)}{d.en_retard ? ' · en retard' : ''}</span>
+                    <span style={{ color: '#64748B' }}>{t('déposée le')} {formatDate(d.soumise_le)}{d.en_retard ? t(' · en retard') : ''}</span>
                   </div>
                 ))}
               </div>
             )}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
               {demandeNnoPossible && (
-                <button style={{ ...S.actionBtn, background: '#079455' }} onClick={() => nav(`/nno/nouvelle?projet=${projet.id}`)}>Demander la NNO</button>
+                <button style={{ ...S.actionBtn, background: '#079455' }} onClick={() => nav(`/nno/nouvelle?projet=${projet.id}`)}>{t('Demander la NNO')}</button>
               )}
-              {projet.nno_fournie && <button style={{ ...S.actionBtn, background: '#0E7490' }} onClick={telechargerNno}>Télécharger la lettre (PDF)</button>}
+              {projet.nno_fournie && <button style={{ ...S.actionBtn, background: '#0E7490' }} onClick={telechargerNno}>{t('Télécharger la lettre (PDF)')}</button>}
               {deposeNno && (
                 <label style={{ ...S.actionBtn, background: '#475467' }}>
-                  {projet.nno_fournie ? 'Remplacer la lettre (secours)' : 'Déposer la lettre (secours)'}
+                  {projet.nno_fournie ? t('Remplacer la lettre (secours)') : t('Déposer la lettre (secours)')}
                   <input type="file" accept="application/pdf" style={{ display: 'none' }} onChange={(e) => uploadNno(e.target.files?.[0])} />
                 </label>
               )}
               {deposeNno && projet.nno_fournie && !projet.nno_validee && (
-                <button style={{ ...S.actionBtn, background: '#D92D20' }} onClick={supprimerNno}>Retirer</button>
+                <button style={{ ...S.actionBtn, background: '#D92D20' }} onClick={supprimerNno}>{t('Retirer')}</button>
               )}
               {gereNno && projet.nno_fournie && (
                 <button style={{ ...S.actionBtn, background: projet.nno_validee ? '#D92D20' : '#079455' }} onClick={() => validerNno(!projet.nno_validee)}>
-                  {projet.nno_validee ? 'Invalider la NNO' : 'Valider la NNO'}
+                  {projet.nno_validee ? t('Invalider la NNO') : t('Valider la NNO')}
                 </button>
               )}
             </div>
@@ -351,21 +352,21 @@ export function FicheProjetPage() {
         {/* Panneau d'actions contextuel — selon profil et statut */}
         {aDesActions && (
           <div style={{ ...S.card, height: '100%', borderColor: '#B9E6F2', background: 'linear-gradient(180deg, #F0FBFD, #FFFFFF)' }} ref={actionsRef}>
-            <div style={S.titre}>Actions disponibles</div>
+            <div style={S.titre}>{t('Actions disponibles')}</div>
             {projet.statut_registre === 'En attente NNO' && !projet.nno_validee && (
               <div style={{ fontSize: 12, color: '#9A3412', marginBottom: 8 }}>
-                La validation nationale exige une NNO fournie et validée.
+                {t('La validation nationale exige une NNO fournie et validée.')}
               </div>
             )}
             {peutModifierBrouillon && projet.motif_rejet && (
               <div style={{ fontSize: 12, color: '#B42318', marginBottom: 8 }}>
-                Corrigez le projet selon le motif de rejet, puis soumettez-le à nouveau.
+                {t('Corrigez le projet selon le motif de rejet, puis soumettez-le à nouveau.')}
               </div>
             )}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               {peutModifierBrouillon && (
                 <button style={{ ...S.actionBtn, background: '#0A2A2F' }} onClick={() => nav(`/declarer?projet=${projet.id}`)}>
-                  <Icone nom="crayon" taille={14} /> Modifier le projet
+                  <Icone nom="crayon" taille={14} /> {t('Modifier le projet')}
                 </button>
               )}
               {actions.map((act) => (
@@ -373,7 +374,7 @@ export function FicheProjetPage() {
                   {act.label}
                 </button>
               ))}
-              {peutSuppr && <button style={{ ...S.actionBtn, background: '#D92D20' }} onClick={supprimer}>Supprimer</button>}
+              {peutSuppr && <button style={{ ...S.actionBtn, background: '#D92D20' }} onClick={supprimer}>{t('Supprimer')}</button>}
             </div>
           </div>
         )}
@@ -382,14 +383,14 @@ export function FicheProjetPage() {
 
       {instantanes.length > 1 && (
         <div style={S.card}>
-          <div style={S.titre}>Évolution aux arrêtés semestriels (M$)</div>
+          <div style={S.titre}>{t('Évolution aux arrêtés semestriels (M$)')}</div>
           <div style={{ height: 240 }}>
             <Line
               data={{
                 labels: [...instantanes].reverse().map((s) => `S${s.semestre} ${s.annee}`),
                 datasets: [
-                  { label: 'Approuvé', data: [...instantanes].reverse().map((s) => enM(s.montant_approuve)), borderColor: '#0E7490', backgroundColor: '#0E7490', tension: 0.35, borderWidth: 3, pointRadius: 4 },
-                  { label: 'Décaissé (cumul)', data: [...instantanes].reverse().map((s) => enM(s.montant_decaisse)), borderColor: '#34D399', backgroundColor: '#34D399', tension: 0.35, borderWidth: 3, pointRadius: 4 },
+                  { label: t('Approuvé'), data: [...instantanes].reverse().map((s) => enM(s.montant_approuve)), borderColor: '#0E7490', backgroundColor: '#0E7490', tension: 0.35, borderWidth: 3, pointRadius: 4 },
+                  { label: t('Décaissé (cumul)'), data: [...instantanes].reverse().map((s) => enM(s.montant_decaisse)), borderColor: '#34D399', backgroundColor: '#34D399', tension: 0.35, borderWidth: 3, pointRadius: 4 },
                 ],
               }}
               options={optCourbe}
@@ -400,37 +401,37 @@ export function FicheProjetPage() {
 
       <div style={S.card}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div style={S.titre}>Mises à jour · {majs.length}</div>
+          <div style={S.titre}>{t('Mises à jour ·')} {majs.length}</div>
           {peutMaj && (
             <button style={{ ...S.actionBtn, background: '#0E7490' }} onClick={() => nav(`/suivi?nouvelle&projet=${projet.id}`)}>
-              <Icone nom="plus" taille={14} /> Mettre à jour
+              <Icone nom="plus" taille={14} /> {t('Mettre à jour')}
             </button>
           )}
         </div>
         <table style={S.table}>
-          <thead><tr>{["Date d'effet", 'Semestre', 'Type', 'Statut', 'Auteur', 'Avancement'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+          <thead><tr>{[t("Date d'effet"), t('Semestre'), t('Type'), t('Statut'), t('Auteur'), t('Avancement')].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
           <tbody>
             {pagMajs.visibles.map((m) => (
               <tr key={m.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/suivi/${m.id}`)}>
                 <td style={S.td}>{formatDate(m.date_effet)}</td>
                 <td style={S.td}>S{m.semestre} {m.annee}</td>
-                <td style={S.td}>{m.type === 'soumise' ? 'Soumise à validation' : 'Libre'}</td>
+                <td style={S.td}>{m.type === 'soumise' ? t('Soumise à validation') : t('Libre')}</td>
                 <td style={S.td}><StatutBadge statut={m.statut} /></td>
                 <td style={S.td}>{m.auteur_nom ?? '—'}</td>
                 <td style={{ ...S.td, maxWidth: 280, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.narration_avancement ?? '—'}</td>
               </tr>
             ))}
-            {majs.length === 0 && <tr><td style={S.td} colSpan={6}>Aucune mise à jour pour ce projet.</td></tr>}
+            {majs.length === 0 && <tr><td style={S.td} colSpan={6}>{t('Aucune mise à jour pour ce projet.')}</td></tr>}
           </tbody>
         </table>
-        <Pagination etat={pagMajs} libelle="mise(s) à jour" />
+        <Pagination etat={pagMajs} libelle={t('mise(s) à jour')} />
       </div>
 
       {instantanes.length > 0 && (
         <div style={S.card}>
-          <div style={S.titre}>Arrêtés semestriels (valeurs figées)</div>
+          <div style={S.titre}>{t('Arrêtés semestriels (valeurs figées)')}</div>
           <table style={S.table}>
-            <thead><tr>{['Semestre', 'État', 'MAJ validées', 'Approuvé', 'Décaissé', 'Avanc.', 'CO₂ (t)', 'Bénéf.'].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+            <thead><tr>{[t('Semestre'), t('État'), t('MAJ validées'), t('Approuvé'), t('Décaissé'), t('Avanc.'), 'CO₂ (t)', t('Bénéf.')].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
             <tbody>
               {instantanes.map((s) => (
                 <tr key={`${s.annee}-${s.semestre}`}>
@@ -446,7 +447,7 @@ export function FicheProjetPage() {
               ))}
             </tbody>
           </table>
-          {instantanes.some((s) => s.corrige) && <div style={{ fontSize: 10, color: '#667085', marginTop: 6 }}>* Instantané corrigé par l'Administrateur (motif au journal d'audit).</div>}
+          {instantanes.some((s) => s.corrige) && <div style={{ fontSize: 10, color: '#667085', marginTop: 6 }}>{t("* Instantané corrigé par l'Administrateur (motif au journal d'audit).")}</div>}
         </div>
       )}
 
@@ -455,21 +456,21 @@ export function FicheProjetPage() {
         <div style={aCircuit && aResultats ? S.cols : undefined}>
         {aCircuit && (
           <div style={{ ...S.card, height: '100%' }}>
-            <div style={S.titre}>Circuit</div>
-            <Ligne k="Déclaré par" v={projet.auteur_nom ?? '—'} />
-            {projet.validateur_designe_nom && <Ligne k="Validateur désigné" v={projet.validateur_designe_nom} />}
-            <Ligne k="Validation entité" v={projet.valide_entite_nom ?? (projet.sans_validation_entite ? 'Sans objet' : '—')} />
-            <Ligne k="Validation DSO" v={projet.valide_nat_nom ?? '—'} />
-            <Ligne k="Intégration au registre" v={formatDate(projet.date_publication ?? null)} />
+            <div style={S.titre}>{t('Circuit')}</div>
+            <Ligne k={t('Déclaré par')} v={projet.auteur_nom ?? '—'} />
+            {projet.validateur_designe_nom && <Ligne k={t('Validateur désigné')} v={projet.validateur_designe_nom} />}
+            <Ligne k={t('Validation entité')} v={projet.valide_entite_nom ?? (projet.sans_validation_entite ? t('Sans objet') : '—')} />
+            <Ligne k={t('Validation DSO')} v={projet.valide_nat_nom ?? '—'} />
+            <Ligne k={t('Intégration au registre')} v={formatDate(projet.date_publication ?? null)} />
           </div>
         )}
         {/* Résultats & Documentation — masqué si les trois champs sont vides */}
         {aResultats && (
           <div style={{ ...S.card, height: '100%' }}>
-            <div style={S.titre}>Résultats & Documentation</div>
-            {projet.resultats_attendus && <BlocTexte k="Résultats attendus" v={projet.resultats_attendus} />}
-            {projet.recommandations && <BlocTexte k="Recommandations" v={projet.recommandations} />}
-            {projet.sources_biblio && <BlocTexte k="Sources / Bibliographie" v={projet.sources_biblio} />}
+            <div style={S.titre}>{t('Résultats & Documentation')}</div>
+            {projet.resultats_attendus && <BlocTexte k={t('Résultats attendus')} v={projet.resultats_attendus} />}
+            {projet.recommandations && <BlocTexte k={t('Recommandations')} v={projet.recommandations} />}
+            {projet.sources_biblio && <BlocTexte k={t('Sources / Bibliographie')} v={projet.sources_biblio} />}
           </div>
         )}
         </div>
@@ -511,7 +512,7 @@ function DateEditable({
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
           {render()}
           {editable && (
-            <button title="Modifier la date" aria-label={`Modifier : ${label}`} onClick={() => { setVal(value ?? ''); setEdit(true); }} style={S.editBtn}><Icone nom="crayon" taille={13} /></button>
+            <button title={t('Modifier la date')} aria-label={`Modifier : ${label}`} onClick={() => { setVal(value ?? ''); setEdit(true); }} style={S.editBtn}><Icone nom="crayon" taille={13} /></button>
           )}
         </span>
       </div>
@@ -524,12 +525,12 @@ function DateEditable({
         <input type="date" value={val} min={min} max={max} onChange={(e) => setVal(e.target.value)} style={S.dateInput} />
         <button
           disabled={busy || !val}
-          title="Confirmer"
+          title={t('Confirmer')}
           onClick={async () => { setBusy(true); try { await onSave(val); setEdit(false); } catch { /* garde l'éditeur ouvert */ } finally { setBusy(false); } }}
-          aria-label="Confirmer"
+          aria-label={t('Confirmer')}
           style={{ ...S.iconBtn, color: '#067647', background: '#DCFAE6' }}
         ><Icone nom="coche" taille={15} /></button>
-        <button disabled={busy} title="Annuler" aria-label="Annuler" onClick={() => { setVal(value ?? ''); setEdit(false); }} style={{ ...S.iconBtn, color: '#B42318', background: '#FEF3F2' }}><Icone nom="croix" taille={14} /></button>
+        <button disabled={busy} title={t('Annuler')} aria-label={t('Annuler')} onClick={() => { setVal(value ?? ''); setEdit(false); }} style={{ ...S.iconBtn, color: '#B42318', background: '#FEF3F2' }}><Icone nom="croix" taille={14} /></button>
       </span>
     </div>
   );

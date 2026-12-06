@@ -1,5 +1,6 @@
 import { api } from './client';
 import type { LigneFinancement, Localisations } from './projets';
+import { t } from '../i18n';
 
 // Mises à jour datées d'un projet (Feuille de route BIS §7). Remplace le suivi trimestriel.
 
@@ -39,38 +40,38 @@ export type Valeurs = Partial<Record<ChampScalaire, string | number | boolean | 
 export type Mrv = Partial<Record<ChampMrv, number | null>>;
 
 export const LIBELLES_CHAMPS: Record<string, string> = {
-  date_debut: 'Date de début',
-  date_fin_prevue: 'Date de fin prévisionnelle',
-  avancement_pct: 'Avancement (%)',
-  nom: 'Intitulé du projet',
-  description: 'Description',
-  beneficiaire: 'Bénéficiaire',
-  referent_nom: 'Référent — nom',
-  referent_tel: 'Référent — téléphone',
-  referent_email: 'Référent — e-mail',
-  partenaire_execution: "Partenaire d'exécution",
-  programme: 'Programme',
-  resultats_attendus: 'Résultats attendus',
-  recommandations: 'Recommandations',
-  sources_biblio: 'Sources',
-  montant_engage: 'Montant engagé (USD)',
-  montant_approuve: 'Montant approuvé (USD)',
-  montant_decaisse: 'Cumul décaissé (USD)',
-  decaissement_periode: 'Décaissement de la période (USD)',
-  financements: 'Financement par bailleur (USD)',
-  localisations: 'Provinces',
-  statut_projet: 'Statut du projet',
-  pipeline: 'Pipeline',
-  bailleur_id: 'Bailleur',
-  est_gcf: 'Projet GCF',
-  est_redd: 'Projet REDD+',
-  secteur_id: 'Secteur',
-  localisation_id: 'Province',
-  type_action: "Type d'action",
-  co2_evite_tco2: 'CO₂ évité (tCO₂e)',
-  superficie_ha: 'Superficie (ha)',
-  beneficiaires_directs: 'Bénéficiaires directs',
-  beneficiaires_femmes: 'dont femmes',
+  date_debut: t('Date de début'),
+  date_fin_prevue: t('Date de fin prévisionnelle'),
+  avancement_pct: t('Avancement (%)'),
+  nom: t('Intitulé du projet'),
+  description: t('Description'),
+  beneficiaire: t('Bénéficiaire'),
+  referent_nom: t('Référent — nom'),
+  referent_tel: t('Référent — téléphone'),
+  referent_email: t('Référent — e-mail'),
+  partenaire_execution: t("Partenaire d'exécution"),
+  programme: t('Programme'),
+  resultats_attendus: t('Résultats attendus'),
+  recommandations: t('Recommandations'),
+  sources_biblio: t('Sources'),
+  montant_engage: t('Montant engagé (USD)'),
+  montant_approuve: t('Montant approuvé (USD)'),
+  montant_decaisse: t('Cumul décaissé (USD)'),
+  decaissement_periode: t('Décaissement de la période (USD)'),
+  financements: t('Financement par bailleur (USD)'),
+  localisations: t('Provinces'),
+  statut_projet: t('Statut du projet'),
+  pipeline: t('Pipeline'),
+  bailleur_id: t('Bailleur'),
+  est_gcf: t('Projet GCF'),
+  est_redd: t('Projet REDD+'),
+  secteur_id: t('Secteur'),
+  localisation_id: t('Province'),
+  type_action: t("Type d'action"),
+  co2_evite_tco2: t('CO₂ évité (tCO₂e)'),
+  superficie_ha: t('Superficie (ha)'),
+  beneficiaires_directs: t('Bénéficiaires directs'),
+  beneficiaires_femmes: t('dont femmes'),
 };
 
 export interface MajListe {
@@ -179,7 +180,7 @@ export const suiviApi = {
       .then((r) => r.data),
 };
 
-export const erreurApi = (e: unknown, defaut = 'Échec de l’opération.'): string =>
+export const erreurApi = (e: unknown, defaut = t('Échec de l’opération.')): string =>
   (e as { response?: { data?: { error?: string } } }).response?.data?.error ?? defaut;
 
 // Reconstitue le contenu éditable d'une mise à jour existante.

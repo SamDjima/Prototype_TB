@@ -2,15 +2,17 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { notificationsApi, type Notification } from '../api/notifications';
 import { Icone, type NomIcone } from './Icones';
+import { t } from '../i18n';
+import { messageNotification, titreNotification } from '../i18n/notifications';
 
 // Formatage relatif léger (« il y a 3 j », « il y a 2 h », ...).
 function tempsRelatif(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
   const min = Math.floor(diffMs / 60000);
-  if (min < 1) return "à l'instant";
-  if (min < 60) return `il y a ${min} min`;
+  if (min < 1) return t("à l'instant");
+  if (min < 60) return t('il y a {n} min', { n: min });
   const h = Math.floor(min / 60);
-  if (h < 24) return `il y a ${h} h`;
+  if (h < 24) return t('il y a {n} h', { n: h });
   const j = Math.floor(h / 24);
   return `il y a ${j} j`;
 }
@@ -42,8 +44,8 @@ export function NotificationBell({ replie = false }: { replie?: boolean }) {
 
   useEffect(() => {
     const t0 = setTimeout(rafraichirCompteur, 0);
-    const t = setInterval(rafraichirCompteur, 60_000);
-    return () => { clearTimeout(t0); clearInterval(t); };
+    const tx = setInterval(rafraichirCompteur, 60_000);
+    return () => { clearTimeout(t0); clearInterval(tx); };
   }, [rafraichirCompteur]);
 
   // Fermeture sur Échap.
@@ -79,12 +81,12 @@ export function NotificationBell({ replie = false }: { replie?: boolean }) {
   return (
     <>
       {/* Rangée cliquable dans la sidebar */}
-      <button className="g-item g-item-bouton" onClick={basculer} title="Notifications" aria-label={`Notifications : ${nonLues} non lue(s)`}>
+      <button className="g-item g-item-bouton" onClick={basculer} title={t('Notifications')} aria-label={t('Notifications : {nonLues} non lue(s)', { nonLues })}>
         <span className="g-item-icone g-relatif">
           <Icone nom="cloche" />
           {nonLues > 0 && <span className="g-pastille g-pastille-rouge g-pastille-coin">{nonLues > 99 ? '99+' : nonLues}</span>}
         </span>
-        {!replie && <span className="g-item-libelle">Notifications</span>}
+        {!replie && <span className="g-item-libelle">{t('Notifications')}</span>}
       </button>
 
       {/* Drawer latéral */}
@@ -92,15 +94,15 @@ export function NotificationBell({ replie = false }: { replie?: boolean }) {
         <div style={S.overlay} onClick={() => setOuvert(false)}>
           <div style={S.drawer} onClick={(e) => e.stopPropagation()}>
             <div style={S.header}>
-              <span style={{ fontWeight: 800, fontSize: 20, color: '#101828' }}>Notifications</span>
+              <span style={{ fontWeight: 800, fontSize: 20, color: '#101828' }}>{t('Notifications')}</span>
               <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-                {items.some((x) => !x.lu) && <button style={S.lien} onClick={toutLire}>Tout marquer lu</button>}
-                <button style={S.fermer} onClick={() => setOuvert(false)} aria-label="Fermer"><Icone nom="croix" /></button>
+                {items.some((x) => !x.lu) && <button style={S.lien} onClick={toutLire}>{t('Tout marquer lu')}</button>}
+                <button style={S.fermer} onClick={() => setOuvert(false)} aria-label={t('Fermer')}><Icone nom="croix" /></button>
               </div>
             </div>
             <div style={S.liste}>
               {items.length === 0 ? (
-                <div style={S.vide}>Aucune alerte active.</div>
+                <div style={S.vide}>{t('Aucune alerte active.')}</div>
               ) : (
                 items.map((n) => (
                   <button key={n.id} style={{ ...S.item, ...(n.lu ? {} : S.itemNonLu) }} onClick={() => ouvrir(n)}>
@@ -109,10 +111,10 @@ export function NotificationBell({ replie = false }: { replie?: boolean }) {
                     </span>
                     <span style={{ flex: 1, minWidth: 0 }}>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                        <span style={{ fontWeight: n.lu ? 600 : 800, fontSize: 13, color: '#101828' }}>{n.titre}</span>
-                        {!n.lu && <span style={S.point} aria-label="non lue" />}
+                        <span style={{ fontWeight: n.lu ? 600 : 800, fontSize: 13, color: '#101828' }}>{titreNotification(n.titre)}</span>
+                        {!n.lu && <span style={S.point} aria-label={t('non lue')} />}
                       </span>
-                      <span style={S.message}>{n.message}</span>
+                      <span style={S.message}>{messageNotification(n.message)}</span>
                       <span style={S.date}>{tempsRelatif(n.cree_le)}</span>
                     </span>
                     <Icone nom="chevronD" taille={14} style={{ color: '#98A2B3', flexShrink: 0 }} />

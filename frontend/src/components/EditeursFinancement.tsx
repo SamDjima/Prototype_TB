@@ -9,6 +9,7 @@ import { formatMontant } from '../lib/format';
 import type { LigneSaisie } from '../lib/financement';
 import { C, ui } from '../styles/theme';
 import { Icone } from './Icones';
+import { t } from '../i18n';
 
 const st: Record<string, CSSProperties> = {
   table: { width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 12.5, marginBottom: 8, border: `1px solid ${C.ligne}`, borderRadius: 14, overflow: 'hidden' },
@@ -35,7 +36,7 @@ export function EditeurFinancements({ lignes, onChange, reference, modeMaj = fal
 }) {
   const maj = (i: number, patch: Partial<LigneSaisie>) =>
     onChange(lignes.map((l, j) => (j === i ? { ...l, ...patch } : patch.principal ? { ...l, principal: false } : l)));
-  const somme = (k: keyof LigneSaisie) => lignes.reduce((t, l) => t + Number(l[k]), 0);
+  const somme = (k: keyof LigneSaisie) => lignes.reduce((tx, l) => tx + Number(l[k]), 0);
   const disponibles = (courant: number) =>
     reference.bailleurs.filter((b) => b.id === courant || !lignes.some((l) => l.bailleur_id === b.id));
 
@@ -44,11 +45,11 @@ export function EditeurFinancements({ lignes, onChange, reference, modeMaj = fal
       <table style={st.table}>
         <thead>
           <tr>
-            <th style={st.th}>Bailleur</th>
-            <th style={{ ...st.th, width: 70 }} title="Un seul bailleur principal par projet">Principal</th>
-            <th style={st.th}>Engagé (USD)</th>
-            <th style={st.th}>Approuvé (USD)</th>
-            <th style={st.th}>{modeMaj ? 'Décaissé sur la période (USD)' : 'Décaissé cumulé (USD)'}</th>
+            <th style={st.th}>{t('Bailleur')}</th>
+            <th style={{ ...st.th, width: 70 }} title={t('Un seul bailleur principal par projet')}>{t('Principal')}</th>
+            <th style={st.th}>{t('Engagé (USD)')}</th>
+            <th style={st.th}>{t('Approuvé (USD)')}</th>
+            <th style={st.th}>{modeMaj ? t('Décaissé sur la période (USD)') : t('Décaissé cumulé (USD)')}</th>
             {!lectureSeule && <th style={{ ...st.th, width: 30 }} />}
           </tr>
         </thead>
@@ -56,28 +57,28 @@ export function EditeurFinancements({ lignes, onChange, reference, modeMaj = fal
           {lignes.map((l, i) => (
             <tr key={i}>
               <td style={st.td}>
-                <select style={st.input} disabled={lectureSeule} value={l.bailleur_id || ''} aria-label={`Bailleur ligne ${i + 1}`}
+                <select style={st.input} disabled={lectureSeule} value={l.bailleur_id || ''} aria-label={t('Bailleur ligne {v1}', { v1: i + 1 })}
                   onChange={(e) => maj(i, { bailleur_id: Number(e.target.value) })}>
-                  <option value="">— Choisir —</option>
+                  <option value="">{t('— Choisir —')}</option>
                   {disponibles(l.bailleur_id).map((b) => <option key={b.id} value={b.id}>{b.code} — {b.nom}</option>)}
                 </select>
               </td>
               <td style={{ ...st.td, textAlign: 'center' }}>
                 <input type="radio" name="bailleur-principal" disabled={lectureSeule} checked={l.principal}
-                  aria-label={`Bailleur principal ligne ${i + 1}`} onChange={() => maj(i, { principal: true })} />
+                  aria-label={t('Bailleur principal ligne {v1}', { v1: i + 1 })} onChange={() => maj(i, { principal: true })} />
               </td>
               {(['montant_engage', 'montant_approuve', 'montant_decaisse'] as const).map((k) => (
                 <td key={k} style={st.td}>
                   <input type="number" min={0} style={st.input} disabled={lectureSeule} value={l[k]} onFocus={selectionner}
                     onChange={(e) => maj(i, { [k]: nombre(e.target.value) })} />
                   {modeMaj && k === 'montant_decaisse' && (
-                    <div style={st.aide}>cumul : {formatMontant((cumuls[l.bailleur_id] ?? 0) + l.montant_decaisse)}</div>
+                    <div style={st.aide}>{t('cumul :')} {formatMontant((cumuls[l.bailleur_id] ?? 0) + l.montant_decaisse)}</div>
                   )}
                 </td>
               ))}
               {!lectureSeule && (
                 <td style={st.td}>
-                  <button type="button" style={st.retrait} title="Retirer ce bailleur" aria-label="Retirer ce bailleur"
+                  <button type="button" style={st.retrait} title={t('Retirer ce bailleur')} aria-label={t('Retirer ce bailleur')}
                     onClick={() => {
                       const reste = lignes.filter((_, j) => j !== i);
                       if (l.principal && reste.length) reste[0] = { ...reste[0], principal: true };
@@ -89,7 +90,7 @@ export function EditeurFinancements({ lignes, onChange, reference, modeMaj = fal
           ))}
           {lignes.length > 1 && (
             <tr style={st.total}>
-              <td style={st.td} colSpan={2}>Total du projet</td>
+              <td style={st.td} colSpan={2}>{t('Total du projet')}</td>
               <td style={st.td}>{formatMontant(somme('montant_engage'))}</td>
               <td style={st.td}>{formatMontant(somme('montant_approuve'))}</td>
               <td style={st.td}>{formatMontant(somme('montant_decaisse'))}</td>
@@ -101,7 +102,7 @@ export function EditeurFinancements({ lignes, onChange, reference, modeMaj = fal
       {!lectureSeule && (
         <button type="button" style={st.ajout}
           onClick={() => onChange([...lignes, { bailleur_id: 0, principal: lignes.length === 0, montant_engage: 0, montant_approuve: 0, montant_decaisse: 0 }])}>
-          + Ajouter un {lignes.length ? 'cofinanceur' : 'bailleur'}
+          {t('+ Ajouter un')} {lignes.length ? 'cofinanceur' : 'bailleur'}
         </button>
       )}
     </div>
@@ -114,7 +115,7 @@ export function EditeurLocalisations({ valeur, onChange, reference, lectureSeule
   reference: DonneesReference;
   lectureSeule?: boolean;
 }) {
-  const total = valeur.provinces.reduce((t, p) => t + p.part_pct, 0);
+  const total = valeur.provinces.reduce((tx, p) => tx + p.part_pct, 0);
   const setProvinces = (provinces: Localisations['provinces']) => onChange({ ...valeur, provinces });
   const repartir = () => {
     const n = valeur.provinces.length;
@@ -127,15 +128,15 @@ export function EditeurLocalisations({ valeur, onChange, reference, lectureSeule
       <label style={{ fontSize: 12, display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
         <input type="checkbox" disabled={lectureSeule} checked={valeur.est_national}
           onChange={(e) => onChange({ est_national: e.target.checked, provinces: e.target.checked ? [] : valeur.provinces })} />
-        Projet « National » (sans rattachement à une province)
+        {t('Projet « National » (sans rattachement à une province)')}
       </label>
       {!valeur.est_national && (
         <>
           <table style={st.table}>
             <thead>
               <tr>
-                <th style={st.th}>Province</th>
-                <th style={{ ...st.th, width: 120 }}>Part (%)</th>
+                <th style={st.th}>{t('Province')}</th>
+                <th style={{ ...st.th, width: 120 }}>{t('Part (%)')}</th>
                 {!lectureSeule && <th style={{ ...st.th, width: 30 }} />}
               </tr>
             </thead>
@@ -143,9 +144,9 @@ export function EditeurLocalisations({ valeur, onChange, reference, lectureSeule
               {valeur.provinces.map((p, i) => (
                 <tr key={i}>
                   <td style={st.td}>
-                    <select style={st.input} disabled={lectureSeule} value={p.localisation_id || ''} aria-label={`Province ligne ${i + 1}`}
+                    <select style={st.input} disabled={lectureSeule} value={p.localisation_id || ''} aria-label={t('Province ligne {v1}', { v1: i + 1 })}
                       onChange={(e) => setProvinces(valeur.provinces.map((x, j) => (j === i ? { ...x, localisation_id: Number(e.target.value) } : x)))}>
-                      <option value="">— Choisir —</option>
+                      <option value="">{t('— Choisir —')}</option>
                       {reference.provinces
                         .filter((r) => r.id === p.localisation_id || !valeur.provinces.some((x) => x.localisation_id === r.id))
                         .map((r) => <option key={r.id} value={r.id}>{r.province}</option>)}
@@ -157,14 +158,14 @@ export function EditeurLocalisations({ valeur, onChange, reference, lectureSeule
                   </td>
                   {!lectureSeule && (
                     <td style={st.td}>
-                      <button type="button" style={st.retrait} title="Retirer cette province" aria-label="Retirer cette province"
+                      <button type="button" style={st.retrait} title={t('Retirer cette province')} aria-label={t('Retirer cette province')}
                         onClick={() => setProvinces(valeur.provinces.filter((_, j) => j !== i))}><Icone nom="croix" taille={13} /></button>
                     </td>
                   )}
                 </tr>
               ))}
               <tr style={st.total}>
-                <td style={st.td}>Total</td>
+                <td style={st.td}>{t('Total')}</td>
                 <td style={{ ...st.td, color: Math.abs(total - 100) > 0.01 ? '#B42318' : '#067647' }}>{Math.round(total * 100) / 100} %</td>
                 {!lectureSeule && <td style={st.td} />}
               </tr>
@@ -174,14 +175,14 @@ export function EditeurLocalisations({ valeur, onChange, reference, lectureSeule
             <div style={{ display: 'flex', gap: 8 }}>
               <button type="button" style={st.ajout}
                 onClick={() => setProvinces([...valeur.provinces, { localisation_id: 0, part_pct: valeur.provinces.length ? 0 : 100 }])}>
-                + Ajouter une province
+                {t('+ Ajouter une province')}
               </button>
               {valeur.provinces.length > 1 && (
-                <button type="button" style={st.ajout} onClick={repartir}>Répartir à parts égales</button>
+                <button type="button" style={st.ajout} onClick={repartir}>{t('Répartir à parts égales')}</button>
               )}
             </div>
           )}
-          <div style={st.aide}>Les indicateurs financiers par province reprennent ces parts.</div>
+          <div style={st.aide}>{t('Les indicateurs financiers par province reprennent ces parts.')}</div>
         </>
       )}
     </div>

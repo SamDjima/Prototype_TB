@@ -2,6 +2,7 @@
 // Toute modification est reportée dans le même commit des deux côtés.
 // Les permissions effectives sont renvoyées par l'API à la connexion ; ce fichier
 // ne sert qu'au typage et aux libellés. Le contrôle réel reste côté serveur.
+import { t } from '../i18n';
 export type Role =
   | 'admin'
   | 'dg'
@@ -15,13 +16,13 @@ export const ROLES: Role[] = ['admin', 'dg', 'dso', 'declarant', 'validateur', '
 export const ROLES_ENTITE: Role[] = ['declarant', 'validateur'];
 
 export const ROLE_LABELS: Record<Role, string> = {
-  admin: 'Administrateur',
-  dg: 'DG AND',
-  dso: 'DSO · AND',
-  declarant: 'Déclarant',
-  validateur: 'Validateur',
-  bailleur: 'Bailleur',
-  consultation: 'Consultation',
+  admin: t('Administrateur'),
+  dg: t('DG AND'),
+  dso: t('DSO · AND'),
+  declarant: t('Déclarant'),
+  validateur: t('Validateur'),
+  bailleur: t('Bailleur'),
+  consultation: t('Consultation'),
 };
 
 // Qualité d'un membre d'entité (§5.1) — libellé, sans effet sur les droits.

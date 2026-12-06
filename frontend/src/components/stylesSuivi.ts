@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { C, ui } from '../styles/theme';
+import { locale } from '../i18n';
 
 // Styles communs aux écrans de mises à jour (liste, formulaire, détail).
 export const S: Record<string, CSSProperties> = {
@@ -35,6 +36,6 @@ export const PASTILLE_VALIDATION: CSSProperties = { ...S.pastille, background: '
 export const PASTILLE_LIBRE: CSSProperties = { ...S.pastille, background: '#ECFDF5', color: '#047857' };
 
 export const fmtNombre = (v: unknown): string =>
-  v === null || v === undefined || v === '' ? '—' : Number(v).toLocaleString('fr-FR');
+  v === null || v === undefined || v === '' ? '—' : Number(v).toLocaleString(locale());
 export const fmtDate = (v: unknown): string =>
-  v ? new Date(String(v)).toLocaleDateString('fr-FR') : '—';
+  v ? new Date(String(v)).toLocaleDateString(locale()) : '—';

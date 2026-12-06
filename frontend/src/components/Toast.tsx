@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useRef, useState } from 'react';
 import { Icone, type NomIcone } from './Icones';
+import { t } from '../i18n';
 
 // =============================================================================
 // Feedback visuel (briefing §P3) : toasts succès/erreur (auto-dismiss 3 s) et
@@ -43,8 +44,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   const pousser = useCallback((type: ToastType, message: string) => {
     const id = ++compteur.current;
-    setToasts((t) => [...t, { id, type, message }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), type === 'erreur' ? 5000 : 3000);
+    setToasts((tx) => [...tx, { id, type, message }]);
+    setTimeout(() => setToasts((tx) => tx.filter((x) => x.id !== id)), type === 'erreur' ? 5000 : 3000);
   }, []);
 
   const api: ToastApi = {
@@ -71,10 +72,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
       {/* Pile de toasts */}
       <div className="no-print" style={S.pile}>
-        {toasts.map((t) => (
-          <div key={t.id} className="toast-entree" role="status" style={S.toast}>
-            <span style={{ ...S.toastIcone, ...COULEUR[t.type] }}><Icone nom={ICONE[t.type]} taille={16} /></span>
-            <span>{t.message}</span>
+        {toasts.map((tx) => (
+          <div key={tx.id} className="toast-entree" role="status" style={S.toast}>
+            <span style={{ ...S.toastIcone, ...COULEUR[tx.type] }}><Icone nom={ICONE[tx.type]} taille={16} /></span>
+            <span>{tx.message}</span>
           </div>
         ))}
       </div>
@@ -87,30 +88,30 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               <Icone nom={confirm.danger ? 'alerte' : 'info'} taille={22} />
             </span>
             <div id="modale-titre" style={{ fontSize: 17, fontWeight: 800, color: '#101828', margin: '14px 0 6px' }}>
-              {confirm.titre ?? 'Confirmation'}
+              {confirm.titre ?? t('Confirmation')}
             </div>
             <div style={{ fontSize: 13.5, color: '#475467', lineHeight: 1.55 }}>{confirm.message}</div>
             {confirm.champMotif && (
               <div style={{ marginTop: 12 }}>
                 <label style={{ fontSize: 12, color: '#475467', fontWeight: 600 }}>
-                  {confirm.motifLabel ?? 'Motif (traçabilité — obligatoire)'} <span style={{ color: '#D92D20' }}>*</span>
+                  {confirm.motifLabel ?? t('Motif (traçabilité — obligatoire)')} <span style={{ color: '#D92D20' }}>*</span>
                 </label>
                 <textarea
                   autoFocus
                   style={S.motif}
                   value={motif}
                   onChange={(e) => setMotif(e.target.value)}
-                  placeholder="Au moins 3 caractères…"
+                  placeholder={t('Au moins 3 caractères…')}
                 />
               </div>
             )}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
-              <button style={S.annuler} onClick={() => fermer(false)}>Annuler</button>
+              <button style={S.annuler} onClick={() => fermer(false)}>{t('Annuler')}</button>
               <button
                 style={{ ...S.confirmer, background: confirm.danger ? '#D92D20' : '#0E7490', opacity: confirm.champMotif && motif.trim().length < 3 ? 0.5 : 1 }}
                 onClick={() => fermer(true)}
               >
-                {confirm.labelConfirmer ?? 'Confirmer'}
+                {confirm.labelConfirmer ?? t('Confirmer')}
               </button>
             </div>
           </div>

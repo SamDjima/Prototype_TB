@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { t } from '../i18n';
 
 const TOKEN_KEY = 'and_token';
 
@@ -22,6 +23,10 @@ api.interceptors.response.use(
     if (err.response?.status === 401) {
       localStorage.removeItem(TOKEN_KEY);
     }
+    // Messages du serveur (en français) : traduits ici, en un seul point, s'ils figurent
+    // au dictionnaire ; sinon affichés tels quels.
+    const data = err.response?.data as { error?: unknown } | undefined;
+    if (data && typeof data.error === 'string') data.error = t(data.error);
     return Promise.reject(err);
   },
 );

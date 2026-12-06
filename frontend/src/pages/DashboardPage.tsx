@@ -26,6 +26,7 @@ import { Icone, type NomIcone } from '../components/Icones';
 import { useTaches } from '../components/tachesContexte';
 import { formatNombre } from '../lib/format';
 import '../styles/accueil.css';
+import { t, locale } from '../i18n';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Tooltip, Legend);
 
@@ -46,11 +47,11 @@ const libS = (annee: number, semestre: number) => `S${semestre} ${annee}`;
 const dateArrete = (annee: number, semestre: number) => (semestre === 1 ? `30/06/${annee}` : `31/12/${annee}`);
 
 const PIPELINE_LABEL: Record<string, string> = {
-  actif_finance: 'Actif (financé)',
-  amont_non_finance: 'Amont (non financé)',
+  actif_finance: t('Actif (financé)'),
+  amont_non_finance: t('Amont (non financé)'),
 };
 const ETATS: EtatSuivi[] = ['a_jour', 'a_actualiser', 'dormant'];
-const ETAT_LABEL: Record<EtatSuivi, string> = { a_jour: 'À jour', a_actualiser: 'À actualiser', dormant: 'Dormant' };
+const ETAT_LABEL: Record<EtatSuivi, string> = { a_jour: t('À jour'), a_actualiser: t('À actualiser'), dormant: t('Dormant') };
 const ETAT_COULEUR: Record<EtatSuivi, string> = { a_jour: '#10B981', a_actualiser: '#F5B83D', dormant: '#E35D6A' };
 
 // État global des filtres.
@@ -154,7 +155,7 @@ function calculerKPIs(data: Dataset, f: Filtres, bailleurId: number | null) {
     const poids = f.province ? (prov.find((x) => x.nom === f.province)?.part ?? 0) : 1;
     if (f.province && poids <= 0) return null;
     const sommePart = (k: 'engage' | 'approuve' | 'decaisse') =>
-      ((f.bailleur || bailleurId) ? fin.reduce((t, x) => t + x[k], 0) : totaux[k]) * poids;
+      ((f.bailleur || bailleurId) ? fin.reduce((tx, x) => tx + x[k], 0) : totaux[k]) * poids;
     return { p, fin, prov, poids, engage: sommePart('engage'), approuve: sommePart('approuve'), decaisse: sommePart('decaisse'), ...v };
   };
 
@@ -202,8 +203,8 @@ function calculerKPIs(data: Dataset, f: Filtres, bailleurId: number | null) {
     fige,
     cible,
     periode: fige && cible
-      ? `Valeurs figées à l'arrêté du ${dateArrete(cible.annee, cible.semestre)}`
-      : 'Dernières valeurs validées (projets actifs)',
+      ? t("Valeurs figées à l'arrêté du {v1}", { v1: dateArrete(cible.annee, cible.semestre) })
+      : t('Dernières valeurs validées (projets actifs)'),
     semSuivi,
     nbProjets: lignes.length,
     nbActifs: lignes.filter((l) => l.p.pipeline === 'actif_finance').length,
@@ -271,7 +272,7 @@ export function DashboardPage() {
   const lectureGlobale = can('registre:read:all');
 
   useEffect(() => {
-    projetsApi.dataset().then(setData).catch(() => setErreur('Impossible de charger les données (API démarrée ?).'));
+    projetsApi.dataset().then(setData).catch(() => setErreur(t('Impossible de charger les données (API démarrée ?).')));
     // Lot C : délais NNO (lecture globale) et REDD+.
     if (lectureGlobale) projetsApi.kpiNno().then(setKpiNno).catch(() => {});
     reddApi.synthese().then(setRedd).catch(() => {});
@@ -314,7 +315,7 @@ export function DashboardPage() {
           {membreEntite && <MesProjets ctx={ctx} institutionId={user.institution_id ?? null} />}
 
           <Apparition className="tb-section">
-            <EnTete icone="tendance" titre="Analyses" sous={resumePerimetre(ctx)} droite={<ExportBoutons ctx={ctx} />} />
+            <EnTete icone="tendance" titre={t('Analyses')} sous={resumePerimetre(ctx)} droite={<ExportBoutons ctx={ctx} />} />
             {k.nbProjets === 0
               ? <Vide />
               : <Graphiques ctx={ctx} charts={role === 'bailleur' ? ['semestres', 'etats', 'secteur', 'type', 'province'] : ['semestres', 'etats', 'secteur', 'bailleur', 'type', 'province']} />}
@@ -341,8 +342,8 @@ function Hero({ ctx, role }: { ctx: Ctx | null; role: Role }) {
   const { user } = useAuth();
   const { total, critiques, ouvrir } = useTaches();
   const heure = new Date().getHours();
-  const salut = heure >= 18 ? 'Bonsoir' : 'Bonjour';
-  const date = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const salut = heure >= 18 ? t('Bonsoir') : t('Bonjour');
+  const date = new Date().toLocaleDateString(locale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const k = ctx?.k;
   const variation = ctx ? variationDecaisse(ctx) : undefined;
 
@@ -355,36 +356,36 @@ function Hero({ ctx, role }: { ctx: Ctx | null; role: Role }) {
           <h1 className="tb-hero-titre">{salut}, {user?.prenom}</h1>
           <p className="tb-hero-sous">
             <span className="tb-hero-role">{ROLE_LABELS[role] ?? role}</span>
-            {user?.description && <span>{user.description}</span>}
+            {user?.description && <span>{t(user.description)}</span>}
           </p>
         </div>
         <button className={`tb-hero-taches${total ? (critiques ? ' tb-hero-taches-rouge' : '') : ' tb-hero-taches-ok'}`} onClick={() => ouvrir()}>
           <span className="tb-hero-taches-icone"><Icone nom={total ? 'taches' : 'coche'} taille={20} /></span>
           <span className="tb-hero-taches-texte">
-            <strong>{total ? `${total} action${total > 1 ? 's' : ''} en attente` : 'Tout est à jour'}</strong>
-            <span>{total ? (critiques ? `dont ${critiques} à corriger en priorité` : 'Voir le détail') : 'Aucune action ne vous attend'}</span>
+            <strong>{total ? (total > 1 ? t('{total} actions en attente', { total }) : t('1 action en attente')) : t('Tout est à jour')}</strong>
+            <span>{total ? (critiques ? t('dont {critiques} à corriger en priorité', { critiques }) : t('Voir le détail')) : t('Aucune action ne vous attend')}</span>
           </span>
           {total > 0 && <Icone nom="fleche" taille={16} />}
         </button>
       </div>
 
       <div className="tb-hero-finance">
-        <Chiffre etiquette="Total mobilisé" detail="montants engagés" valeur={k?.totalEngage} />
-        <Chiffre etiquette="Approuvé" detail="par les bailleurs" valeur={k?.totalApprouve} />
-        <Chiffre etiquette="Décaissé" detail={variation ?? 'cumul à date'} valeur={k?.totalDecaisse} accent={variation?.startsWith('↑') ? 'hausse' : variation?.startsWith('↓') ? 'baisse' : undefined} />
+        <Chiffre etiquette={t('Total mobilisé')} detail={t('montants engagés')} valeur={k?.totalEngage} />
+        <Chiffre etiquette={t('Approuvé')} detail={t('par les bailleurs')} valeur={k?.totalApprouve} />
+        <Chiffre etiquette={t('Décaissé')} detail={variation ?? t('cumul à date')} valeur={k?.totalDecaisse} accent={variation?.startsWith('↑') ? 'hausse' : variation?.startsWith('↓') ? 'baisse' : undefined} />
         <div className="tb-hero-taux">
           <Anneau pct={k?.taux ?? 0} taille={88} epaisseur={9} couleur="url(#tb-dg-taux)" fond="rgba(255,255,255,.14)" degrade>
             <span className="tb-hero-taux-valeur">{k ? `${k.taux}%` : '—'}</span>
           </Anneau>
           <div>
-            <div className="tb-chiffre-etiquette">Taux de décaissement</div>
-            <div className="tb-chiffre-detail">décaissé / approuvé</div>
+            <div className="tb-chiffre-etiquette">{t('Taux de décaissement')}</div>
+            <div className="tb-chiffre-detail">{t('décaissé / approuvé')}</div>
           </div>
         </div>
       </div>
       {k && (
         <div className={`tb-hero-periode${k.fige ? ' tb-hero-periode-fige' : ''}`}>
-          <Icone nom={k.fige ? 'cadenas' : 'calendrier'} taille={13} /> {k.periode} · montants en USD
+          <Icone nom={k.fige ? 'cadenas' : 'calendrier'} taille={13} /> {k.periode} {t('· montants en USD')}
         </div>
       )}
     </motion.section>
@@ -393,7 +394,7 @@ function Hero({ ctx, role }: { ctx: Ctx | null; role: Role }) {
 
 // Montant en millions : grand chiffre + unité discrète.
 function Chiffre({ etiquette, detail, valeur, accent }: { etiquette: string; detail: string; valeur?: number; accent?: 'hausse' | 'baisse' }) {
-  const m = valeur === undefined ? '—' : (valeur / 1_000_000).toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const m = valeur === undefined ? '—' : (valeur / 1_000_000).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   return (
     <div className="tb-chiffre">
       <div className="tb-chiffre-etiquette">{etiquette}</div>
@@ -409,17 +410,17 @@ function Chiffre({ etiquette, detail, valeur, accent }: { etiquette: string; det
 function BandeImpact({ ctx, role }: { ctx: Ctx; role: Role }) {
   const { k, set } = ctx;
   const items: { icone: NomIcone; teinte: string; valeur: string | number; libelle: string; onClick?: () => void }[] = [
-    { icone: 'dossier', teinte: 'vert', valeur: k.nbProjets, libelle: 'Projets actifs au registre' },
-    { icone: 'pieces', teinte: 'bleu', valeur: k.nbActifs, libelle: 'Pipeline financé', onClick: () => set('pipeline', 'actif_finance') },
-    { icone: 'sablier', teinte: 'ambre', valeur: k.nbAmont, libelle: 'Pipeline non financé', onClick: () => set('pipeline', 'amont_non_finance') },
-    { icone: 'globe', teinte: 'violet', valeur: k.nbGcf, libelle: 'Projets GCF', onClick: role === 'bailleur' ? undefined : () => set('bailleur', 'GCF') },
-    { icone: 'arbre', teinte: 'foret', valeur: k.nbRedd, libelle: 'Initiatives REDD+' },
-    { icone: 'feuille', teinte: 'menthe', valeur: formatNombre(k.co2), libelle: 'CO₂ évité (tCO₂e)' },
-    { icone: 'personnes', teinte: 'ciel', valeur: formatNombre(k.beneficiaires), libelle: 'Bénéficiaires directs' },
+    { icone: 'dossier', teinte: 'vert', valeur: k.nbProjets, libelle: t('Projets actifs au registre') },
+    { icone: 'pieces', teinte: 'bleu', valeur: k.nbActifs, libelle: t('Pipeline financé'), onClick: () => set('pipeline', 'actif_finance') },
+    { icone: 'sablier', teinte: 'ambre', valeur: k.nbAmont, libelle: t('Pipeline non financé'), onClick: () => set('pipeline', 'amont_non_finance') },
+    { icone: 'globe', teinte: 'violet', valeur: k.nbGcf, libelle: t('Projets GCF'), onClick: role === 'bailleur' ? undefined : () => set('bailleur', 'GCF') },
+    { icone: 'arbre', teinte: 'foret', valeur: k.nbRedd, libelle: t('Initiatives REDD+') },
+    { icone: 'feuille', teinte: 'menthe', valeur: formatNombre(k.co2), libelle: t('CO₂ évité (tCO₂e)') },
+    { icone: 'personnes', teinte: 'ciel', valeur: formatNombre(k.beneficiaires), libelle: t('Bénéficiaires directs') },
   ];
   return (
     <Apparition className="tb-carte tb-impact">
-      <EnTete icone="feuille" titre="Projets et impact" sous="Les indicateurs marqués d’un entonnoir filtrent le tableau de bord" />
+      <EnTete icone="feuille" titre={t('Projets et impact')} sous={t('Les indicateurs marqués d’un entonnoir filtrent le tableau de bord')} />
       <div className="tb-impact-grille">
         {items.map((it) => {
           const contenu = (
@@ -446,29 +447,29 @@ function CarteGcf({ data, nno, nav }: { data: Dataset; nno: KpiNno | null; nav: 
   const totalNno = v.nnoDelivrees + v.nnoEnAttente;
   const pct = totalNno ? Math.round((v.nnoDelivrees / totalNno) * 100) : 0;
   const lignes: { icone: NomIcone; libelle: string; valeur: string | number; ton: string; aide?: string }[] = nno ? [
-    { icone: 'nno', libelle: 'Demandes à instruire', valeur: nno.demandes_a_instruire, ton: 'bleu' },
-    { icone: 'declarer', libelle: 'Compléments attendus des entités', valeur: nno.demandes_complement, ton: 'ambre' },
-    { icone: 'alerte', libelle: 'Demandes en retard', valeur: nno.demandes_en_retard, ton: nno.demandes_en_retard ? 'rouge' : 'gris', aide: 'échéance d’instruction dépassée' },
-    { icone: 'horloge', libelle: 'Délai moyen d’instruction', valeur: nno.delai_moyen_instruction_jours === null ? '—' : `${nno.delai_moyen_instruction_jours} j`, ton: 'gris', aide: 'du dépôt à la décision' },
+    { icone: 'nno', libelle: t('Demandes à instruire'), valeur: nno.demandes_a_instruire, ton: 'bleu' },
+    { icone: 'declarer', libelle: t('Compléments attendus des entités'), valeur: nno.demandes_complement, ton: 'ambre' },
+    { icone: 'alerte', libelle: t('Demandes en retard'), valeur: nno.demandes_en_retard, ton: nno.demandes_en_retard ? 'rouge' : 'gris', aide: t('échéance d’instruction dépassée') },
+    { icone: 'horloge', libelle: t('Délai moyen d’instruction'), valeur: nno.delai_moyen_instruction_jours === null ? '—' : `${nno.delai_moyen_instruction_jours} j`, ton: 'gris', aide: t('du dépôt à la décision') },
   ] : [];
   return (
     <Apparition className="tb-carte">
-      <EnTete icone="globe" titre="Fonds Vert pour le Climat (GCF) et NNO" />
+      <EnTete icone="globe" titre={t('Fonds Vert pour le Climat (GCF) et NNO')} />
       <div className="tb-gcf">
         <div className="tb-gcf-anneau">
           <Anneau pct={pct} taille={132} epaisseur={12} couleur="#7C3AED" fond="#F1ECFE">
             <span className="tb-anneau-grand">{v.nnoDelivrees}<small>/{totalNno}</small></span>
-            <span className="tb-anneau-petit">NNO délivrées</span>
+            <span className="tb-anneau-petit">{t('NNO délivrées')}</span>
           </Anneau>
           <div className="tb-gcf-legende">
-            <span><i style={{ background: '#7C3AED' }} />{v.nnoDelivrees} délivrée(s)</span>
-            <span><i style={{ background: '#E9DFFD' }} />{v.nnoEnAttente} en attente{nno?.nno_sans_demande ? ` · ${nno.nno_sans_demande} sans demande` : ''}</span>
+            <span><i style={{ background: '#7C3AED' }} />{v.nnoDelivrees} {t('délivrée(s)')}</span>
+            <span><i style={{ background: '#E9DFFD' }} />{v.nnoEnAttente} {t('en attente')}{nno?.nno_sans_demande ? t(' · {nno_sans_demande} sans demande', { nno_sans_demande: nno.nno_sans_demande }) : ''}</span>
           </div>
         </div>
         <div className="tb-gcf-droite">
           <div className="tb-mini-duo">
-            <div className="tb-mini"><span className="tb-mini-valeur">{v.notesConceptuelles}</span><span className="tb-mini-libelle">Notes conceptuelles GCF</span></div>
-            <div className="tb-mini"><span className="tb-mini-valeur">{v.candidates}</span><span className="tb-mini-libelle">Entités candidates · {v.accreditees} accréditée(s)</span></div>
+            <div className="tb-mini"><span className="tb-mini-valeur">{v.notesConceptuelles}</span><span className="tb-mini-libelle">{t('Notes conceptuelles GCF')}</span></div>
+            <div className="tb-mini"><span className="tb-mini-valeur">{v.candidates}</span><span className="tb-mini-libelle">{t('Entités candidates ·')} {v.accreditees} {t('accréditée(s)')}</span></div>
           </div>
           {lignes.length > 0 && (
             <div className="tb-liste">
@@ -494,7 +495,7 @@ const COULEUR_REDD: Record<string, string> = { non_demarre: '#98A2B3', en_cours:
 function CarteRedd({ redd }: { redd: SyntheseRedd }) {
   return (
     <Apparition className="tb-carte">
-      <EnTete icone="arbre" titre="REDD+ — état de préparation" sous="Les 4 éléments du cadre de Varsovie" />
+      <EnTete icone="arbre" titre={t('REDD+ — état de préparation')} sous={t('Les 4 éléments du cadre de Varsovie')} />
       <div className="tb-redd">
         {redd.elements.map((el) => {
           const pct = Math.round(el.avancement_pct);
@@ -504,7 +505,7 @@ function CarteRedd({ redd }: { redd: SyntheseRedd }) {
                 <span className="tb-anneau-moyen">{pct}%</span>
               </Anneau>
               <div className="tb-redd-texte">
-                <div className="tb-redd-libelle">{el.libelle}</div>
+                <div className="tb-redd-libelle">{t(el.libelle)}</div>
                 <span className={`tb-puce tb-puce-${el.statut}`}>{LIBELLE_STATUT_REDD[el.statut]}</span>
               </div>
             </div>
@@ -526,15 +527,15 @@ function CarteSuivi({ ctx }: { ctx: Ctx }) {
   const reduit = useReducedMotion();
   return (
     <Apparition className="tb-carte">
-      <EnTete icone="maj" titre={`Suivi des projets · ${libSem}`} sous="Actualisation semestrielle des projets du périmètre" />
+      <EnTete icone="maj" titre={t('Suivi des projets · {libSem}', { libSem })} sous={t('Actualisation semestrielle des projets du périmètre')} />
       <div className="tb-suivi">
         <div className="tb-suivi-anneau">
           <Anneau pct={k.pctActualises} taille={104} epaisseur={10} couleur="#10B981" fond="#E7F6EF">
             <span className="tb-anneau-grand">{k.pctActualises}%</span>
           </Anneau>
           <div>
-            <div className="tb-suivi-titre">Projets actualisés</div>
-            <div className="tb-suivi-texte">{k.projetsActualises} projet(s) · {k.nbActualisations} mise(s) à jour validée(s)</div>
+            <div className="tb-suivi-titre">{t('Projets actualisés')}</div>
+            <div className="tb-suivi-texte">{k.projetsActualises} {t('projet(s) ·')} {k.nbActualisations} {t('mise(s) à jour validée(s)')}</div>
           </div>
         </div>
         <div className="tb-suivi-etats">
@@ -556,7 +557,7 @@ function CarteSuivi({ ctx }: { ctx: Ctx }) {
           </div>
           {dormants.length > 0 && (
             <div className="tb-dormants">
-              <div className="tb-dormants-titre"><Icone nom="lune" taille={14} /> Projets dormants</div>
+              <div className="tb-dormants-titre"><Icone nom="lune" taille={14} /> {t('Projets dormants')}</div>
               {dormants.map((l) => (
                 <button key={l.p.id} className="tb-dormant" onClick={() => nav(`/projets/${l.p.id}`)}>
                   <span className="tb-code">{l.p.code_projet}</span>
@@ -584,22 +585,22 @@ function MesProjets({ ctx, institutionId }: { ctx: Ctx; institutionId: string | 
     .sort((a, b) => a.code_projet.localeCompare(b.code_projet));
   return (
     <Apparition className="tb-carte">
-      <EnTete icone="batiment" titre="Projets de mon entité" droite={(
+      <EnTete icone="batiment" titre={t('Projets de mon entité')} droite={(
         <div className="tb-actions">
-          <button className="tb-bouton tb-bouton-plein" onClick={() => nav('/declarer')}><Icone nom="plus" taille={14} /> Déclarer un projet</button>
-          <button className="tb-bouton" onClick={() => nav('/registre')}>Voir le registre</button>
+          <button className="tb-bouton tb-bouton-plein" onClick={() => nav('/declarer')}><Icone nom="plus" taille={14} /> {t('Déclarer un projet')}</button>
+          <button className="tb-bouton" onClick={() => nav('/registre')}>{t('Voir le registre')}</button>
         </div>
       )} />
       <div className="tb-table-cadre">
         <table className="tb-table">
-          <thead><tr>{['Projet', 'Statut', 'Suivi', 'Décaissement', 'Avancement'].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+          <thead><tr>{[t('Projet'), t('Statut'), t('Suivi'), t('Décaissement'), t('Avancement')].map((h) => <th key={h}>{h}</th>)}</tr></thead>
           <tbody>
             {projets.map((p) => (
               <tr key={p.id} onClick={() => nav(`/projets/${p.id}`)}>
                 <td><span className="tb-code">{p.code_projet}</span> {p.nom}</td>
                 <td>
                   {p.statut_registre === 'Brouillon' && p.soumis
-                    ? <StatutBadge statut="soumis_entite" libelle="Soumis à l'entité" />
+                    ? <StatutBadge statut="soumis_entite" libelle={t("Soumis à l'entité")} />
                     : <StatutBadge statut={p.statut_registre} />}
                 </td>
                 <td>{p.statut_registre === 'Actif' && p.etat_suivi ? <StatutBadge statut={p.etat_suivi} /> : '—'}</td>
@@ -607,7 +608,7 @@ function MesProjets({ ctx, institutionId }: { ctx: Ctx; institutionId: string | 
                 <td><Barre pct={Math.round(Number(p.avancement_pct))} /></td>
               </tr>
             ))}
-            {projets.length === 0 && <tr><td colSpan={5}>Aucun projet pour votre entité.</td></tr>}
+            {projets.length === 0 && <tr><td colSpan={5}>{t('Aucun projet pour votre entité.')}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -638,36 +639,36 @@ function Graphiques({ ctx, charts }: { ctx: Ctx; charts: ChartKey[] }) {
 
   const cartes: Record<ChartKey, React.ReactNode> = {
     semestres: (
-      <ChartCard key="semestres" titre="Comparaison des arrêtés semestriels (M$)" span={2}>
+      <ChartCard key="semestres" titre={t('Comparaison des arrêtés semestriels (M$)')} span={2}>
         <Bar data={{ labels: evo.map((e) => e.label), datasets: [
-          { label: 'Approuvé', data: evo.map((e) => enM(e.approuve)), backgroundColor: '#0E7490' },
-          { label: 'Décaissé (cumul)', data: evo.map((e) => enM(e.decaisse)), backgroundColor: '#34D399' }] }} options={optBar} />
+          { label: t('Approuvé'), data: evo.map((e) => enM(e.approuve)), backgroundColor: '#0E7490' },
+          { label: t('Décaissé (cumul)'), data: evo.map((e) => enM(e.decaisse)), backgroundColor: '#34D399' }] }} options={optBar} />
       </ChartCard>
     ),
     etats: (
-      <ChartCard key="etats" titre="État de suivi aux arrêtés (projets)">
+      <ChartCard key="etats" titre={t('État de suivi aux arrêtés (projets)')}>
         <Bar data={{ labels: evo.map((e) => e.label), datasets: ETATS.map((et) => ({
           label: ETAT_LABEL[et], data: evo.map((e) => e.etats[et]), backgroundColor: ETAT_COULEUR[et] })) }} options={optBarEmpile} />
       </ChartCard>
     ),
     secteur: (
-      <ChartCard key="secteur" titre={`Répartition par secteur · ${suffixe}`}>
-        <Doughnut data={{ labels: parSecteur.map((d) => d.cle), datasets: [{ data: parSecteur.map((d) => d.val), backgroundColor: parSecteur.map((d) => secteurCouleur.get(d.cle) ?? '#0E7490'), borderWidth: 3, borderColor: '#fff' }] }} options={optDoughnut} />
+      <ChartCard key="secteur" titre={t('Répartition par secteur · {suffixe}', { suffixe })}>
+        <Doughnut data={{ labels: parSecteur.map((d) => t(d.cle)), datasets: [{ data: parSecteur.map((d) => d.val), backgroundColor: parSecteur.map((d) => secteurCouleur.get(d.cle) ?? '#0E7490'), borderWidth: 3, borderColor: '#fff' }] }} options={optDoughnut} />
       </ChartCard>
     ),
     bailleur: (
-      <ChartCard key="bailleur" titre={`Financement par bailleur (M$) · ${suffixe}`}>
-        <Bar data={{ labels: parBailleur.map((d) => d.cle), datasets: [{ label: 'Engagé', data: parBailleur.map((d) => d.val), backgroundColor: '#0E7490' }] }} options={optBar} />
+      <ChartCard key="bailleur" titre={t('Financement par bailleur (M$) · {suffixe}', { suffixe })}>
+        <Bar data={{ labels: parBailleur.map((d) => d.cle), datasets: [{ label: t('Engagé'), data: parBailleur.map((d) => d.val), backgroundColor: '#0E7490' }] }} options={optBar} />
       </ChartCard>
     ),
     type: (
-      <ChartCard key="type" titre={`Par type d'action · ${suffixe}`}>
-        <Doughnut data={{ labels: parType.map((d) => d.cle), datasets: [{ data: parType.map((d) => d.val), backgroundColor: ['#10B981', '#0E7490', '#8B5CF6', '#F5B83D'], borderWidth: 3, borderColor: '#fff' }] }} options={optDoughnut} />
+      <ChartCard key="type" titre={t("Par type d'action · {suffixe}", { suffixe })}>
+        <Doughnut data={{ labels: parType.map((d) => t(d.cle)), datasets: [{ data: parType.map((d) => d.val), backgroundColor: ['#10B981', '#0E7490', '#8B5CF6', '#F5B83D'], borderWidth: 3, borderColor: '#fff' }] }} options={optDoughnut} />
       </ChartCard>
     ),
     province: (
-      <ChartCard key="province" titre={`Projets par province (multi-provinces comptés dans chacune) · ${suffixe}`} span={charts.includes('bailleur') ? 2 : 3}>
-        <Bar data={{ labels: parProvince.map((d) => d.cle), datasets: [{ label: 'Projets', data: parProvince.map((d) => d.val), backgroundColor: parProvince.map((_, i) => PALETTE[i % PALETTE.length]) }] }} options={optBarH} />
+      <ChartCard key="province" titre={t('Projets par province (multi-provinces comptés dans chacune) · {suffixe}', { suffixe })} span={charts.includes('bailleur') ? 2 : 3}>
+        <Bar data={{ labels: parProvince.map((d) => t(d.cle)), datasets: [{ label: t('Projets'), data: parProvince.map((d) => d.val), backgroundColor: parProvince.map((_, i) => PALETTE[i % PALETTE.length]) }] }} options={optBarH} />
       </ChartCard>
     ),
   };
@@ -692,27 +693,27 @@ function variationDecaisse(ctx: Ctx): string | undefined {
   const inst = data.instantanes.filter((i) => i.annee === prec.annee && i.semestre === prec.semestre && k.ids.has(i.projet_id))
     .map(k.ligneInstantane).filter((l): l is Ligne => !!l);
   const avant = inst.reduce((s, l) => s + l.decaisse, 0);
-  if (inst.length === 0 || avant === 0) return `— (pas d'arrêté ${libS(prec.annee, prec.semestre)})`;
+  if (inst.length === 0 || avant === 0) return t("— (pas d'arrêté {v1})", { v1: libS(prec.annee, prec.semestre) });
   const pct = Math.round(((k.totalDecaisse - avant) / avant) * 100);
   return `${pct >= 0 ? '↑ +' : '↓ '}${pct}% vs ${libS(prec.annee, prec.semestre)}`;
 }
 
 function construireTags(f: Filtres, secteurs: { id: number; nom: string }[]) {
-  const t: { key: keyof Filtres; label: string; reset: unknown }[] = [];
-  if (f.annee) t.push({ key: 'annee', label: String(f.annee), reset: null });
-  if (f.semestre) t.push({ key: 'semestre', label: `S${f.semestre}`, reset: null });
-  if (f.secteur) t.push({ key: 'secteur', label: secteurs.find((s) => s.id === f.secteur)?.nom ?? 'Secteur', reset: null });
-  if (f.bailleur) t.push({ key: 'bailleur', label: f.bailleur, reset: null });
-  if (f.province) t.push({ key: 'province', label: f.province, reset: null });
-  if (f.pipeline) t.push({ key: 'pipeline', label: PIPELINE_LABEL[f.pipeline], reset: null });
-  if (f.recherche) t.push({ key: 'recherche', label: `« ${f.recherche} »`, reset: '' });
-  return t;
+  const tx: { key: keyof Filtres; label: string; reset: unknown }[] = [];
+  if (f.annee) tx.push({ key: 'annee', label: String(f.annee), reset: null });
+  if (f.semestre) tx.push({ key: 'semestre', label: `S${f.semestre}`, reset: null });
+  if (f.secteur) tx.push({ key: 'secteur', label: secteurs.find((s) => s.id === f.secteur)?.nom ?? t('Secteur'), reset: null });
+  if (f.bailleur) tx.push({ key: 'bailleur', label: f.bailleur, reset: null });
+  if (f.province) tx.push({ key: 'province', label: f.province, reset: null });
+  if (f.pipeline) tx.push({ key: 'pipeline', label: PIPELINE_LABEL[f.pipeline], reset: null });
+  if (f.recherche) tx.push({ key: 'recherche', label: `« ${f.recherche} »`, reset: '' });
+  return tx;
 }
 
 function resumePerimetre(ctx: Ctx): string {
   const { f, secteurs } = ctx;
   const parts = [f.annee && (f.semestre ? libS(f.annee, f.semestre) : String(f.annee)), f.secteur && secteurs.find((s) => s.id === f.secteur)?.nom, f.bailleur, f.province].filter(Boolean);
-  return parts.length ? parts.join(' · ') : 'Vue globale';
+  return parts.length ? parts.join(' · ') : t('Vue globale');
 }
 
 // =====================================================================
@@ -733,25 +734,25 @@ function FiltresBar({ ctx, masquerBailleur, reinitialiser }: { ctx: Ctx; masquer
       <div className="tb-filtres-ligne">
         <label className="tb-recherche">
           <Icone nom="recherche" taille={16} />
-          <input value={f.recherche} placeholder="Rechercher un projet…" aria-label="Rechercher un projet" onChange={(e) => set('recherche', e.target.value)} />
+          <input value={f.recherche} placeholder={t('Rechercher un projet…')} aria-label={t('Rechercher un projet')} onChange={(e) => set('recherche', e.target.value)} />
         </label>
-        <Sel label="Année" value={f.annee ?? ''} onChange={(v) => set('annee', v ? Number(v) : null)} options={annees.map((a) => ({ value: String(a), label: String(a) }))} />
-        <Sel label="Semestre" value={f.semestre ?? ''} onChange={(v) => set('semestre', v ? (Number(v) as 1 | 2) : null)}
-          options={[{ value: '1', label: 'S1 (janv.–juin)' }, { value: '2', label: 'S2 (juil.–déc.)' }]} />
-        <Sel label="Secteur" value={f.secteur ?? ''} onChange={(v) => set('secteur', v ? Number(v) : null)} options={secteurs.map((s) => ({ value: String(s.id), label: s.nom }))} />
-        {!masquerBailleur && <Sel label="Bailleur" value={f.bailleur ?? ''} onChange={(v) => set('bailleur', v || null)} options={bailleurs.map((b) => ({ value: b, label: b }))} />}
-        <Sel label="Province" value={f.province ?? ''} onChange={(v) => set('province', v || null)} options={provinces.map((p) => ({ value: p, label: p }))} />
-        <Sel label="Pipeline" value={f.pipeline ?? ''} onChange={(v) => set('pipeline', v || null)} options={[{ value: 'actif_finance', label: 'Actif' }, { value: 'amont_non_finance', label: 'Amont' }]} />
+        <Sel label={t('Année')} value={f.annee ?? ''} onChange={(v) => set('annee', v ? Number(v) : null)} options={annees.map((a) => ({ value: String(a), label: String(a) }))} />
+        <Sel label={t('Semestre')} value={f.semestre ?? ''} onChange={(v) => set('semestre', v ? (Number(v) as 1 | 2) : null)}
+          options={[{ value: '1', label: t('S1 (janv.–juin)') }, { value: '2', label: t('S2 (juil.–déc.)') }]} />
+        <Sel label={t('Secteur')} value={f.secteur ?? ''} onChange={(v) => set('secteur', v ? Number(v) : null)} options={secteurs.map((s) => ({ value: String(s.id), label: s.nom }))} />
+        {!masquerBailleur && <Sel label={t('Bailleur')} value={f.bailleur ?? ''} onChange={(v) => set('bailleur', v || null)} options={bailleurs.map((b) => ({ value: b, label: b }))} />}
+        <Sel label={t('Province')} value={f.province ?? ''} onChange={(v) => set('province', v || null)} options={provinces.map((p) => ({ value: p, label: p }))} />
+        <Sel label={t('Pipeline')} value={f.pipeline ?? ''} onChange={(v) => set('pipeline', v || null)} options={[{ value: 'actif_finance', label: t('Actif') }, { value: 'amont_non_finance', label: t('Amont') }]} />
       </div>
       {tags.length > 0 && (
         <div className="tb-tags">
           <Icone nom="filtre" taille={13} />
-          {tags.map((t) => (
-            <button key={t.key} className="tb-tag" onClick={() => set(t.key, t.reset as never)} aria-label={`Retirer le filtre ${t.label}`}>
-              {t.label} <Icone nom="croix" taille={12} />
+          {tags.map((tx) => (
+            <button key={tx.key} className="tb-tag" onClick={() => set(tx.key, tx.reset as never)} aria-label={t('Retirer le filtre {label}', { label: tx.label })}>
+              {tx.label} <Icone nom="croix" taille={12} />
             </button>
           ))}
-          <button className="tb-tag-reset" onClick={reinitialiser}>Tout effacer</button>
+          <button className="tb-tag-reset" onClick={reinitialiser}>{t('Tout effacer')}</button>
         </div>
       )}
     </div>
@@ -764,7 +765,7 @@ function Sel({ label, value, onChange, options }: { label: string; value: string
     <label className={`tb-select${actif ? ' tb-select-actif' : ''}`}>
       <span className="tb-select-libelle">{label}</span>
       <select value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">Tout</option>
+        <option value="">{t('Tout')}</option>
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
       <Icone nom="chevron" taille={14} />
@@ -791,8 +792,8 @@ function ExportBoutons({ ctx }: { ctx: Ctx }) {
   };
   return (
     <div className="tb-actions no-print">
-      <button className="tb-bouton" onClick={exporterCsv}><Icone nom="telecharger" taille={14} /> Excel / CSV</button>
-      <button className="tb-bouton" onClick={() => window.print()}><Icone nom="imprimer" taille={14} /> PDF</button>
+      <button className="tb-bouton" onClick={exporterCsv}><Icone nom="telecharger" taille={14} /> {t('Excel / CSV')}</button>
+      <button className="tb-bouton" onClick={() => window.print()}><Icone nom="imprimer" taille={14} /> {t('PDF')}</button>
     </div>
   );
 }
@@ -863,13 +864,13 @@ function Vide() {
   return (
     <div className="tb-vide">
       <Icone nom="recherche" taille={28} />
-      <div>Aucun projet ne correspond aux filtres sélectionnés.</div>
+      <div>{t('Aucun projet ne correspond aux filtres sélectionnés.')}</div>
     </div>
   );
 }
 function Squelette() {
   return (
-    <div className="tb-squelette" aria-busy="true" aria-label="Chargement du tableau de bord">
+    <div className="tb-squelette" aria-busy="true" aria-label={t('Chargement du tableau de bord')}>
       <div className="tb-os tb-os-barre" />
       <div className="tb-os tb-os-bande" />
       <div className="tb-duo"><div className="tb-os tb-os-carte" /><div className="tb-os tb-os-carte" /></div>

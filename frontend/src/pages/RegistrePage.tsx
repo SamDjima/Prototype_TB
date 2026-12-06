@@ -11,6 +11,7 @@ import { EnTetePage } from '../components/EnTetePage';
 import { Icone } from '../components/Icones';
 import { LogoEntite } from '../components/LogoEntite';
 import { C, ui } from '../styles/theme';
+import { t } from '../i18n';
 
 type Entite = DonneesReference['institutions'][number];
 type Vue = 'projets' | 'entites';
@@ -27,12 +28,12 @@ const FILTRES_REG_VIDES: FiltresRegistre = {
 // s'ouvre que depuis la fiche, pour l'entité et le DSO.
 function NnoIcon({ requise, validee, fournie }: { requise: boolean; validee: boolean; fournie: boolean }) {
   const pastille = (titre: string, nom: 'coche' | 'nno' | 'alerte', fg: string, bg: string) => (
-    <span title={titre} aria-label={titre} role="img"
+    <span title={t(titre)} aria-label={t(titre)} role="img"
       style={{ display: 'inline-grid', placeItems: 'center', width: 28, height: 28, borderRadius: 9, color: fg, background: bg }}>
       <Icone nom={nom} taille={15} />
     </span>
   );
-  if (!requise) return <span title="NNO non requise" style={{ color: '#D0D5DD' }}>—</span>;
+  if (!requise) return <span title={t('NNO non requise')} style={{ color: '#D0D5DD' }}>—</span>;
   if (validee) return pastille('NNO fournie et validée par le DSO', 'coche', '#067647', '#DCFAE6');
   if (fournie) return pastille('NNO fournie — vérification DSO en attente', 'nno', '#B54708', '#FEF0C7');
   return pastille('NNO requise, non fournie', 'alerte', '#C4320A', '#FFEAD5');
@@ -43,7 +44,7 @@ function NnoIcon({ requise, validee, fournie }: { requise: boolean; validee: boo
 function StatutRegistre({ p }: { p: ProjetListe }) {
   if (p.statut_registre !== 'Actif') {
     const soumis = p.statut_registre === 'Brouillon' && p.soumis;
-    return <StatutBadge statut={soumis ? 'soumis_entite' : p.statut_registre} libelle={soumis ? "Soumis à l'entité" : undefined} />;
+    return <StatutBadge statut={soumis ? 'soumis_entite' : p.statut_registre} libelle={soumis ? t("Soumis à l'entité") : undefined} />;
   }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'flex-start' }}>
@@ -59,13 +60,13 @@ const provincesDe = (p: ProjetListe): string[] =>
   p.est_national ? ['National'] : (p.localisations?.provinces ?? []).map((x) => x.province ?? '').filter(Boolean);
 const bailleursDe = (p: ProjetListe): string[] => (p.financements ?? []).map((l) => l.bailleur_code ?? '').filter(Boolean);
 const texteProvinces = (p: ProjetListe): string => {
-  if (p.est_national) return 'National';
+  if (p.est_national) return t('National');
   const l = p.localisations?.provinces ?? [];
   return l.length > 1 ? l.map((x) => `${x.province} (${Number(x.part_pct)} %)`).join(', ') : (l[0]?.province ?? p.province ?? '—');
 };
 const texteBailleurs = (p: ProjetListe): string => {
   const l = p.financements ?? [];
-  return l.length ? l.map((x) => `${x.bailleur_code}${l.length > 1 && x.principal ? ' (principal)' : ''}`).join(', ') : (p.bailleur ?? '—');
+  return l.length ? l.map((x) => `${x.bailleur_code}${l.length > 1 && x.principal ? ` (${t('principal')})` : ''}`).join(', ') : (p.bailleur ?? '—');
 };
 
 // Colonnes regroupées (9 au lieu de 14) pour que le tableau tienne sans défilement
@@ -88,7 +89,7 @@ function FSelect({ val, onCh, ph, options, labels }: {
   return (
     <select style={S.fSelect} value={val} onChange={(e) => onCh(e.target.value)}>
       <option value="">{ph}</option>
-      {options.map((o) => <option key={o} value={o}>{labels?.[o] ?? o}</option>)}
+      {options.map((o) => <option key={o} value={o}>{t(labels?.[o] ?? o)}</option>)}
     </select>
   );
 }
@@ -105,7 +106,7 @@ export function RegistrePage() {
   const fset = <K extends keyof FiltresRegistre>(k: K, v: FiltresRegistre[K]) => setFiltres((f) => ({ ...f, [k]: v }));
 
   const charger = useCallback(() => {
-    projetsApi.liste().then((d) => setProjets(d.projets)).catch(() => setErreur('Impossible de charger le registre.'));
+    projetsApi.liste().then((d) => setProjets(d.projets)).catch(() => setErreur(t('Impossible de charger le registre.')));
     projetsApi.reference().then((r) => setEntites(r.institutions)).catch(() => {});
   }, []);
 
@@ -120,19 +121,19 @@ export function RegistrePage() {
   const actionCrayon = (p: ProjetListe): { lien: string; titre: string } | null => {
     const membre = !!user?.institution_id && p.institution_id === user.institution_id;
     if (p.statut_registre === 'Brouillon' && !p.soumis && p.cree_par === user?.id && can('projet:create')) {
-      return { lien: `/declarer?projet=${p.id}`, titre: 'Modifier le brouillon' };
+      return { lien: `/declarer?projet=${p.id}`, titre: t('Modifier le brouillon') };
     }
     if (p.statut_registre === 'Brouillon' && p.soumis && membre && p.cree_par !== user?.id && can('projet:validate:tech')) {
-      return { lien: `/projets/${p.id}?action=1`, titre: 'Valider ou rejeter' };
+      return { lien: `/projets/${p.id}?action=1`, titre: t('Valider ou rejeter') };
     }
     if (['Validé tech.', 'En attente NNO', 'Validé nat.'].includes(p.statut_registre) && can('projet:validate:nat')) {
-      return { lien: `/projets/${p.id}?action=1`, titre: 'Validation nationale' };
+      return { lien: `/projets/${p.id}?action=1`, titre: t('Validation nationale') };
     }
     if (p.statut_registre === 'Actif' && membre && can('suivi:create')) {
-      return { lien: `/suivi?nouvelle&projet=${p.id}`, titre: 'Mettre à jour (soumis à validation)' };
+      return { lien: `/suivi?nouvelle&projet=${p.id}`, titre: t('Mettre à jour (soumis à validation)') };
     }
     if (can('nno:manage') || can('projet:delete')) {
-      return { lien: `/projets/${p.id}?action=1`, titre: 'Actions' };
+      return { lien: `/projets/${p.id}?action=1`, titre: t('Actions') };
     }
     return null;
   };
@@ -170,18 +171,18 @@ export function RegistrePage() {
   });
 
   const trier = (col: keyof ProjetListe) =>
-    setTri((t) => ({ col, dir: t.col === col && t.dir === 1 ? -1 : 1 }));
+    setTri((tx) => ({ col, dir: tx.col === col && tx.dir === 1 ? -1 : 1 }));
 
   const filtreActif = Object.values(filtres).some((v) => v !== '');
   const peutExporter = can('registre:export'); // DG, DSO et Administrateur (décision MOA, déc. 2026)
 
   function exporterCsv() {
     const cols: [string, keyof ProjetListe | ((p: ProjetListe) => string)][] = [
-      ['Code projet', 'code_projet'], ['Projet', 'nom'], ['Secteur', 'secteur'], ['Provinces', texteProvinces],
-      ['Bailleurs', texteBailleurs], ['Pipeline', 'pipeline'], ['Type action', 'type_action'],
-      ['Statut registre', 'statut_registre'], ['Date début', 'date_debut'],
-      ['Date fin prévisionnelle', 'date_fin_prevue'], ['Engagé', 'montant_engage'],
-      ['Approuvé', 'montant_approuve'], ['Décaissé', 'montant_decaisse'],
+      [t('Code projet'), 'code_projet'], [t('Projet'), 'nom'], [t('Secteur'), 'secteur'], [t('Provinces'), texteProvinces],
+      [t('Bailleurs'), texteBailleurs], [t('Pipeline'), 'pipeline'], [t('Type action'), 'type_action'],
+      [t('Statut registre'), 'statut_registre'], [t('Date début'), 'date_debut'],
+      [t('Date fin prévisionnelle'), 'date_fin_prevue'], [t('Engagé'), 'montant_engage'],
+      [t('Approuvé'), 'montant_approuve'], [t('Décaissé'), 'montant_decaisse'],
     ];
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const lignes = [cols.map((c) => c[0]).join(';'), ...projetsTries.map((p) => cols.map(([, c]) => esc(typeof c === 'function' ? c(p) : p[c])).join(';'))];
@@ -197,16 +198,16 @@ export function RegistrePage() {
   const colonneActions = true;
 
   const onglets: { cle: Vue; label: string; n: number }[] = [
-    { cle: 'projets', label: 'Projets', n: projets.length },
-    { cle: 'entites', label: 'Entités', n: entites.length },
+    { cle: 'projets', label: t('Projets'), n: projets.length },
+    { cle: 'entites', label: t('Entités'), n: entites.length },
   ];
 
   return (
     <div className="page">
-    <EnTetePage icone="registre" surtitre="Registre national" titre="Registre climat du Gabon / AND"
-      sous={`${projets.length} projet(s) visibles · ${entites.length} entité(s) référencée(s)`}
+    <EnTetePage icone="registre" surtitre={t('Registre national')} titre={t('Registre climat du Gabon / AND')}
+      sous={t('{p} projet(s) visibles · {e} entité(s) référencée(s)', { p: projets.length, e: entites.length })}
       actions={vue === 'projets' && peutExporter ? (
-        <button onClick={exporterCsv}><Icone nom="telecharger" taille={15} /> Exporter CSV / Excel</button>
+        <button onClick={exporterCsv}><Icone nom="telecharger" taille={15} /> {t('Exporter CSV / Excel')}</button>
       ) : undefined} />
     <div style={S.card}>
       {/* Sélecteur de vue */}
@@ -230,24 +231,24 @@ export function RegistrePage() {
           <div style={S.filtres}>
             <label style={S.recherche}>
               <Icone nom="recherche" taille={16} />
-              <input style={S.rechercheChamp} placeholder="Nom, ID national, bailleur…" aria-label="Rechercher un projet"
+              <input style={S.rechercheChamp} placeholder={t('Nom, ID national, bailleur…')} aria-label={t('Rechercher un projet')}
                 value={filtres.recherche} onChange={(e) => fset('recherche', e.target.value)} />
             </label>
-            <FSelect val={filtres.secteur} onCh={(v) => fset('secteur', v)} ph="Secteur" options={opt((p) => p.secteur)} />
-            <FSelect val={filtres.province} onCh={(v) => fset('province', v)} ph="Province" options={optMulti(provincesDe)} />
-            <FSelect val={filtres.bailleur} onCh={(v) => fset('bailleur', v)} ph="Bailleur" options={optMulti(bailleursDe)} />
-            <FSelect val={filtres.typeAction} onCh={(v) => fset('typeAction', v)} ph="Type d'action" options={opt((p) => p.type_action)} />
-            <FSelect val={filtres.annee} onCh={(v) => fset('annee', v)} ph="Année" options={opt((p) => p.annee_declaration != null ? String(p.annee_declaration) : null)} />
-            <FSelect val={filtres.statut} onCh={(v) => fset('statut', v)} ph="Statut"
+            <FSelect val={filtres.secteur} onCh={(v) => fset('secteur', v)} ph={t('Secteur')} options={opt((p) => p.secteur)} />
+            <FSelect val={filtres.province} onCh={(v) => fset('province', v)} ph={t('Province')} options={optMulti(provincesDe)} />
+            <FSelect val={filtres.bailleur} onCh={(v) => fset('bailleur', v)} ph={t('Bailleur')} options={optMulti(bailleursDe)} />
+            <FSelect val={filtres.typeAction} onCh={(v) => fset('typeAction', v)} ph={t("Type d'action")} options={opt((p) => p.type_action)} />
+            <FSelect val={filtres.annee} onCh={(v) => fset('annee', v)} ph={t('Année')} options={opt((p) => p.annee_declaration != null ? String(p.annee_declaration) : null)} />
+            <FSelect val={filtres.statut} onCh={(v) => fset('statut', v)} ph={t('Statut')}
               options={['Brouillon', 'Soumis', 'Validé tech.', 'En attente NNO', 'Validé nat.', 'Actif']}
               labels={{ Soumis: "Soumis à l'entité" }} />
-            <FSelect val={filtres.suivi} onCh={(v) => fset('suivi', v)} ph="Suivi"
+            <FSelect val={filtres.suivi} onCh={(v) => fset('suivi', v)} ph={t('Suivi')}
               options={['a_jour', 'a_actualiser', 'dormant']} labels={{ a_jour: 'À jour', a_actualiser: 'À actualiser', dormant: 'Dormant' }} />
-            <FSelect val={filtres.pipeline} onCh={(v) => fset('pipeline', v)} ph="Pipeline"
+            <FSelect val={filtres.pipeline} onCh={(v) => fset('pipeline', v)} ph={t('Pipeline')}
               options={['actif_finance', 'amont_non_finance']} labels={{ actif_finance: 'Actif', amont_non_finance: 'Amont' }} />
-            {filtreActif && <button style={S.resetBtn} onClick={() => setFiltres(FILTRES_REG_VIDES)}><Icone nom="croix" taille={12} /> Réinitialiser</button>}
+            {filtreActif && <button style={S.resetBtn} onClick={() => setFiltres(FILTRES_REG_VIDES)}><Icone nom="croix" taille={12} /> {t('Réinitialiser')}</button>}
           </div>
-          <div style={S.compteur}>{projetsTries.length} projet(s){filtreActif ? ' (filtré)' : ''}</div>
+          <div style={S.compteur}>{projetsTries.length} {t('projet(s)')}{filtreActif ? t(' (filtré)') : ''}</div>
 
         <div style={S.cadre}>
         <table style={S.table}>
@@ -258,11 +259,11 @@ export function RegistrePage() {
                 const stick = i === 0 ? S.stickTh0 : null;
                 return (
                   <th key={h} style={{ ...S.th, ...(sc ? { cursor: 'pointer' } : {}), ...(stick ?? {}) }} onClick={sc ? () => trier(sc) : undefined}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>{h}{sc && tri.col === sc && <Icone nom={tri.dir === 1 ? 'trierHaut' : 'trierBas'} taille={12} />}</span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>{t(h)}{sc && tri.col === sc && <Icone nom={tri.dir === 1 ? 'trierHaut' : 'trierBas'} taille={12} />}</span>
                   </th>
                 );
               })}
-              {colonneActions && <th style={{ ...S.th, ...S.stickThD }}>Actions</th>}
+              {colonneActions && <th style={{ ...S.th, ...S.stickThD }}>{t('Actions')}</th>}
             </tr>
           </thead>
           <tbody>
@@ -270,7 +271,7 @@ export function RegistrePage() {
                 <tr key={p.id}>
                   <td style={{ ...S.td, ...S.stickTd0 }}>
                     <span style={S.pid}>{p.code_projet}</span>
-                    <button style={S.lienNom} onClick={() => nav(`/projets/${p.id}`)} title="Voir la fiche détaillée">
+                    <button style={S.lienNom} onClick={() => nav(`/projets/${p.id}`)} title={t('Voir la fiche détaillée')}>
                       {p.nom}
                     </button>
                   </td>
@@ -317,7 +318,7 @@ export function RegistrePage() {
             {projetsTries.length === 0 && (
               <tr>
                 <td style={S.td} colSpan={COLS_PROJETS.length + (colonneActions ? 1 : 0)}>
-                  {projets.length === 0 ? 'Aucun projet visible pour ce profil.' : 'Aucun projet ne correspond aux filtres.'}
+                  {projets.length === 0 ? t('Aucun projet visible pour ce profil.') : t('Aucun projet ne correspond aux filtres.')}
                 </td>
               </tr>
             )}
@@ -358,26 +359,26 @@ function RegistreEntites({ entites }: { entites: Entite[] }) {
   return (
     <>
       <div style={S.filtres}>
-        <FSelect val={fCat} onCh={setFCat} ph="Catégorie" options={categories} />
-        <FSelect val={fType} onCh={setFType} ph="Type" options={types} />
+        <FSelect val={fCat} onCh={setFCat} ph={t('Catégorie')} options={categories} />
+        <FSelect val={fType} onCh={setFType} ph={t('Type')} options={types} />
         <select style={S.fSelect} value={fMembre} onChange={(e) => setFMembre(e.target.value)}>
-          <option value="">Membre AND (tous)</option>
-          <option value="oui">Membre</option>
-          <option value="non">Non membre</option>
+          <option value="">{t('Membre AND (tous)')}</option>
+          <option value="oui">{t('Membre')}</option>
+          <option value="non">{t('Non membre')}</option>
         </select>
         <select style={S.fSelect} value={fAccred} onChange={(e) => setFAccred(e.target.value)}>
-          <option value="">Accréditée (toutes)</option>
-          <option value="oui">Accréditée</option>
-          <option value="non">Non accréditée</option>
+          <option value="">{t('Accréditée (toutes)')}</option>
+          <option value="oui">{t('Accréditée')}</option>
+          <option value="non">{t('Non accréditée')}</option>
         </select>
-        {filtreActif && <button style={S.resetBtn} onClick={() => { setFCat(''); setFType(''); setFMembre(''); setFAccred(''); }}><Icone nom="croix" taille={12} /> Réinitialiser</button>}
+        {filtreActif && <button style={S.resetBtn} onClick={() => { setFCat(''); setFType(''); setFMembre(''); setFAccred(''); }}><Icone nom="croix" taille={12} /> {t('Réinitialiser')}</button>}
       </div>
-      <div style={S.compteur}>{filtres.length} entité(s){filtreActif ? ` / ${entites.length}` : ''}</div>
+      <div style={S.compteur}>{filtres.length} {t('entité(s)')}{filtreActif ? ` / ${entites.length}` : ''}</div>
 
       <table style={S.table}>
         <thead>
           <tr>
-            {['Nom de l’entité', 'Catégorie', 'Type', 'Membre AND', 'Accréditée'].map((h) => (
+            {[t('Nom de l’entité'), t('Catégorie'), t('Type'), t('Membre AND'), t('Accréditée')].map((h) => (
               <th key={h} style={S.th}>{h}</th>
             ))}
           </tr>
@@ -399,7 +400,7 @@ function RegistreEntites({ entites }: { entites: Entite[] }) {
           {filtres.length === 0 && (
             <tr>
               <td style={S.td} colSpan={5}>
-                {entites.length === 0 ? 'Aucune entité enregistrée.' : 'Aucune entité ne correspond aux filtres.'}
+                {entites.length === 0 ? t('Aucune entité enregistrée.') : t('Aucune entité ne correspond aux filtres.')}
               </td>
             </tr>
           )}
@@ -412,7 +413,7 @@ function RegistreEntites({ entites }: { entites: Entite[] }) {
 function OuiNon({ on }: { on: boolean }) {
   return (
     <span style={{ ...ui.pastille, background: on ? '#DCFAE6' : '#F2F4F7', color: on ? '#067647' : '#98A2B3' }}>
-      {on ? 'Oui' : 'Non'}
+      {on ? t('Oui') : t('Non')}
     </span>
   );
 }

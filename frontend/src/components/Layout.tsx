@@ -10,6 +10,8 @@ import { Icone, type NomIcone } from './Icones';
 import { TachesProvider } from './Taches';
 import { useTaches } from './tachesContexte';
 import '../styles/gabarit.css';
+import { t } from '../i18n';
+import { SelecteurLangue } from './SelecteurLangue';
 
 interface NavItem {
   to: string;
@@ -22,13 +24,13 @@ interface NavItem {
 // Barre latérale verticale. Le grisage / masquage n'est que du confort : le contrôle
 // d'accès réel reste côté serveur.
 const NAV: NavItem[] = [
-  { to: '/', label: 'Accueil', icone: 'accueil', anyOf: ['dashboard:read'] },
-  { to: '/registre', label: 'Registre', icone: 'registre', anyOf: ['registre:read'] },
-  { to: '/declarer', label: 'Déclarer', icone: 'declarer', anyOf: ['projet:create'] },
-  { to: '/suivi', label: 'Mises à jour', icone: 'maj', anyOf: ['registre:read'] },
-  { to: '/nno', label: 'Demandes NNO', icone: 'nno', anyOf: ['nno:request', 'nno:manage'] },
+  { to: '/', label: t('Accueil'), icone: 'accueil', anyOf: ['dashboard:read'] },
+  { to: '/registre', label: t('Registre'), icone: 'registre', anyOf: ['registre:read'] },
+  { to: '/declarer', label: t('Déclarer'), icone: 'declarer', anyOf: ['projet:create'] },
+  { to: '/suivi', label: t('Mises à jour'), icone: 'maj', anyOf: ['registre:read'] },
+  { to: '/nno', label: t('Demandes NNO'), icone: 'nno', anyOf: ['nno:request', 'nno:manage'] },
   {
-    to: '/admin', label: 'Administration', icone: 'admin',
+    to: '/admin', label: t('Administration'), icone: 'admin',
     anyOf: ['admin:dashboard', 'admin:users', 'referentiel:manage', 'admin:entites', 'redd:manage'],
   },
 ];
@@ -61,35 +63,35 @@ function Gabarit() {
             <LogoAgadev className="g-logo" />
             {!replie && (
               <div className="g-marque-texte">
-                <div className="g-marque-nom">AND <span className="g-marque-sep">/</span> AGADEV</div>
-                <div className="g-marque-sous">Registre Climat · Gabon</div>
+                <div className="g-marque-nom">AND <span className="g-marque-sep">/</span> {t('AGADEV')}</div>
+                <div className="g-marque-sous">{t('Registre Climat · Gabon')}</div>
               </div>
             )}
             <button className="g-replier" onClick={() => setReplie((r) => !r)}
-              title={replie ? 'Déplier la barre latérale' : 'Replier la barre latérale'}
-              aria-label={replie ? 'Déplier la barre latérale' : 'Replier la barre latérale'}>
+              title={replie ? t('Déplier la barre latérale') : t('Replier la barre latérale')}
+              aria-label={replie ? t('Déplier la barre latérale') : t('Replier la barre latérale')}>
               <Icone nom={replie ? 'chevronD' : 'chevronG'} taille={14} />
             </button>
           </div>
 
           {/* File de travail : ouvre le panneau « À traiter ». */}
-          <button className={`g-taches${total ? '' : ' g-taches-vide'}`} onClick={() => ouvrir()} title="À traiter"
-            aria-label={`À traiter : ${total} élément(s)`}>
+          <button className={`g-taches${total ? '' : ' g-taches-vide'}`} onClick={() => ouvrir()} title={t('À traiter')}
+            aria-label={t('À traiter : {total} élément(s)', { total })}>
             <span className="g-taches-icone">
               <Icone nom="taches" />
               {total > 0 && replie && <span className={`g-pastille${critiques ? ' g-pastille-rouge' : ''}`}>{total > 99 ? '99+' : total}</span>}
             </span>
             {!replie && (
               <span className="g-taches-texte">
-                <span className="g-taches-titre">À traiter</span>
-                <span className="g-taches-sous">{total ? (critiques ? `dont ${critiques} prioritaire(s)` : 'Cliquer pour voir') : 'Rien en attente'}</span>
+                <span className="g-taches-titre">{t('À traiter')}</span>
+                <span className="g-taches-sous">{total ? (critiques ? t('dont {n} prioritaire(s)', { n: critiques }) : t('Cliquer pour voir')) : t('Rien en attente')}</span>
               </span>
             )}
             {!replie && total > 0 && <span className={`g-compteur${critiques ? ' g-pastille-rouge' : ''}`}>{total > 99 ? '99+' : total}</span>}
           </button>
 
-          {!replie && <div className="g-rubrique">Navigation</div>}
-          <nav className="g-nav" aria-label="Navigation principale">
+          {!replie && <div className="g-rubrique">{t('Navigation')}</div>}
+          <nav className="g-nav" aria-label={t('Navigation principale')}>
             {NAV.map((n) => {
               const autorise = !n.anyOf || n.anyOf.some((p) => can(p));
               if (!autorise) return null;
@@ -111,6 +113,9 @@ function Gabarit() {
         </div>
 
         <div className="g-bas">
+          <div style={{ display: 'flex', justifyContent: replie ? 'center' : 'flex-start', padding: replie ? '0 0 6px' : '0 4px 8px' }}>
+            <SelecteurLangue sombre compact={replie} />
+          </div>
           <NotificationBell replie={replie} />
           <div className="g-utilisateur">
             <div className="g-avatar">{user.prenom?.[0] ?? '?'}{user.nom?.[0] ?? ''}</div>
@@ -120,7 +125,7 @@ function Gabarit() {
                 <div className="g-utilisateur-role">{roleLabel}</div>
               </div>
             )}
-            <button className="g-sortie" onClick={logout} title="Déconnexion" aria-label="Déconnexion">
+            <button className="g-sortie" onClick={logout} title={t('Déconnexion')} aria-label={t('Déconnexion')}>
               <Icone nom="sortie" taille={16} />
             </button>
           </div>
@@ -129,7 +134,7 @@ function Gabarit() {
 
       <main className="app-main g-main">
         <Outlet />
-        <footer className="g-pied">AND — Registre national déclaratif du financement climatique · République Gabonaise</footer>
+        <footer className="g-pied">{t('AND — Registre national déclaratif du financement climatique · République Gabonaise')}</footer>
       </main>
     </div>
   );

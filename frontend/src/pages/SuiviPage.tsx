@@ -11,6 +11,7 @@ import { Pagination } from '../components/Pagination';
 import { usePagination } from '../lib/pagination';
 import { ui } from '../styles/theme';
 import { S, fmtDate } from '../components/stylesSuivi';
+import { t } from '../i18n';
 
 const STATUTS = ['brouillon', 'publiee', 'en_attente_entite', 'en_attente_dso', 'validee', 'rejetee'];
 type Onglet = 'a-traiter' | 'toutes';
@@ -60,10 +61,10 @@ export function SuiviPage() {
   // Ce qui attend l'utilisateur connecté (libellé de l'action attendue).
   const actionAttendue = (m: MajListe): string | null => {
     if ((m.statut === 'brouillon' || m.statut === 'rejetee') && m.auteur_id === user?.id) {
-      return m.statut === 'rejetee' ? 'À corriger' : 'À finaliser';
+      return m.statut === 'rejetee' ? t('À corriger') : t('À finaliser');
     }
-    if (m.statut === 'en_attente_entite' && can('suivi:validate:entite')) return 'À valider (entité)';
-    if (m.statut === 'en_attente_dso' && can('suivi:validate:dso')) return 'À valider (DSO)';
+    if (m.statut === 'en_attente_entite' && can('suivi:validate:entite')) return t('À valider (entité)');
+    if (m.statut === 'en_attente_dso' && can('suivi:validate:dso')) return t('À valider (DSO)');
     return null;
   };
 
@@ -79,10 +80,10 @@ export function SuiviPage() {
 
   return (
     <div className="page">
-      <EnTetePage icone="maj" surtitre="Suivi" titre="Mises à jour des projets"
-        sous="Mises à jour datées, à tout moment de l'année. Arrêtés semestriels automatiques au 30/06 et au 31/12."
+      <EnTetePage icone="maj" surtitre={t('Suivi')} titre={t('Mises à jour des projets')}
+        sous={t("Mises à jour datées, à tout moment de l'année. Arrêtés semestriels automatiques au 30/06 et au 31/12.")}
         actions={peutSaisir && !formOuvert ? (
-          <button className="ep-principal" onClick={() => ouvrirFormulaire(true)}><Icone nom="plus" taille={15} /> Nouvelle mise à jour</button>
+          <button className="ep-principal" onClick={() => ouvrirFormulaire(true)}><Icone nom="plus" taille={15} /> {t('Nouvelle mise à jour')}</button>
         ) : undefined} />
 
       {formOuvert && peutSaisir && (
@@ -98,35 +99,35 @@ export function SuiviPage() {
         <div style={S.filtres}>
           {(peutSaisir || peutValider) && (
             <button style={{ ...S.onglet, ...(onglet === 'a-traiter' ? S.ongletActif : {}) }} onClick={() => { setOnglet('a-traiter'); pag.allerA(1); }}>
-              À traiter
+              {t('À traiter')}
             </button>
           )}
           <button style={{ ...S.onglet, ...(onglet === 'toutes' ? S.ongletActif : {}) }} onClick={() => { setOnglet('toutes'); pag.allerA(1); }}>
-            Toutes les mises à jour
+            {t('Toutes les mises à jour')}
           </button>
           {onglet === 'toutes' && (
-            <select style={S.fSelect} value={statut} onChange={(e) => { setStatut(e.target.value); pag.allerA(1); }} aria-label="Filtrer par statut">
-              <option value="">Tous statuts</option>
+            <select style={S.fSelect} value={statut} onChange={(e) => { setStatut(e.target.value); pag.allerA(1); }} aria-label={t('Filtrer par statut')}>
+              <option value="">{t('Tous statuts')}</option>
               {STATUTS.map((s) => <option key={s} value={s}>{STATUT_LABELS[s]}</option>)}
             </select>
           )}
           {onglet === 'toutes' && (
-            <select style={S.fSelect} value={periode} onChange={(e) => { setPeriode(e.target.value as Periode); pag.allerA(1); }} aria-label="Période">
-              <option value="12m">12 derniers mois</option>
-              <option value="archives">Archives (plus de 12 mois) · {nbArchives}</option>
-              <option value="tout">Tout l'historique</option>
+            <select style={S.fSelect} value={periode} onChange={(e) => { setPeriode(e.target.value as Periode); pag.allerA(1); }} aria-label={t('Période')}>
+              <option value="12m">{t('12 derniers mois')}</option>
+              <option value="archives">{t('Archives (plus de 12 mois) ·')} {nbArchives}</option>
+              <option value="tout">{t("Tout l'historique")}</option>
             </select>
           )}
           {projetFiltre && (
             <button style={S.onglet} onClick={() => { const p = new URLSearchParams(params); p.delete('projet'); setParams(p); }}>
-              Projet filtré <Icone nom="croix" taille={12} />
+              {t('Projet filtré')} <Icone nom="croix" taille={12} />
             </button>
           )}
         </div>
 
         <table style={S.table}>
           <thead>
-            <tr>{['Projet', "Date d'effet", 'Semestre', 'Type', 'Statut', 'Auteur', ''].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr>
+            <tr>{[t('Projet'), t("Date d'effet"), t('Semestre'), t('Type'), t('Statut'), t('Auteur'), ''].map((h) => <th key={h} style={S.th}>{h}</th>)}</tr>
           </thead>
           <tbody>
             {pag.visibles.map((m) => {
@@ -139,33 +140,33 @@ export function SuiviPage() {
                   </td>
                   <td style={S.td}>{fmtDate(m.date_effet)}</td>
                   <td style={S.td}>S{m.semestre} {m.annee}</td>
-                  <td style={S.td}>{m.type === 'soumise' ? 'Soumise à validation' : 'Libre'}{m.a_mrv ? ' · MRV' : ''}</td>
+                  <td style={S.td}>{m.type === 'soumise' ? t('Soumise à validation') : t('Libre')}{m.a_mrv ? t(' · MRV') : ''}</td>
                   <td style={S.td}>
                     <StatutBadge statut={m.statut} />
                     {m.sans_validation_entite && m.statut === 'en_attente_dso' && (
-                      <div style={{ fontSize: 10, color: '#92400E', marginTop: 2 }}>sans validation entité</div>
+                      <div style={{ fontSize: 10, color: '#92400E', marginTop: 2 }}>{t('sans validation entité')}</div>
                     )}
                   </td>
                   <td style={S.td}>{m.auteur_nom ?? '—'}</td>
                   <td style={S.td}>
                     {attendue
                       ? <span style={{ ...ui.pastille, background: '#DFF6FB', color: '#0E7490' }}>{attendue} <Icone nom="fleche" taille={12} /></span>
-                      : <span style={{ fontSize: 11.5, color: '#667085', display: 'inline-flex', alignItems: 'center', gap: 4 }}>Voir <Icone nom="chevronD" taille={12} /></span>}
+                      : <span style={{ fontSize: 11.5, color: '#667085', display: 'inline-flex', alignItems: 'center', gap: 4 }}>{t('Voir')} <Icone nom="chevronD" taille={12} /></span>}
                   </td>
                 </tr>
               );
             })}
             {!chargement && listeAffichee.length === 0 && (
               <tr><td style={S.td} colSpan={7}>
-                {onglet === 'a-traiter' ? 'Rien à traiter pour le moment.'
-                  : periode === '12m' && nbArchives > 0 ? 'Aucune mise à jour sur les 12 derniers mois — voir les archives.'
-                  : 'Aucune mise à jour.'}
+                {onglet === 'a-traiter' ? t('Rien à traiter pour le moment.')
+                  : periode === '12m' && nbArchives > 0 ? t('Aucune mise à jour sur les 12 derniers mois — voir les archives.')
+                  : t('Aucune mise à jour.')}
               </td></tr>
             )}
-            {chargement && <tr><td style={S.td} colSpan={7}>Chargement…</td></tr>}
+            {chargement && <tr><td style={S.td} colSpan={7}>{t('Chargement…')}</td></tr>}
           </tbody>
         </table>
-        <Pagination etat={pag} libelle="mise(s) à jour" />
+        <Pagination etat={pag} libelle={t('mise(s) à jour')} />
       </div>
     </div>
   );
